@@ -59,6 +59,8 @@ Das Skript fragt einmal nach dem Port (Enter = 8080).
 | Einstellungen | `/etc/little-sister/little-sister.env` |
 | Protokoll | `journalctl -u little-sister -f` |
 
+Der Dienst läuft mit systemd-Härtung: eigener Benutzer ohne Sonderrechte, Systemordner nur lesbar, kein Zugriff auf `/home`, eigenes `/tmp`. Ein Aufnahmeordner unter `/home` funktioniert deshalb nicht; `/srv`, `/mnt`, `/media` und `/var` gehen. Der Datenordner ist nur für den Dienstbenutzer lesbar. Wie streng der Dienst abgeschottet ist, zeigt `systemd-analyze security little-sister`.
+
 <details>
 <summary>Sonderfälle: privates Repository, bestimmte Version, aus dem Quellcode bauen</summary>
 
@@ -114,7 +116,7 @@ echo 'mkdir -p /root/.docker && cp /boot/config/docker-auth/config.json /root/.d
 | Repository | `ghcr.io/malte007/little_sister:latest` |
 | Netzwerktyp | `Host` |
 | WebUI | `http://[IP]:8080/` |
-| Zusätzliche Parameter (Extra Parameters) | `--user 99:100` |
+| Zusätzliche Parameter (Extra Parameters) | `--user 99:100 --security-opt no-new-privileges --cap-drop ALL` |
 
 Dann über **Weiteren Pfad, Port, Variable … hinzufügen** (Add another Path, Port, Variable…) zwei Pfade und eine Variable anlegen:
 
@@ -128,6 +130,7 @@ Warum so:
 
 - **Host-Netzwerk**, damit die ONVIF-Kamerasuche (Multicast) und WebRTC ohne weitere Einstellungen funktionieren. Little Sister belegt damit direkt die Ports **8080** (Oberfläche), **8555 TCP/UDP** (WebRTC) und **1984** (go2rtc, nur intern).
 - **`--user 99:100`** lässt den Container als Unraid-Standardbenutzer `nobody:users` laufen; sonst fehlen Schreibrechte auf den Shares.
+- **`--security-opt no-new-privileges --cap-drop ALL`** härtet den Container: Little Sister braucht weder root noch Linux-Capabilities, und kein Programm im Container kann sich per setuid mehr Rechte holen.
 - **Aufnahme-Share** am besten ohne Cache anlegen, sonst verschiebt der Mover die Aufnahmen ständig.
 
 **2. Starten und einrichten.** **Anwenden** (Apply) klicken; Unraid lädt das Image und startet den Container. Danach im Docker-Reiter beim Container **WebUI** öffnen (oder `http://<unraid-ip>:8080`) und den Assistenten durchklicken. Als Aufnahmeordner `/recordings` stehen lassen.

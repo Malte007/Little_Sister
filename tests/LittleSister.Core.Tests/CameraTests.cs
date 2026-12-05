@@ -41,4 +41,12 @@ public class CameraTests
         Assert.Equal("admin", user);
         Assert.Equal("p@ss", pass);
     }
+
+    [Theory]
+    [InlineData("Error opening input file rtsp://admin:geheim@192.168.1.20:554/11.", "Error opening input file rtsp://***@192.168.1.20:554/11.")]
+    [InlineData("rtsp://admin:p%40ss@cam/s: 401 Unauthorized", "rtsp://***@cam/s: 401 Unauthorized")]
+    [InlineData("'rtsp://a:b@c@host/x' und rtsp://u:v@h2", "'rtsp://***@host/x' und rtsp://***@h2")]
+    [InlineData("rtsp://192.168.1.20/ohne-zugang", "rtsp://192.168.1.20/ohne-zugang")]
+    [InlineData("", "")]
+    public void Redact_EntferntZugangsdaten(string input, string expected) => Assert.Equal(expected, StreamUrl.Redact(input));
 }
