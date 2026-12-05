@@ -269,8 +269,10 @@ public sealed class CameraRecorder(
         var lastErrors = new Queue<string>();
         var stderrTask = Task.Run(async () =>
         {
-            while (await process.StandardError.ReadLineAsync(CancellationToken.None) is { } line)
+            while (await process.StandardError.ReadLineAsync(CancellationToken.None) is { } raw)
             {
+                // ffmpeg nennt bei Fehlern die Eingabeadresse samt Passwort; die Zeile landet im Protokoll und in der Oberfläche
+                var line = StreamUrl.Redact(raw);
                 logger.LogDebug("ffmpeg {Camera}: {Line}", camera.Name, line);
                 lock (lastErrors)
                 {

@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Threading.Channels;
+using LittleSister.Core.Cameras;
 using LittleSister.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,7 +17,7 @@ namespace LittleSister.Infrastructure.Live;
 /// und startet es nach einem Absturz neu. Die go2rtc-API lauscht nur auf 127.0.0.1;
 /// der Browser erreicht die Streams ausschließlich über die angemeldete Little-Sister-API.
 /// </summary>
-public sealed partial class LiveSupervisor(
+public sealed class LiveSupervisor(
     IServiceScopeFactory scopes,
     CameraChanges changes,
     ILiveSourceFactory sources,
@@ -169,7 +169,7 @@ public sealed partial class LiveSupervisor(
         while (await reader.ReadLineAsync(CancellationToken.None) is { } line)
         {
             // Zugangsdaten aus Adressen entfernen, bevor sie im Protokoll landen
-            line = Credentials().Replace(line, "://***@");
+            line = StreamUrl.Redact(line);
             if (line.Contains(" ERR ") || line.Contains(" WRN "))
                 logger.LogWarning("go2rtc: {Line}", line);
             else
@@ -206,7 +206,4 @@ public sealed partial class LiveSupervisor(
         ["ffmpeg"] = new { bin = ffmpegPath },
         ["log"] = new { format = "text", level = "info" },
     });
-
-    [GeneratedRegex("://[^/@\\s]+@")]
-    private static partial Regex Credentials();
 }

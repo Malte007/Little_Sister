@@ -59,7 +59,7 @@ public sealed class VideoMotionSource(
         var stderr = Task.Run(async () =>
         {
             while (await process.StandardError.ReadLineAsync(CancellationToken.None) is { } line)
-                lastError = line;
+                lastError = StreamUrl.Redact(line); // ohne Passwort aus der Eingabeadresse
         }, CancellationToken.None);
 
         await using var stop = ct.Register(() =>
