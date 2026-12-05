@@ -11,6 +11,7 @@
 #   DATA_DIR        Datenbank, Schlüssel         (Standard: /var/lib/little-sister)
 #   RECORDINGS_DIR  Vorschlag für Aufnahmen      (Standard: /srv/little-sister/recordings)
 #   GO2RTC_VERSION  go2rtc für die Live-Ansicht  (Standard: 1.9.14)
+#   GO2RTC_SHA256   SHA-256 der go2rtc-Datei     (nur nötig bei anderer GO2RTC_VERSION)
 #   HTTP_PORT       Port für Oberfläche und API  (nur Erstinstallation; sonst wird gefragt, Standard 8080)
 #   GITHUB_REPO     Repository der Releases      (Standard: Malte007/Little_Sister)
 #   GITHUB_TOKEN    nur bei privatem Repository: Token mit Lesezugriff auf Contents
@@ -30,6 +31,7 @@ INSTALL_DIR="${INSTALL_DIR:-/opt/little-sister}"
 DATA_DIR="${DATA_DIR:-/var/lib/little-sister}"
 RECORDINGS_DIR="${RECORDINGS_DIR:-/srv/little-sister/recordings}"
 GO2RTC_VERSION="${GO2RTC_VERSION:-1.9.14}"
+GO2RTC_SHA256="${GO2RTC_SHA256:-}"
 GITHUB_REPO="${GITHUB_REPO:-Malte007/Little_Sister}"
 SERVICE_USER=littlesister
 ENV_FILE=/etc/little-sister/little-sister.env
@@ -172,9 +174,22 @@ fi
 if ! go2rtc -version 2>/dev/null | grep -q "$GO2RTC_VERSION"; then
   case "$(uname -m)" in aarch64|arm64) ARCH=arm64 ;; *) ARCH=amd64 ;; esac
   echo "go2rtc $GO2RTC_VERSION wird installiert"
-  curl -fsSL -o /tmp/go2rtc "https://github.com/AlexxIT/go2rtc/releases/download/v${GO2RTC_VERSION}/go2rtc_linux_${ARCH}"
-  sudo install -m 755 /tmp/go2rtc /usr/local/bin/go2rtc
-  rm -f /tmp/go2rtc
+  # Prüfsummen laut GitHub-Release; bei anderer Version per GO2RTC_SHA256 angeben
+  if [[ -z "$GO2RTC_SHA256" && "$GO2RTC_VERSION" == "1.9.14" ]]; then
+    case "$ARCH" in
+      amd64) GO2RTC_SHA256=32d616af226bd731678ffde328b94cfb94e30339bfefc469cfb76323144615a6 ;;
+      arm64) GO2RTC_SHA256=359fabade8a7a51e81a55fe6df6b0ef81764a5e1d63179577534eaaa71904b50 ;;
+    esac
+  fi
+  GO2RTC_TMP="$(mktemp)"
+  curl -fsSL -o "$GO2RTC_TMP" "https://github.com/AlexxIT/go2rtc/releases/download/v${GO2RTC_VERSION}/go2rtc_linux_${ARCH}"
+  if [[ -n "$GO2RTC_SHA256" ]]; then
+    echo "$GO2RTC_SHA256  $GO2RTC_TMP" | sha256sum -c --quiet - || { rm -f "$GO2RTC_TMP"; fail "Prüfsumme von go2rtc stimmt nicht"; }
+  else
+    echo "Warnung: keine Prüfsumme für go2rtc $GO2RTC_VERSION bekannt (GO2RTC_SHA256 setzen), Datei wird ungeprüft installiert" >&2
+  fi
+  sudo install -m 755 "$GO2RTC_TMP" /usr/local/bin/go2rtc
+  rm -f "$GO2RTC_TMP"
 fi
 
 # 3) Paket holen: fertiges Release laden oder aus dem Quellcode bauen
@@ -195,6 +210,8 @@ echo "Installiert: $OLD_VERSION, neu: $(cat "$PUBLISH_DIR/VERSION")"
 id "$SERVICE_USER" >/dev/null 2>&1 || sudo useradd --system --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
 sudo mkdir -p "$INSTALL_DIR" "$DATA_DIR" "$RECORDINGS_DIR" "$(dirname "$ENV_FILE")"
 sudo chown "$SERVICE_USER:$SERVICE_USER" "$DATA_DIR" "$RECORDINGS_DIR"
+# Datenbank und Schlüssel (damit ließen sich die Kamera-Passwörter entschlüsseln) nur für den Dienstbenutzer
+sudo chmod 700 "$DATA_DIR"
 
 # 5) Programmdateien austauschen
 sudo systemctl stop little-sister 2>/dev/null || true
@@ -237,6 +254,34 @@ Restart=always
 RestartSec=5
 # ffmpeg mit "q" beenden lassen, damit das letzte Segment vollständig geschrieben wird
 TimeoutStopSec=30
+
+# Härtung: keine neuen Rechte, System nur lesbar, kein Zugriff auf Home-Ordner, Kernel und fremde Prozesse.
+# ProtectSystem=full statt strict, damit der Aufnahmeordner später in der Oberfläche frei geändert werden kann
+# (/srv, /mnt, /media, /var bleiben beschreibbar, soweit die Dateirechte es erlauben).
+# MemoryDenyWriteExecute fehlt bewusst: verträgt sich nicht mit dem JIT von .NET.
+# PrivateDevices: für eine spätere GPU-Beschleunigung wieder lockern.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target

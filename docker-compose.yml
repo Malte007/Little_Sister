@@ -10,6 +10,11 @@ services:
     # Ohne Suche geht auch Bridge-Netzwerk: network_mode entfernen, Ports "8080:8080", "8555:8555/tcp"
     # und "8555:8555/udp" freigeben und LittleSister__Live__WebRtcCandidates__0=<Server-IP>:8555 setzen.
     network_mode: host
+    # Härtung: läuft ohne root und braucht keine Linux-Capabilities; keine neuen Rechte per setuid
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
       TZ: ${TZ:-Europe/Berlin}
     volumes:
