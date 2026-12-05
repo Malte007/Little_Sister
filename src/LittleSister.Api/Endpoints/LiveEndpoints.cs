@@ -32,6 +32,7 @@ internal static class LiveEndpoints
             return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: status.Current.Error);
 
         using var upstream = new ClientWebSocket();
+        go2rtc.Authorize(upstream);
         try
         {
             await upstream.ConnectAsync(go2rtc.WebSocketUri(stream), http.RequestAborted);

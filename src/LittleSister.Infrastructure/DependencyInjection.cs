@@ -77,11 +77,12 @@ public static class DependencyInjection
         // Live-Ansicht: go2rtc als Kindprozess, angesprochen nur über 127.0.0.1
         services.AddSingleton<LiveStatus>();
         services.AddSingleton<ILiveSourceFactory, RtspLiveSourceFactory>();
-        services.AddSingleton(_ => new Go2rtcClient(new HttpClient
+        services.AddSingleton<Go2rtcCredentials>();
+        services.AddSingleton(sp => new Go2rtcClient(new HttpClient
         {
             BaseAddress = new Uri($"http://127.0.0.1:{options.Live.ApiPort}/"),
             Timeout = TimeSpan.FromSeconds(15),
-        }));
+        }, sp.GetRequiredService<Go2rtcCredentials>()));
         services.AddHostedService<LiveSupervisor>();
         return services;
     }

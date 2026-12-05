@@ -1,13 +1,47 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace LittleSister.Infrastructure.Live;
 
-/// <summary>Spricht mit der lokalen go2rtc-API (nur 127.0.0.1, ohne Anmeldung).</summary>
-public sealed class Go2rtcClient(HttpClient http)
+/// <summary>
+/// Zugangsdaten der lokalen go2rtc-API. Das Passwort entsteht bei jedem Start von Little Sister neu
+/// und steht nur im Speicher und in der Konfigurationsdatei (Rechte 0600), so dass andere lokale Prozesse
+/// die API (Kamera-Passwörter, exec-Quellen) nicht nutzen können.
+/// </summary>
+public sealed class Go2rtcCredentials
 {
+    public string Username { get; } = "littlesister";
+
+    public string Password { get; } = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(24));
+
+    /// <summary>Wert für den HTTP-Header "Authorization" (Basic).</summary>
+    public AuthenticationHeaderValue Header =>
+        new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{Username}:{Password}")));
+}
+
+/// <summary>Spricht mit der lokalen go2rtc-API (nur 127.0.0.1, mit Anmeldung).</summary>
+public sealed class Go2rtcClient
+{
+    private readonly HttpClient http;
+    private readonly Go2rtcCredentials credentials;
+
+    public Go2rtcClient(HttpClient http, Go2rtcCredentials credentials)
+    {
+        this.http = http;
+        this.credentials = credentials;
+        http.DefaultRequestHeaders.Authorization = credentials.Header;
+    }
+
     public Uri BaseAddress => http.BaseAddress!;
+
+    /// <summary>Meldet eine WebSocket-Verbindung zu go2rtc an (vor <c>ConnectAsync</c> aufrufen).</summary>
+    public void Authorize(ClientWebSocket socket) =>
+        socket.Options.SetRequestHeader("Authorization", credentials.Header.ToString());
 
     /// <summary>WebSocket-Adresse für den Player (WebRTC-Aushandlung und MSE).</summary>
     public Uri WebSocketUri(string stream) =>

@@ -207,8 +207,20 @@ public class LiveTests
     [Fact]
     public void Konfiguration_HaeltGo2rtcApiLokalUndOhneFremdeServer()
     {
-        var config = JsonDocument.Parse(LiveSupervisor.BuildConfig(new LiveOptions { ApiPort = 1984, WebRtcPort = 8555 }, "ffmpeg")).RootElement;
-        Assert.Equal("127.0.0.1:1984", config.GetProperty("api").GetProperty("listen").GetString());
+        var credentials = new Go2rtcCredentials();
+        var config = JsonDocument.Parse(LiveSupervisor.BuildConfig(new LiveOptions { ApiPort = 1984, WebRtcPort = 8555 }, "ffmpeg", credentials)).RootElement;
+        var api = config.GetProperty("api");
+        Assert.Equal("127.0.0.1:1984", api.GetProperty("listen").GetString());
+        // Anmeldung auch von 127.0.0.1 aus, damit andere lokale Prozesse die API nicht nutzen können
+        Assert.Equal(credentials.Password, api.GetProperty("password").GetString());
+        Assert.True(api.GetProperty("local_auth").GetBoolean());
+        Assert.Equal(48, credentials.Password.Length);
+        Assert.NotEqual(credentials.Password, new Go2rtcCredentials().Password);
+        // Keine Module für beliebige Befehle (echo/expr) und exec nur für ffmpeg
+        var modules = config.GetProperty("app").GetProperty("modules").EnumerateArray().Select(m => m.GetString()).ToList();
+        Assert.DoesNotContain("echo", modules);
+        Assert.DoesNotContain("expr", modules);
+        Assert.Equal(["ffmpeg"], config.GetProperty("exec").GetProperty("allow_paths").EnumerateArray().Select(m => m.GetString()));
         Assert.Equal("", config.GetProperty("rtsp").GetProperty("listen").GetString());
         Assert.Equal(0, config.GetProperty("webrtc").GetProperty("ice_servers").GetArrayLength());
     }
