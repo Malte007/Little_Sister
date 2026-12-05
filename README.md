@@ -172,7 +172,7 @@ Mit Host-Netzwerk gibt es keine Portzuordnung, deshalb wird der Port über die V
 
 ### Live-Ansicht
 
-Little Sister startet go2rtc selbst und hält dessen Streams mit den Kameras in Sync. Die go2rtc-API lauscht nur auf `127.0.0.1`; der Browser bekommt Bilder ausschließlich über die angemeldete Little-Sister-API. Für WebRTC (Latenz unter einer Sekunde) muss Port **8555 TCP und UDP** erreichbar sein, sonst fällt der Player auf MSE zurück (etwas mehr Verzögerung). Fehlt go2rtc, ist nur die Live-Ansicht aus; die Aufnahme läuft weiter.
+Little Sister startet go2rtc selbst und hält dessen Streams mit den Kameras in Sync. Die go2rtc-API lauscht nur auf `127.0.0.1` und ist mit einem Passwort geschützt, das bei jedem Start neu entsteht (dafür ist go2rtc ab 1.9.12 nötig; Skript und Docker-Image bringen 1.9.14 mit). Nur die benötigten go2rtc-Module sind aktiv, Befehlsquellen wie `exec:` lassen sich über die API nicht anlegen. Der Browser bekommt Bilder ausschließlich über die angemeldete Little-Sister-API. Für WebRTC (Latenz unter einer Sekunde) muss Port **8555 TCP und UDP** erreichbar sein, sonst fällt der Player auf MSE zurück (etwas mehr Verzögerung). Fehlt go2rtc, ist nur die Live-Ansicht aus; die Aufnahme läuft weiter.
 
 ### Wiedergabe und Export
 

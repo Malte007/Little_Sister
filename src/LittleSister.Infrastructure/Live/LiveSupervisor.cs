@@ -22,6 +22,7 @@ public sealed class LiveSupervisor(
     CameraChanges changes,
     ILiveSourceFactory sources,
     Go2rtcClient go2rtc,
+    Go2rtcCredentials credentials,
     LiveStatus status,
     IOptions<LittleSisterOptions> options,
     ILogger<LiveSupervisor> logger) : BackgroundService
@@ -32,6 +33,8 @@ public sealed class LiveSupervisor(
     private LiveOptions Live => options.Value.Live;
 
     private string PidFile => Path.Combine(options.Value.GetFullDataPath(), "go2rtc.pid");
+
+    private string ConfigFile => Path.Combine(options.Value.GetFullDataPath(), "go2rtc.json");
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -81,9 +84,11 @@ public sealed class LiveSupervisor(
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        // Konfiguration direkt als JSON: es entsteht keine Datei, und go2rtc speichert keine Zugangsdaten
+        // Konfiguration als Datei statt als Argument: sie enthält das API-Passwort, und Argumente sieht jeder per "ps".
+        // go2rtc liest JSON als YAML; Kamera-Zugangsdaten stehen nicht darin, die Streams kommen über die API.
+        WriteConfig(ConfigFile, BuildConfig(Live, options.Value.Recording.FfmpegPath, credentials));
         psi.ArgumentList.Add("-config");
-        psi.ArgumentList.Add(BuildConfig(Live, options.Value.Recording.FfmpegPath));
+        psi.ArgumentList.Add(ConfigFile);
 
         using var process = Process.Start(psi)!;
         await File.WriteAllTextAsync(PidFile, process.Id.ToString(), CancellationToken.None);
@@ -121,6 +126,7 @@ public sealed class LiveSupervisor(
             }
             await logs;
             File.Delete(PidFile);
+            File.Delete(ConfigFile);
         }
     }
 
@@ -195,9 +201,33 @@ public sealed class LiveSupervisor(
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or Win32Exception) { }
     }
 
-    public static string BuildConfig(LiveOptions live, string ffmpegPath) => JsonSerializer.Serialize(new Dictionary<string, object>
+    /// <summary>Schreibt die Konfiguration so, dass nur der Dienstbenutzer sie lesen kann.</summary>
+    private static void WriteConfig(string path, string json)
     {
-        ["api"] = new { listen = $"127.0.0.1:{live.ApiPort}" },
+        File.Delete(path);
+        var file = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows())
+            file.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        using var writer = new StreamWriter(path, file);
+        writer.Write(json);
+    }
+
+    /// <summary>
+    /// go2rtc-Konfiguration nach dem Sicherheitsabschnitt der go2rtc-Doku: nur benötigte Module und API-Pfade,
+    /// Anmeldung auch für Anfragen von 127.0.0.1, exec nur für ffmpeg (Standbilder).
+    /// </summary>
+    public static string BuildConfig(LiveOptions live, string ffmpegPath, Go2rtcCredentials credentials) => JsonSerializer.Serialize(new Dictionary<string, object>
+    {
+        ["app"] = new { modules = Modules },
+        ["api"] = new
+        {
+            listen = $"127.0.0.1:{live.ApiPort}",
+            username = credentials.Username,
+            password = credentials.Password,
+            local_auth = true,
+            allow_paths = ApiPaths,
+        },
+        ["exec"] = new { allow_paths = new[] { ffmpegPath } },
         // Kein ungeschützter RTSP-Restream und kein HomeKit-Port nach außen
         ["rtsp"] = new { listen = "" },
         ["srtp"] = new { listen = "" },
@@ -206,4 +236,10 @@ public sealed class LiveSupervisor(
         ["ffmpeg"] = new { bin = ffmpegPath },
         ["log"] = new { format = "text", level = "info" },
     });
+
+    /// <summary>Module, die Little Sister braucht: API + WebSocket, RTSP-Quelle, WebRTC, MSE (mp4), Standbild (mjpeg über ffmpeg).</summary>
+    internal static readonly string[] Modules = ["api", "ws", "rtsp", "webrtc", "mp4", "mjpeg", "ffmpeg", "exec"];
+
+    /// <summary>API-Pfade, die <see cref="Go2rtcClient"/> und der Player nutzen.</summary>
+    internal static readonly string[] ApiPaths = ["/api", "/api/streams", "/api/ws", "/api/frame.jpeg"];
 }
