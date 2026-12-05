@@ -74,4 +74,47 @@ public class RecordingTests
             });
         }
     }
+
+    [Fact]
+    public async Task Verbindungsfehler_ZeigtKeinKameraPasswort()
+    {
+        // Das Ersatz-ffmpeg ist ein Shell-Skript
+        if (OperatingSystem.IsWindows())
+            return;
+
+        using var factory = new LittleSisterFactory();
+        // Ersatz-ffmpeg, das wie ffmpeg bis Version 6.0 als letzte Zeile die Eingabeadresse samt Passwort meldet
+        var fake = Path.Combine(factory.DataPath, "ffmpeg-fehler.sh");
+        Directory.CreateDirectory(factory.DataPath);
+        File.WriteAllText(fake, """
+            #!/bin/sh
+            while [ "$#" -gt 0 ]; do [ "$1" = "-i" ] && url="$2"; shift; done
+            echo "[tcp @ 0x1] Connection to tcp://127.0.0.1:1 failed: Connection refused" >&2
+            echo "$url: Connection refused" >&2
+            exit 1
+            """);
+        File.SetUnixFileMode(fake, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        factory.Settings["LittleSister:Recording:FfmpegPath"] = fake;
+
+        var admin = await factory.CreateAdminClientAsync();
+        var created = await admin.PostAsJsonAsync("/api/cameras", new
+        {
+            name = "Kaputt", mainStreamUrl = "rtsp://127.0.0.1:1/stream", username = "admin", password = "GeheimesPasswort",
+            recordingEnabled = true, quotaGb = 10,
+        });
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        // Bis zu 20 s auf den Fehlerstatus warten
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        JsonElement status;
+        do
+        {
+            await Task.Delay(300);
+            status = (await admin.GetFromJsonAsync<JsonElement>($"/api/cameras/{id}")).GetProperty("status");
+        }
+        while (status.GetProperty("state").GetString() != "Error" && DateTime.UtcNow < deadline);
+
+        Assert.Equal("Error", status.GetProperty("state").GetString());
+        Assert.Equal("rtsp://***@127.0.0.1:1/stream: Connection refused", status.GetProperty("lastError").GetString());
+    }
 }

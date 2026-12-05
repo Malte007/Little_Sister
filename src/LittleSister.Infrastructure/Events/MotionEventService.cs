@@ -130,7 +130,7 @@ public sealed class MotionEventService(
                 var code = ex is OnvifException onvif ? onvif.Code : "eventsFailed";
                 statuses.Update(camera.Id, s => s with { Events = EventState.Error, EventError = code, Motion = false });
                 // Nur der erste Fehler einer Reihe ist eine Warnung wert, sonst füllt eine Kamera ohne Ereignisse das Protokoll
-                logger.Log(attempt == 0 ? LogLevel.Warning : LogLevel.Debug, ex, "Ereignisse von {Camera} nicht verfügbar: {Error}", camera.Name, ex.Message);
+                logger.Log(attempt == 0 ? LogLevel.Warning : LogLevel.Debug, ex, "Ereignisse von {Camera} nicht verfügbar: {Error}", camera.Name, StreamUrl.Redact(ex.Message));
             }
             finally
             {
