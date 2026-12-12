@@ -290,25 +290,6 @@ Einstellungen per Umgebungsvariable (doppelter Unterstrich trennt Ebenen): auf d
 | `LittleSister__Live__WebRtcCandidates__0` | leer | zusätzliche WebRTC-Adresse bei NAT, z. B. `192.168.1.10:8555` |
 | `LittleSister__Events__CallbackUrl` | automatisch | Adresse für ONVIF-Meldungen der Kameras, z. B. `http://192.168.1.10:8080` |
 
-## CI und Version veröffentlichen
-
-`.github/workflows/ci.yml` läuft auf GitHub Actions und Gitea Actions; die Logik steckt in `scripts/`. Um das kostenlose Actions-Kontingent zu schonen, läuft sie **nur bei einem Versions-Tag `v*`** (oder von Hand unter Actions → CI → „Run workflow“), nicht bei Commits und Pull Requests. Sie baut, testet, legt das GitHub-Release mit `little-sister.tar.gz` an und veröffentlicht das Docker-Image auf ghcr.io. Vor einem Pull Request deshalb lokal `./scripts/build.sh` ausführen (baut und testet alles wie die CI).
-
-### Version veröffentlichen
-
-In Rider **Git → New Tag…** (z. B. `v0.2.0`), danach **Git → Push…** mit Haken bei **Push Tags**. Oder im Terminal:
-
-```fish
-git tag v0.2.0
-git push Github v0.2.0
-```
-
-| Zeile | Wirkung |
-| --- | --- |
-| `git tag v0.2.0` | markiert den aktuellen Commit als Version 0.2.0 |
-| `git push Github v0.2.0` | schickt den Tag zu GitHub (Remote `Github`); die CI baut, testet und legt das Release an |
-
-Tags mit Zusatz wie `v0.2.1-test` werden als Vorabversion veröffentlicht und nicht zu „latest“.
 
 ## Lizenz
 
