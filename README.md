@@ -99,27 +99,6 @@ Das Skript liegt ab der nächsten Version im Programmordner; bei älteren Instal
 
 Das Image wird bei jedem Versions-Tag von GitHub gebaut: `ghcr.io/malte007/little_sister:latest` (neueste Version) bzw. `…:0.9.0` (genau diese Version).
 
-**0. Einmalig: Image öffentlich machen.** Das Image-Paket hat eine eigene Sichtbarkeit, die nicht automatisch der des Repositorys folgt. Auf GitHub: **Profil → Packages → little_sister → Package settings → Change visibility → Public** ([direkt dorthin](https://github.com/users/Malte007/packages/container/little_sister/settings)). Danach kann Unraid das Image ohne Anmeldung laden.
-
-<details>
-<summary>Paket privat lassen? Dann Unraid bei ghcr.io anmelden</summary>
-
-Auf GitHub ein **Token (classic)** nur mit dem Recht `read:packages` anlegen (**Settings → Developer settings → Personal access tokens → Tokens (classic)**). Dann im Unraid-Terminal (**>_** oben rechts, dort läuft bash):
-
-```bash
-docker login ghcr.io -u malte007
-mkdir -p /boot/config/docker-auth && cp /root/.docker/config.json /boot/config/docker-auth/
-echo 'mkdir -p /root/.docker && cp /boot/config/docker-auth/config.json /root/.docker/' >> /boot/config/go
-```
-
-| Zeile | Wirkung |
-| --- | --- |
-| `docker login ghcr.io -u malte007` | meldet Docker bei ghcr.io an; als Passwort das Token einfügen |
-| `mkdir … && cp …` | sichert die Anmeldung auf dem USB-Stick (`/root` ist nach einem Neustart leer) |
-| `echo … >> /boot/config/go` | stellt die Anmeldung bei jedem Start von Unraid wieder her |
-
-</details>
-
 **1. Ordner anlegen und `nobody` übergeben (wichtig!).** Der Container läuft als `nobody:users` (Benutzer 99, Gruppe 100) und darf nur in Ordner schreiben, die diesem Benutzer gehören. Fehlt ein Ordner, legt Unraid ihn beim Start des Containers als `root` an; dann kann Little Sister dort nichts schreiben (Einrichtung schlägt fehl, keine Aufnahmen). Deshalb die Ordner **vor dem ersten Start** im Unraid-Terminal (**>_** oben rechts, bash) anlegen und übergeben. Das gilt auch, wenn der Container schon einmal ohne diese Schritte lief:
 
 ```bash
