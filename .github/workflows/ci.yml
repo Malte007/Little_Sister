@@ -94,12 +94,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Tags mit Zusatz wie -test werden Vorabversionen und zählen nicht als "neuestes" Release
-          PRERELEASE=()
-          if [[ "$GITHUB_REF_NAME" == *-* ]]; then PRERELEASE=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" \
-            artifacts/little-sister.tar.gz artifacts/little-sister.tar.gz.sha256 artifacts/install-ubuntu.sh artifacts/uninstall-ubuntu.sh \
-            --title "Little Sister $GITHUB_REF_NAME" --generate-notes "${PRERELEASE[@]}"
+          FILES=(artifacts/little-sister.tar.gz artifacts/little-sister.tar.gz.sha256 artifacts/install-ubuntu.sh artifacts/uninstall-ubuntu.sh)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # Release wurde schon von Hand auf GitHub angelegt (z. B. vom Handy): nur Dateien anhängen
+            gh release upload "$GITHUB_REF_NAME" "${FILES[@]}" --clobber
+          else
+            # Tags mit Zusatz wie -test werden Vorabversionen und zählen nicht als "neuestes" Release
+            PRERELEASE=()
+            if [[ "$GITHUB_REF_NAME" == *-* ]]; then PRERELEASE=(--prerelease); fi
+            gh release create "$GITHUB_REF_NAME" "${FILES[@]}" \
+              --title "Little Sister $GITHUB_REF_NAME" --generate-notes "${PRERELEASE[@]}"
+          fi
 
   docker:
     needs: build-test
