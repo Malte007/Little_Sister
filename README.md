@@ -83,6 +83,18 @@ Der Dienst läuft mit systemd-Härtung: eigener Benutzer ohne Sonderrechte, Syst
 
 </details>
 
+**Deinstallieren:**
+
+```fish
+bash /opt/little-sister/app/uninstall-ubuntu.sh
+```
+
+| Zeile | Wirkung |
+| --- | --- |
+| `bash …/uninstall-ubuntu.sh` | stoppt und entfernt den Dienst, löscht Programm, Einstellungen und den Benutzer `littlesister`; fragt einzeln nach go2rtc, Datenbank und Aufnahmen |
+
+Das Skript liegt ab der nächsten Version im Programmordner; bei älteren Installationen vorher wie das Installationsskript laden (`curl -fsSLO https://github.com/Malte007/Little_Sister/releases/latest/download/uninstall-ubuntu.sh`, privates Repository: Pfad `contents/scripts/uninstall-ubuntu.sh` wie oben). Datenbank und Aufnahmen bleiben, wenn man bei den Fragen Enter drückt; Aufnahmen werden nur gelöscht, wenn man `löschen` eintippt. Liegt der Aufnahmeordner auf einer Freigabe oder eigenen Platte, wird nur sein Inhalt gelöscht, nie der Einhängepunkt. Mitinstallierte Pakete (.NET, ffmpeg, Node.js) bleiben; der Befehl zum Entfernen steht am Ende der Ausgabe.
+
 ### Docker auf Unraid
 
 Das Image wird bei jedem Versions-Tag von GitHub gebaut: `ghcr.io/malte007/little_sister:latest` (neueste Version) bzw. `…:0.9.0` (genau diese Version).
@@ -108,7 +120,27 @@ echo 'mkdir -p /root/.docker && cp /boot/config/docker-auth/config.json /root/.d
 
 </details>
 
-**1. Container anlegen.** In Unraid **Docker → Container hinzufügen** (Add Container), Vorlage leer lassen, oben rechts **Erweiterte Ansicht** einschalten und eintragen:
+**1. Ordner anlegen und `nobody` übergeben (wichtig!).** Der Container läuft als `nobody:users` (Benutzer 99, Gruppe 100) und darf nur in Ordner schreiben, die diesem Benutzer gehören. Fehlt ein Ordner, legt Unraid ihn beim Start des Containers als `root` an; dann kann Little Sister dort nichts schreiben (Einrichtung schlägt fehl, keine Aufnahmen). Deshalb die Ordner **vor dem ersten Start** im Unraid-Terminal (**>_** oben rechts, bash) anlegen und übergeben. Das gilt auch, wenn der Container schon einmal ohne diese Schritte lief:
+
+```bash
+mkdir -p /mnt/user/appdata/little-sister /mnt/user/aufnahmen/little-sister
+chown -R nobody:users /mnt/user/appdata/little-sister /mnt/user/aufnahmen/little-sister
+chmod -R u+rwX,g+rwX,o-rwx /mnt/user/appdata/little-sister
+chmod -R u+rwX,g+rwX /mnt/user/aufnahmen/little-sister
+ls -ld /mnt/user/appdata/little-sister /mnt/user/aufnahmen/little-sister
+```
+
+| Zeile | Wirkung |
+| --- | --- |
+| `mkdir -p …` | legt Daten- und Aufnahmeordner an (Pfade an die eigenen Shares anpassen) |
+| `chown -R nobody:users …` | übergibt beide Ordner samt Inhalt an den Benutzer, als der der Container läuft |
+| `chmod -R u+rwX,g+rwX,o-rwx …/appdata/…` | Lesen und Schreiben für `nobody` und die Gruppe `users`, kein Zugriff für andere (dort liegen Datenbank und Schlüssel) |
+| `chmod -R u+rwX,g+rwX …/aufnahmen/…` | Lesen und Schreiben für `nobody` und `users`; Ordner bleiben betretbar |
+| `ls -ld …` | Kontrolle: beide Zeilen müssen `nobody users` und vorne `drwxrwx` zeigen |
+
+Alternativ setzt **Tools → New Permissions** (Docker Safe New Permissions) auf einem ganzen Share Besitzer `nobody:users` und Schreibrechte. Läuft der Container schon, ihn danach neu starten.
+
+**2. Container anlegen.** In Unraid **Docker → Container hinzufügen** (Add Container), Vorlage leer lassen, oben rechts **Erweiterte Ansicht** einschalten und eintragen:
 
 | Feld | Wert |
 | --- | --- |
@@ -129,13 +161,13 @@ Dann über **Weiteren Pfad, Port, Variable … hinzufügen** (Add another Path, 
 Warum so:
 
 - **Host-Netzwerk**, damit die ONVIF-Kamerasuche (Multicast) und WebRTC ohne weitere Einstellungen funktionieren. Little Sister belegt damit direkt die Ports **8080** (Oberfläche), **8555 TCP/UDP** (WebRTC) und **1984** (go2rtc, nur intern).
-- **`--user 99:100`** lässt den Container als Unraid-Standardbenutzer `nobody:users` laufen; sonst fehlen Schreibrechte auf den Shares.
+- **`--user 99:100`** lässt den Container als Unraid-Standardbenutzer `nobody:users` laufen, dem auch die Shares gehören. Die beiden Ordner müssen deshalb `nobody:users` gehören (Schritt 1).
 - **`--security-opt no-new-privileges --cap-drop ALL`** härtet den Container: Little Sister braucht weder root noch Linux-Capabilities, und kein Programm im Container kann sich per setuid mehr Rechte holen.
 - **Aufnahme-Share** am besten ohne Cache anlegen, sonst verschiebt der Mover die Aufnahmen ständig.
 
-**2. Starten und einrichten.** **Anwenden** (Apply) klicken; Unraid lädt das Image und startet den Container. Danach im Docker-Reiter beim Container **WebUI** öffnen (oder `http://<unraid-ip>:8080`) und den Assistenten durchklicken. Als Aufnahmeordner `/recordings` stehen lassen.
+**3. Starten und einrichten.** **Anwenden** (Apply) klicken; Unraid lädt das Image und startet den Container. Danach im Docker-Reiter beim Container **WebUI** öffnen (oder `http://<unraid-ip>:8080`) und den Assistenten durchklicken. Als Aufnahmeordner `/recordings` stehen lassen.
 
-**3. Aktualisieren.** Nach einer neuen Version auf Unraid **Docker → Nach Updates suchen** (Check for Updates) und beim Container **Update anwenden**. Datenbank-Migrationen laufen beim Start, vorher wird die Datenbank nach `/data/backups` gesichert.
+**4. Aktualisieren.** Nach einer neuen Version auf Unraid **Docker → Nach Updates suchen** (Check for Updates) und beim Container **Update anwenden**. Datenbank-Migrationen laufen beim Start, vorher wird die Datenbank nach `/data/backups` gesichert.
 
 Andere Docker-Hosts: Die `docker-compose.yml` im Repository enthält dieselben Einstellungen; im Ordner mit der Datei `docker compose up -d` ausführen.
 

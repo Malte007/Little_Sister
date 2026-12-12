@@ -98,7 +98,7 @@ jobs:
           PRERELEASE=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then PRERELEASE=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" \
-            artifacts/little-sister.tar.gz artifacts/little-sister.tar.gz.sha256 artifacts/install-ubuntu.sh \
+            artifacts/little-sister.tar.gz artifacts/little-sister.tar.gz.sha256 artifacts/install-ubuntu.sh artifacts/uninstall-ubuntu.sh \
             --title "Little Sister $GITHUB_REF_NAME" --generate-notes "${PRERELEASE[@]}"
 
   docker:
