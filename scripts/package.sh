@@ -19,10 +19,12 @@ dotnet publish src/LittleSister.Api/LittleSister.Api.csproj --configuration Rele
   -p:InformationalVersion="$VERSION" -p:UseAppHost=false
 cp -r web/build "$STAGE/little-sister/wwwroot"
 cp LICENSE THIRD-PARTY-NOTICES "$STAGE/little-sister/"
+# Deinstallation liegt auch im Programmordner (/opt/little-sister/app/uninstall-ubuntu.sh)
+cp scripts/uninstall-ubuntu.sh "$STAGE/little-sister/"
 echo "$VERSION" > "$STAGE/little-sister/VERSION"
 
 mkdir -p "$OUT"
 tar -czf "$OUT/little-sister.tar.gz" -C "$STAGE" little-sister
 (cd "$OUT" && sha256sum little-sister.tar.gz > little-sister.tar.gz.sha256)
-cp scripts/install-ubuntu.sh "$OUT/"
+cp scripts/install-ubuntu.sh scripts/uninstall-ubuntu.sh "$OUT/"
 echo "Paket: $OUT/little-sister.tar.gz"

@@ -83,6 +83,18 @@ Der Dienst läuft mit systemd-Härtung: eigener Benutzer ohne Sonderrechte, Syst
 
 </details>
 
+**Deinstallieren:**
+
+```fish
+bash /opt/little-sister/app/uninstall-ubuntu.sh
+```
+
+| Zeile | Wirkung |
+| --- | --- |
+| `bash …/uninstall-ubuntu.sh` | stoppt und entfernt den Dienst, löscht Programm, Einstellungen und den Benutzer `littlesister`; fragt einzeln nach go2rtc, Datenbank und Aufnahmen |
+
+Das Skript liegt ab der nächsten Version im Programmordner; bei älteren Installationen vorher wie das Installationsskript laden (`curl -fsSLO https://github.com/Malte007/Little_Sister/releases/latest/download/uninstall-ubuntu.sh`, privates Repository: Pfad `contents/scripts/uninstall-ubuntu.sh` wie oben). Datenbank und Aufnahmen bleiben, wenn man bei den Fragen Enter drückt; Aufnahmen werden nur gelöscht, wenn man `löschen` eintippt. Liegt der Aufnahmeordner auf einer Freigabe oder eigenen Platte, wird nur sein Inhalt gelöscht, nie der Einhängepunkt. Mitinstallierte Pakete (.NET, ffmpeg, Node.js) bleiben; der Befehl zum Entfernen steht am Ende der Ausgabe.
+
 ### Docker auf Unraid
 
 Das Image wird bei jedem Versions-Tag von GitHub gebaut: `ghcr.io/malte007/little_sister:latest` (neueste Version) bzw. `…:0.9.0` (genau diese Version).
