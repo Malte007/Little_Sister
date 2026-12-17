@@ -155,11 +155,11 @@ Warum so:
 
    | Zeile | Wirkung |
    | --- | --- |
-   | `ls -l …` | zeigt die Rechte: beginnt die Ausgabe mit `crw-rw-rw-`, darf jeder zugreifen; bei `crw-rw----` nur Besitzer und Gruppe |
+   | `ls -l …` | zeigt die Rechte: stehen an Stelle 8–9 `rw` (z. B. `crw-rw-rw-` oder `crwxrwxrwx`), darf jeder zugreifen; bei `crw-rw----` nur Besitzer und Gruppe |
    | `stat -c %g …` | gibt die Gruppennummer (GID) des Geräts aus, z. B. `18` |
 
 2. Im Container (Bearbeiten, **Erweiterte Ansicht**) über **Weiteren Pfad, Port, Variable, Label oder Gerät hinzufügen** einen Eintrag anlegen: **Konfigurationstyp** `Gerät` (Device), **Wert** `/dev/dri`.
-3. Nur bei `crw-rw----`: im Feld **Zusätzliche Parameter** (Extra Parameters) hinten ` --group-add <GID>` anhängen, mit der Zahl aus Schritt 1, z. B. `--user 99:100 --security-opt no-new-privileges --cap-drop ALL --group-add 18`. Grund: Der Container läuft als `nobody` und darf das Gerät sonst nicht öffnen; die Gruppe gibt ihm genau dieses Recht, mehr nicht.
+3. Nur wenn nicht jeder zugreifen darf (z. B. `crw-rw----`): im Feld **Zusätzliche Parameter** (Extra Parameters) hinten ` --group-add <GID>` anhängen, mit der Zahl aus Schritt 1, z. B. `--user 99:100 --security-opt no-new-privileges --cap-drop ALL --group-add 18`. Grund: Der Container läuft als `nobody` und darf das Gerät sonst nicht öffnen; die Gruppe gibt ihm genau dieses Recht, mehr nicht.
 4. **Anwenden**. Auf der KI-Seite steht danach „Intel-Grafik“ mit Gerätename; steht dort „CPU“ mit Grund, fehlt Schritt 2 oder 3.
 
 **3. Starten und einrichten.** **Anwenden** (Apply) klicken; Unraid lädt das Image und startet den Container. Danach im Docker-Reiter beim Container **WebUI** öffnen (oder `http://<unraid-ip>:8080`) und den Assistenten durchklicken. Als Aufnahmeordner `/recordings` stehen lassen.
