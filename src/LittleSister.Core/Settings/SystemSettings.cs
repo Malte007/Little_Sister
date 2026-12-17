@@ -23,6 +23,15 @@ public sealed class SystemSettings
     /// <summary>Vorschaubilder für die Zeitleiste erzeugen; ausgeschaltet spart das etwas Rechenzeit.</summary>
     public bool ThumbnailsEnabled { get; set; } = true;
 
+    /// <summary>KI-Erkennung global eingeschaltet; aus = Kameras mit KI nehmen bei jeder Bewegung auf.</summary>
+    public bool AiEnabled { get; set; }
+
+    /// <summary>Gewähltes KI-Modell (Kennung im Modellordner); null = noch keins gewählt.</summary>
+    public string? AiModelId { get; set; }
+
+    /// <summary>Hardware für die KI: "Auto" (Intel-Grafik, sonst CPU), "GPU" oder "CPU".</summary>
+    public string AiDevice { get; set; } = "Auto";
+
     /// <summary>Zeitpunkt, zu dem die Ersteinrichtung abgeschlossen wurde.</summary>
     public DateTimeOffset SetupCompletedAtUtc { get; set; }
 }

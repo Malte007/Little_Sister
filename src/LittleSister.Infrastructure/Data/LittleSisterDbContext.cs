@@ -31,6 +31,8 @@ public sealed class LittleSisterDbContext(DbContextOptions<LittleSisterDbContext
             e.Property(s => s.TimeZoneId).HasMaxLength(100);
             e.Property(s => s.RecordingsPath).HasMaxLength(1000);
             e.Property(s => s.MinFreeGb).HasDefaultValue(10.0);
+            e.Property(s => s.AiModelId).HasMaxLength(100);
+            e.Property(s => s.AiDevice).HasMaxLength(20);
         });
 
         builder.Entity<Camera>(e =>
@@ -49,6 +51,8 @@ public sealed class LittleSisterDbContext(DbContextOptions<LittleSisterDbContext
             e.Property(c => c.RecordingMode).HasConversion<string>().HasMaxLength(20);
             e.Property(c => c.MotionDetection).HasConversion<string>().HasMaxLength(20);
             e.Property(c => c.MotionZones).HasMaxLength(MotionZones.Cells);
+            e.Property(c => c.AiObjects).HasMaxLength(2000);
+            e.Property(c => c.AiSensitivity).HasConversion<string>().HasMaxLength(20);
         });
 
         builder.Entity<Segment>(e =>

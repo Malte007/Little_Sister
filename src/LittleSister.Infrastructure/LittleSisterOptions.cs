@@ -26,6 +26,8 @@ public sealed class LittleSisterOptions
 
     public EventOptions Events { get; set; } = new();
 
+    public AiOptions Ai { get; set; } = new();
+
     public string GetFullKeysPath() => Path.GetFullPath(KeysPath ?? Path.Combine(DataPath, "keys"));
 
     /// <summary>Liefert den Datenordner als absoluten Pfad.</summary>
@@ -80,4 +82,14 @@ public sealed class EventOptions
     /// Nur für Kameras ohne PullPoint nötig, die ihre Meldungen selbst schicken; leer = automatisch ermitteln.
     /// </summary>
     public string? CallbackUrl { get; set; }
+}
+
+/// <summary>KI-Erkennung (optional, ab Werk aus).</summary>
+public sealed class AiOptions
+{
+    /// <summary>Ordner mit den OpenVINO-Bibliotheken (libopenvino_c.so…); leer = &lt;Programm&gt;/openvino bzw. Systempfade.</summary>
+    public string? OpenVinoPath { get; set; }
+
+    /// <summary>Ordner für Modelle und den Übersetzungs-Cache; leer = &lt;DataPath&gt;/ai.</summary>
+    public string? DataPath { get; set; }
 }

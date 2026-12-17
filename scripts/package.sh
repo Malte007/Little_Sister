@@ -19,6 +19,8 @@ dotnet publish src/LittleSister.Api/LittleSister.Api.csproj --configuration Rele
   -p:InformationalVersion="$VERSION" -p:UseAppHost=false
 cp -r web/build "$STAGE/little-sister/wwwroot"
 cp LICENSE THIRD-PARTY-NOTICES "$STAGE/little-sister/"
+# OpenVINO für die optionale KI-Erkennung (nur x86_64)
+scripts/fetch-openvino.sh "$STAGE/little-sister/openvino"
 # Deinstallation liegt auch im Programmordner (/opt/little-sister/app/uninstall-ubuntu.sh)
 cp scripts/uninstall-ubuntu.sh "$STAGE/little-sister/"
 echo "$VERSION" > "$STAGE/little-sister/VERSION"

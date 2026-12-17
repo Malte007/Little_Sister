@@ -212,6 +212,15 @@ Der Nachlauf (0–600 s) bestimmt, wie lange nach der Bewegung weiter aufgenomme
 
 ONVIF-Meldungen holt Little Sister bevorzugt selbst ab (PullPoint). Kann die Kamera das nicht („ActionNotSupported“), schickt sie sie per HTTP an `http://<server>:<port>/api/onvif/events/<schlüssel>`. Dafür muss die Kamera den Server über den HTTP-Port erreichen; hinter NAT lässt sich die Adresse mit `LittleSister__Events__CallbackUrl` vorgeben.
 
+### KI-Erkennung (optional)
+
+Ab Werk aus; Dauer-, Bewegungs- und ONVIF-Aufnahme bleiben unverändert. Ist sie eingeschaltet, gibt es je Kamera die zusätzliche Erkennungsart **KI-Erkennung**: Die Bilderkennung dient als Vorfilter, nur während einer Bewegung prüft ein Objekterkennungsmodell 2 Bilder/s (einstellbar 1–10) und löst erst aus, wenn eine gewählte Objektart (Standard: Personen und Fahrzeuge) mit genug Überlappung im Erkennungsbereich liegt. Die Aufnahme endet 5 s nach der letzten passenden Erkennung plus Nachlauf. Ist die KI nicht verfügbar (kein Modell, Fehler), nimmt die Kamera bei jeder Bewegung auf und zeigt eine Warnung.
+
+- **Modell:** Es wird keins mitgeliefert. Bei der Einrichtung wählt der Admin eines aus der Liste (D-FINE N/S/M/L, Apache 2.0, Download per Klick mit Prüfsumme) oder lädt eine `.onnx`-Datei hoch (Modellfamilien D-FINE/RT-DETR und YOLOX werden automatisch erkannt). Modelle liegen unter `<DataPath>/ai/models`.
+- **Hardware:** OpenVINO wird mitgeliefert (`openvino/` im Programmordner). Automatisch wird die Intel-Grafik genutzt, sonst die CPU. Für die Grafik muss der Container `/dev/dri` sehen und in der Gruppe des Geräts sein (unten); auf Ubuntu ohne Docker zusätzlich `sudo apt install intel-opencl-icd` und den Dienstbenutzer in die Gruppe `render` aufnehmen.
+- **Docker/Unraid:** bei **Zusätzliche Parameter** `--device /dev/dri --group-add <GID>` ergänzen. Die GID zeigt im Unraid-Terminal `stat -c %g /dev/dri/renderD128`.
+- Die Oberfläche dafür folgt; bis dahin lässt sich die KI über `/api/ai` einrichten.
+
 ### Kamera-Konfiguration exportieren und importieren
 
 Admins sichern Kameras unter **Kameras → Alle Kameras exportieren** (oder einzeln beim Bearbeiten) als JSON und spielen sie über **Datei importieren …** wieder ein. Enthalten sind alle Einstellungen samt Erkennungsbereichen, aber keine Aufnahmen. Passwörter nur mit Haken **Passwörter mitexportieren**, dann im **Klartext** – die Datei also wie ein Passwort behandeln. Der Import legt immer neue Kameras an (bei gleichem Namen mit „(2)“ usw.); ist eine Kamera ungültig, wird keine angelegt.

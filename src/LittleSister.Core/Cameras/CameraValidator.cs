@@ -18,7 +18,8 @@ public static class CameraValidator
     public static Dictionary<string, string[]> Validate(
         string? name, string? mainStreamUrl, string? subStreamUrl, double quotaGb, int? maxRetentionDays, int rotation = 0,
         RecordingMode mode = RecordingMode.Continuous, string? onvifAddress = null, int preRollSeconds = 10, int postRollSeconds = 30,
-        MotionDetection detection = MotionDetection.Video, int sensitivity = 50, string? zones = null)
+        MotionDetection detection = MotionDetection.Video, int sensitivity = 50, string? zones = null,
+        string? aiObjects = AiDefaults.Objects, int aiFramesPerSecond = AiDefaults.FramesPerSecond, int aiMinOverlapPercent = AiDefaults.MinOverlapPercent)
     {
         var errors = new Dictionary<string, string[]>();
 
@@ -56,6 +57,18 @@ public static class CameraValidator
         // Mindestens ein Feld muss überwacht werden, sonst gäbe es nie Bewegung
         if (zones is not null && !MotionZones.IsValid(zones))
             errors["motionZones"] = ["invalidZones"];
+
+        if (detection == MotionDetection.Ai)
+        {
+            // Ohne Objektart könnte die KI nie auslösen
+            var objects = AiDefaults.ParseObjects(aiObjects);
+            if (objects.Count == 0 || objects.Count > 100 || objects.Any(o => o.Length > 50))
+                errors["aiObjects"] = ["invalidAiObjects"];
+            if (aiFramesPerSecond is < AiDefaults.MinFramesPerSecond or > AiDefaults.MaxFramesPerSecond)
+                errors["aiFramesPerSecond"] = ["outOfRange"];
+            if (aiMinOverlapPercent is < 1 or > 100)
+                errors["aiMinOverlapPercent"] = ["outOfRange"];
+        }
 
         return errors;
     }
