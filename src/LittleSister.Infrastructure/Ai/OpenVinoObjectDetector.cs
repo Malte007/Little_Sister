@@ -94,7 +94,7 @@ public sealed class OpenVinoObjectDetector(
         {
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<LittleSisterDbContext>();
-            var settings = await db.SystemSettings.FirstOrDefaultAsync();
+            var settings = await db.SystemSettings.FindAsync(SystemSettings.SingletonId);
             if (settings is not null && store.Get(settings.AiModelId) is null)
             {
                 settings.AiModelId = info.Id;
@@ -112,7 +112,7 @@ public sealed class OpenVinoObjectDetector(
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<LittleSisterDbContext>();
-            settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? new SystemSettings();
+            settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId, ct) ?? new SystemSettings();
         }
         var info = settings.AiEnabled ? store.Get(settings.AiModelId) : null;
         var wanted = string.Join('|', settings.AiEnabled, settings.AiModelId, settings.AiDevice, info?.Sha256);
@@ -133,7 +133,18 @@ public sealed class OpenVinoObjectDetector(
         }
         status = new AiStatus("Loading", null, info.Id, info.Name, null, null, null, null);
         // Übersetzen dauert auf der Grafik einige Sekunden: nicht im Takt des Aufrufers
-        status = await Task.Run(() => Load(info, settings.AiDevice), ct);
+        try
+        {
+            status = await Task.Run(() => Load(info, settings.AiDevice), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "KI-Modell {Model} konnte nicht geladen werden", info.Name);
+            status = new AiStatus("Unavailable", "aiLoadFailed", info.Id, info.Name, null, null, null, null);
+        }
+        // Fehlgeschlagen: beim nächsten Abgleich (spätestens nach einer Minute) erneut versuchen
+        if (status.State != "Ready")
+            fingerprint = null;
     }
 
     private AiStatus Load(AiModelInfo info, string device)

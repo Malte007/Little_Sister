@@ -249,6 +249,20 @@ public class AiTests
         Assert.Equal(0, frames.Started);
     }
 
+    [Fact]
+    public async Task VorfilterEndet_UeberwachungMeldetFehler()
+    {
+        var prefilter = new FakePrefilter();
+        var (source, _) = Create(prefilter, new FakeDetector(), new FakeFrames());
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await using var e = source.WatchAsync(new Camera(), cts.Token).GetAsyncEnumerator(cts.Token);
+        prefilter.States.Writer.TryWrite(false);
+        Assert.False(await NextAsync(e));
+        // Ohne Fehler beendet: der Ereignisdienst muss neu verbinden können, statt ewig zu warten
+        prefilter.States.Writer.Complete();
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await e.MoveNextAsync());
+    }
+
     /// <summary>
     /// Echter Lauf mit OpenVINO und YOLOX-S, nur wenn die Umgebung es bereitstellt
     /// (LITTLESISTER_TEST_OPENVINO = Bibliotheksordner, LITTLESISTER_TEST_YOLOX = Modell, LITTLESISTER_TEST_IMAGE = Bild mit Hund und Fahrrad).

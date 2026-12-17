@@ -43,7 +43,7 @@ internal static class AiEndpoints
 
     private static async Task<AiOverviewDto> Overview(LittleSisterDbContext db, OpenVinoObjectDetector detector, OpenVinoRuntime runtime)
     {
-        var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync() ?? new SystemSettings();
+        var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId) ?? new SystemSettings();
         var devices = runtime.Devices();
         return new AiOverviewDto(new AiSettingsDto(settings.AiEnabled, settings.AiModelId, settings.AiDevice), detector.Status,
             runtime.TryGetCore(out _), devices);
@@ -64,7 +64,7 @@ internal static class AiEndpoints
         if (errors.Count > 0)
             return Results.ValidationProblem(errors);
 
-        var settings = await db.SystemSettings.FirstOrDefaultAsync();
+        var settings = await db.SystemSettings.FindAsync(SystemSettings.SingletonId);
         if (settings is null)
             return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "setupRequired");
         settings.AiEnabled = request.Enabled;
@@ -111,6 +111,8 @@ internal static class AiEndpoints
         if (file.Length == 0 || !file.FileName.EndsWith(".onnx", StringComparison.OrdinalIgnoreCase))
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["file"] = ["aiOnnxRequired"] });
         var labelList = labels?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (labelList is { Length: > 1000 } || labelList?.Any(l => l.Length > 50) == true)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["labels"] = ["aiLabelsInvalid"] });
         // Katalogmodell als Datei hochgeladen (z. B. offline): unter seiner Kennung ablegen
         var catalog = AiModelCatalog.Entries.FirstOrDefault(e => e.Id == Path.GetFileNameWithoutExtension(file.FileName));
         var id = catalog?.Id ?? store.NewIdFrom(file.FileName);
@@ -133,7 +135,7 @@ internal static class AiEndpoints
     {
         if (!AiModelStore.IsValidId(id) || !store.Delete(id))
             return Results.NotFound();
-        var settings = await db.SystemSettings.FirstOrDefaultAsync();
+        var settings = await db.SystemSettings.FindAsync(SystemSettings.SingletonId);
         if (settings?.AiModelId == id)
         {
             settings.AiModelId = null;

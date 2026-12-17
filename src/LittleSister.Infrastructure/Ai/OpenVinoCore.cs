@@ -126,6 +126,8 @@ public sealed class OpenVinoCore : IDisposable
             Check(ov_port_get_partial_shape(port, out var shape), "Form lesen");
             try
             {
+                if (shape.Rank.Min != shape.Rank.Max || shape.Rank.Max is < 0 or > 8)
+                    throw new OpenVinoException("Modell mit variabler Dimensionszahl wird nicht unterstützt");
                 var dims = new long[shape.Rank.Max];
                 for (var d = 0; d < dims.Length; d++)
                 {

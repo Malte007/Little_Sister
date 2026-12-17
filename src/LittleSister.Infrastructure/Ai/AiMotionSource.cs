@@ -52,6 +52,8 @@ public sealed class AiMotionSource(
             {
                 await foreach (var motion in prefilter.WatchAsync(camera, cts.Token))
                     channel.Writer.TryWrite(new MotionSignal(motion));
+                // Endet der Vorfilter ohne Fehler, muss die Überwachung trotzdem neu aufgebaut werden
+                channel.Writer.TryWrite(new PrefilterFailed(new InvalidOperationException("Bilderkennung beendet")));
             }
             catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
             catch (Exception ex) { channel.Writer.TryWrite(new PrefilterFailed(ex)); }
