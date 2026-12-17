@@ -24,6 +24,12 @@
 			.filter(Boolean)
 			.join(' · ')
 	);
+
+	/** Deutscher Name einer COCO-Objektart; unbekannte Arten bleiben englisch. */
+	function objectName(name: string): string {
+		const text = t(`objects.${name}`);
+		return text === `objects.${name}` ? name : text;
+	}
 </script>
 
 <article class="card camera">
@@ -39,6 +45,13 @@
 
 	{#if status.state === 'Error' && status.lastError}
 		<p class="error small">{status.lastError}</p>
+	{/if}
+	{#if status.aiError}
+		<p class="warning small">{t('cameras.aiError', { error: tError(status.aiError) })}</p>
+	{:else if status.aiObject}
+		<p class="ai small">
+			{t('status.aiObject', { object: objectName(status.aiObject) })}
+		</p>
 	{/if}
 	{#if status.events === 'Error'}
 		<p class="error small">
@@ -99,5 +112,13 @@
 		text-decoration: none;
 		font-size: 0.875rem;
 		font-weight: 600;
+	}
+	.warning {
+		margin: 0;
+		color: var(--motion);
+	}
+	.ai {
+		margin: 0;
+		color: var(--accent);
 	}
 </style>
