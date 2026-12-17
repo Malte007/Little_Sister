@@ -10,6 +10,7 @@
 name: CI
 
 # Läuft nur für Versions-Tags (v0.1.1, v0.1.2-test, …): bauen, testen, Release-Paket und Docker-Image.
+# Tags auf develop (Commit nicht auf main) werden automatisch Vorabversionen ohne Docker-"latest".
 # Commits und Pull Requests lösen nichts aus, um Actions-Minuten zu sparen;
 # von Hand startbar unter Actions → CI → "Run workflow" (dann nur bauen und testen).
 on:
@@ -82,6 +83,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # volle Historie: prüfen, ob der Tag auf main liegt
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -94,9 +97,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Tags mit Zusatz wie -test werden Vorabversionen und zählen nicht als "neuestes" Release
+          # Vorabversion: Tag mit Zusatz wie -test oder Commit noch nicht auf main (z. B. Tag auf develop)
           PRERELEASE=()
-          if [[ "$GITHUB_REF_NAME" == *-* ]]; then PRERELEASE=(--prerelease); fi
+          if [[ "$(./scripts/is-prerelease.sh "$GITHUB_REF_NAME")" == "true" ]]; then PRERELEASE=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" \
             artifacts/little-sister.tar.gz artifacts/little-sister.tar.gz.sha256 artifacts/install-ubuntu.sh artifacts/uninstall-ubuntu.sh \
             --title "Little Sister $GITHUB_REF_NAME" --generate-notes "${PRERELEASE[@]}"
@@ -111,13 +114,16 @@ jobs:
       PUSH: 'true'
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # volle Historie: prüfen, ob der Tag auf main liegt
       - name: Image-Name und Version bestimmen
         run: |
           echo "IMAGE=${REGISTRY}/${{ vars.IMAGE_NAME || github.repository }}" >> "$GITHUB_ENV"
           VERSION="${GITHUB_REF#refs/tags/v}"
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
-          # "latest" nur für fertige Versionen; Tags mit Zusatz wie -test bekommen nur ihren eigenen Namen
-          if [[ "$VERSION" == *-* ]]; then echo "LATEST=false" >> "$GITHUB_ENV"; else echo "LATEST=true" >> "$GITHUB_ENV"; fi
+          # "latest" nur für fertige Versionen auf main; Vorabversionen (Zusatz wie -test oder Tag auf develop)
+          # bekommen nur ihren eigenen Namen
+          if [[ "$(./scripts/is-prerelease.sh "$GITHUB_REF_NAME")" == "true" ]]; then echo "LATEST=false" >> "$GITHUB_ENV"; else echo "LATEST=true" >> "$GITHUB_ENV"; fi
       - name: An der Registry anmelden
         uses: docker/login-action@v3
         with:
