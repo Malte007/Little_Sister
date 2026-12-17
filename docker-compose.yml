@@ -15,6 +15,12 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # Optional für die KI-Erkennung auf der Intel-Grafik: Gerät durchreichen und dessen Gruppe
+    # (GID per "stat -c %g /dev/dri/renderD128") ergänzen
+    # devices:
+    #   - /dev/dri:/dev/dri
+    # group_add:
+    #   - "18"
     environment:
       TZ: ${TZ:-Europe/Berlin}
     volumes:

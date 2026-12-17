@@ -137,9 +137,13 @@ public sealed class VideoMotionSource(
     ];
 }
 
-/// <summary>Wählt je Kamera die Quelle: Bilderkennung oder ONVIF-Ereignisse der Kamera.</summary>
-public sealed class CameraMotionSource(VideoMotionSource video, OnvifMotionSource onvif) : IMotionSource
+/// <summary>Wählt je Kamera die Quelle: Bilderkennung, ONVIF-Ereignisse der Kamera oder KI-Erkennung.</summary>
+public sealed class CameraMotionSource(VideoMotionSource video, OnvifMotionSource onvif, Ai.AiMotionSource ai) : IMotionSource
 {
-    public IAsyncEnumerable<bool> WatchAsync(Camera camera, CancellationToken ct) =>
-        camera.MotionDetection == MotionDetection.Onvif ? onvif.WatchAsync(camera, ct) : video.WatchAsync(camera, ct);
+    public IAsyncEnumerable<bool> WatchAsync(Camera camera, CancellationToken ct) => camera.MotionDetection switch
+    {
+        MotionDetection.Onvif => onvif.WatchAsync(camera, ct),
+        MotionDetection.Ai => ai.WatchAsync(camera, ct),
+        _ => video.WatchAsync(camera, ct),
+    };
 }

@@ -70,7 +70,8 @@ public sealed class MotionEventService(
                 || c.RecordingMode == RecordingMode.Continuous && c.MotionDetection == MotionDetection.Onvif && c.OnvifAddress != null)
             .ToListAsync(ct);
         var wanted = cameras.ToDictionary(c => c.Id, c => (Camera: c, Fingerprint: string.Join('|',
-            c.MotionDetection, c.MotionSensitivity, c.MotionZones, c.OnvifAddress, c.MainStreamUrl, c.SubStreamUrl, c.Username, c.ProtectedPassword)));
+            c.MotionDetection, c.MotionSensitivity, c.MotionZones, c.AiObjects, c.AiSensitivity, c.AiFramesPerSecond,
+            c.AiMinOverlapPercent, c.AiUseMainStream, c.OnvifAddress, c.MainStreamUrl, c.SubStreamUrl, c.Username, c.ProtectedPassword)));
 
         foreach (var id in running.Keys.Where(id => !wanted.TryGetValue(id, out var w) || w.Fingerprint != running[id].Fingerprint).ToList())
             await StopAsync(id);
@@ -92,7 +93,7 @@ public sealed class MotionEventService(
         try { await entry.Task; }
         catch (Exception ex) { logger.LogError(ex, "Ereignisquelle {Camera} mit Fehler beendet", id); }
         entry.Cts.Dispose();
-        statuses.Update(id, s => s with { Events = EventState.None, EventError = null, Motion = false });
+        statuses.Update(id, s => s with { Events = EventState.None, EventError = null, Motion = false, AiError = null, AiObject = null });
     }
 
     /// <summary>Hält die Verbindung zu einer Kamera und baut sie nach Fehlern wieder auf.</summary>

@@ -144,6 +144,24 @@ Warum so:
 - **`--security-opt no-new-privileges --cap-drop ALL`** härtet den Container: Little Sister braucht weder root noch Linux-Capabilities, und kein Programm im Container kann sich per setuid mehr Rechte holen.
 - **Aufnahme-Share** am besten ohne Cache anlegen, sonst verschiebt der Mover die Aufnahmen ständig.
 
+**Optional: Intel-Grafik für die KI-Erkennung.** Nur nötig, wenn die KI die Intel-Grafik (iGPU) nutzen soll; ohne diesen Schritt rechnet sie auf der CPU.
+
+1. Im Unraid-Terminal prüfen, wem das Grafikgerät gehört:
+
+   ```bash
+   ls -l /dev/dri/renderD128
+   stat -c %g /dev/dri/renderD128
+   ```
+
+   | Zeile | Wirkung |
+   | --- | --- |
+   | `ls -l …` | zeigt die Rechte: stehen an Stelle 8–9 `rw` (z. B. `crw-rw-rw-` oder `crwxrwxrwx`), darf jeder zugreifen; bei `crw-rw----` nur Besitzer und Gruppe |
+   | `stat -c %g …` | gibt die Gruppennummer (GID) des Geräts aus, z. B. `18` |
+
+2. Im Container (Bearbeiten, **Erweiterte Ansicht**) über **Weiteren Pfad, Port, Variable, Label oder Gerät hinzufügen** einen Eintrag anlegen: **Konfigurationstyp** `Gerät` (Device), **Wert** `/dev/dri`.
+3. Nur wenn nicht jeder zugreifen darf (z. B. `crw-rw----`): im Feld **Zusätzliche Parameter** (Extra Parameters) hinten ` --group-add <GID>` anhängen, mit der Zahl aus Schritt 1, z. B. `--user 99:100 --security-opt no-new-privileges --cap-drop ALL --group-add 18`. Grund: Der Container läuft als `nobody` und darf das Gerät sonst nicht öffnen; die Gruppe gibt ihm genau dieses Recht, mehr nicht.
+4. **Anwenden**. Auf der KI-Seite steht danach „Intel-Grafik“ mit Gerätename; steht dort „CPU“ mit Grund, fehlt Schritt 2 oder 3.
+
 **3. Starten und einrichten.** **Anwenden** (Apply) klicken; Unraid lädt das Image und startet den Container. Danach im Docker-Reiter beim Container **WebUI** öffnen (oder `http://<unraid-ip>:8080`) und den Assistenten durchklicken. Als Aufnahmeordner `/recordings` stehen lassen.
 
 **4. Aktualisieren.** Nach einer neuen Version auf Unraid **Docker → Nach Updates suchen** (Check for Updates) und beim Container **Update anwenden**. Datenbank-Migrationen laufen beim Start, vorher wird die Datenbank nach `/data/backups` gesichert.
@@ -211,6 +229,15 @@ Mit **Nur in bestimmten Bereichen erkennen** wird das Standbild in 16×12 Felder
 Der Nachlauf (0–600 s) bestimmt, wie lange nach der Bewegung weiter aufgenommen wird. Bewegungen erscheinen als gelbe Balken auf der Zeitleiste, **‹ Bewegung** und **Bewegung ›** springen dorthin. Im Kamerastatus bedeutet **Wartet auf Bewegung**, dass gerade nichts gespeichert wird. Bei Daueraufnahme werden Bewegungen nur per ONVIF markiert (die Bilderkennung läuft nur im Modus „Bei Bewegung“).
 
 ONVIF-Meldungen holt Little Sister bevorzugt selbst ab (PullPoint). Kann die Kamera das nicht („ActionNotSupported“), schickt sie sie per HTTP an `http://<server>:<port>/api/onvif/events/<schlüssel>`. Dafür muss die Kamera den Server über den HTTP-Port erreichen; hinter NAT lässt sich die Adresse mit `LittleSister__Events__CallbackUrl` vorgeben.
+
+### KI-Erkennung (optional)
+
+Ab Werk aus; Dauer-, Bewegungs- und ONVIF-Aufnahme bleiben unverändert. Ist sie eingeschaltet, gibt es je Kamera die zusätzliche Erkennungsart **KI-Erkennung**: Die Bilderkennung dient als Vorfilter, nur während einer Bewegung prüft ein Objekterkennungsmodell 2 Bilder/s (einstellbar 1–10) und löst erst aus, wenn eine gewählte Objektart (Standard: Personen und Fahrzeuge) mit genug Überlappung im Erkennungsbereich liegt. Die Aufnahme endet 5 s nach der letzten passenden Erkennung plus Nachlauf. Ist die KI nicht verfügbar (kein Modell, Fehler), nimmt die Kamera bei jeder Bewegung auf und zeigt eine Warnung.
+
+- **Modell:** Es wird keins mitgeliefert. Bei der Einrichtung wählt der Admin eines aus der Liste (D-FINE N/S/M/L, Apache 2.0, Download per Klick mit Prüfsumme) oder lädt eine `.onnx`-Datei hoch (Modellfamilien D-FINE/RT-DETR und YOLOX werden automatisch erkannt). Modelle liegen unter `<DataPath>/ai/models`.
+- **Hardware:** OpenVINO wird mitgeliefert (`openvino/` im Programmordner). Automatisch wird die Intel-Grafik genutzt, sonst die CPU (auch AMD-Prozessoren). Nvidia- und AMD-Grafikkarten werden noch nicht unterstützt. Für die Grafik muss der Container `/dev/dri` sehen und in der Gruppe des Geräts sein (unten); auf Ubuntu ohne Docker zusätzlich `sudo apt install intel-opencl-icd` und den Dienstbenutzer in die Gruppe `render` aufnehmen.
+- **Docker/Unraid:** Gerät `/dev/dri` durchreichen und ggf. `--group-add <GID>`, Schritt für Schritt unter „Docker auf Unraid“.
+- Die Oberfläche dafür folgt; bis dahin lässt sich die KI über `/api/ai` einrichten.
 
 ### Kamera-Konfiguration exportieren und importieren
 

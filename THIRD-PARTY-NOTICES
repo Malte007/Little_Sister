@@ -124,6 +124,44 @@ go2rtc 1.9.14
   https://github.com/AlexxIT/go2rtc/blob/v1.9.14/go.mod
 
 ==============================================================================
+4. OpenVINO-Laufzeit für die optionale KI-Erkennung
+==============================================================================
+
+OpenVINO 2026.5.1 (Intel)
+  Nur die Laufzeitbibliotheken (C-Schnittstelle, CPU- und Intel-Grafik-
+  Plugin, ONNX-Leser), unverändert aus dem offiziellen Linux-Paket auf PyPI
+  (openvino-2026.5.1, manylinux_2_28_x86_64). Little Sister lädt sie zur
+  Laufzeit über die C-Schnittstelle; sie liegen im Programmordner unter
+  openvino/.
+  Lizenz: Apache License 2.0 (Volltext in Abschnitt B)
+  Copyright (C) 2018-2026 Intel Corporation
+  Quelle: https://github.com/openvinotoolkit/openvino
+
+  Mitgelieferte Bibliotheken aus dem OpenVINO-Paket:
+    oneTBB (libtbb, libtbbmalloc, libtbbbind)  Apache License 2.0,
+                                               Copyright (c) Intel Corporation
+    hwloc (libhwloc)                           BSD-3-Clause, Copyright (c)
+                                               Inria, Université de Bordeaux u. a.
+    oneDNN und weitere, im CPU-Plugin statisch enthalten: siehe die
+    mitgelieferten Lizenzdateien.
+  Die vollständigen Lizenz- und Hinweisdateien des Pakets liegen im
+  Programmordner unter openvino/licenses/ (LICENSE,
+  runtime-third-party-programs.txt, onetbb_third-party-programs.txt,
+  onednn_third-party-programs.txt).
+
+Intel-Grafiktreiber für OpenCL (nur Docker-Image)
+  Distributionspakete "intel-opencl-icd" (Intel Compute Runtime, MIT) samt
+  Abhängigkeiten (u. a. Intel Graphics Compiler, gmmlib, ocl-icd) aus den
+  Paketquellen des Basis-Images. Lizenztexte im Image unter
+  /usr/share/doc/*/copyright.
+
+KI-Modelle
+  Little Sister liefert kein Modell mit. Der Admin lädt eines selbst herunter
+  (z. B. D-FINE, Apache License 2.0, https://github.com/Peterande/D-FINE,
+  ONNX-Fassung von https://huggingface.co/onnx-community) oder lädt eine
+  eigene Datei hoch; dafür gilt die Lizenz des jeweiligen Modells.
+
+==============================================================================
 A. MIT License
 ==============================================================================
 

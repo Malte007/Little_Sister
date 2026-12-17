@@ -1,0 +1,148 @@
+using LittleSister.Api.Security;
+using LittleSister.Core.Settings;
+using LittleSister.Infrastructure;
+using LittleSister.Infrastructure.Ai;
+using LittleSister.Infrastructure.Data;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace LittleSister.Api.Endpoints;
+
+/// <summary>KI-Erkennung einrichten: Schalter, Modell, Hardware (nur Admin).</summary>
+internal static class AiEndpoints
+{
+    /// <summary>Größte erlaubte Modelldatei beim Hochladen.</summary>
+    internal const long MaxUploadBytes = 1L << 30;
+
+    internal static readonly string[] Devices = ["Auto", "GPU", "CPU"];
+
+    public static void MapAiEndpoints(this RouteGroupBuilder api)
+    {
+        var group = api.MapGroup("/ai").WithTags("AI").RequireAuthorization(Policies.Admin);
+        group.MapGet("", Overview);
+        group.MapPut("/settings", UpdateSettings);
+        group.MapGet("/models", Models);
+        group.MapPost("/models/{id}/download", Download);
+        group.MapPost("/models/upload", Upload).DisableAntiforgery()
+            .WithMetadata(new RequestSizeLimitAttribute(MaxUploadBytes), new RequestFormLimitsAttribute { MultipartBodyLengthLimit = MaxUploadBytes });
+        group.MapDelete("/models/{id}", DeleteModel);
+    }
+
+    internal sealed record AiSettingsDto(bool Enabled, string? ModelId, string Device);
+
+    /// <param name="RuntimeAvailable">Sind die OpenVINO-Bibliotheken vorhanden?</param>
+    /// <param name="Devices">Gefundene Hardware mit Klarnamen, z. B. CPU und GPU (Intel-Grafik).</param>
+    internal sealed record AiOverviewDto(AiSettingsDto Settings, AiStatus Status, bool RuntimeAvailable, IReadOnlyList<AiDeviceInfo> Devices);
+
+    /// <summary>Ein Eintrag der Modellauswahl.</summary>
+    /// <param name="State">Installed, Available, Offline, Unknown (Pflichtenheft F02: Symbol, Text, Farbe).</param>
+    /// <param name="Size">Größenstufe (fast, balanced, accurate, veryAccurate) oder null bei eigenen Modellen.</param>
+    internal sealed record AiModelDto(
+        string Id, string Name, string State, string? Size, bool Recommended, string? Family, int? ApproxMegabytes,
+        long? SizeBytes, string? License, string? Homepage, string? Source, AiDownloadProgress? Download);
+
+    private static async Task<AiOverviewDto> Overview(LittleSisterDbContext db, OpenVinoObjectDetector detector, OpenVinoRuntime runtime)
+    {
+        var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId) ?? new SystemSettings();
+        var devices = runtime.Devices();
+        return new AiOverviewDto(new AiSettingsDto(settings.AiEnabled, settings.AiModelId, settings.AiDevice), detector.Status,
+            runtime.TryGetCore(out _), devices);
+    }
+
+    private static async Task<IResult> UpdateSettings(
+        AiSettingsDto request, LittleSisterDbContext db, AiModelStore store, CameraChanges changes)
+    {
+        var errors = new Dictionary<string, string[]>();
+        var device = Devices.FirstOrDefault(d => d.Equals(request.Device, StringComparison.OrdinalIgnoreCase));
+        if (device is null)
+            errors["device"] = ["invalidAiDevice"];
+        if (request.ModelId is not null && store.Get(request.ModelId) is null)
+            errors["modelId"] = ["aiModelNotInstalled"];
+        // Ohne Modell bleibt die KI aus (F02)
+        if (request.Enabled && request.ModelId is null)
+            errors["modelId"] = ["aiNoModel"];
+        if (errors.Count > 0)
+            return Results.ValidationProblem(errors);
+
+        var settings = await db.SystemSettings.FindAsync(SystemSettings.SingletonId);
+        if (settings is null)
+            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "setupRequired");
+        settings.AiEnabled = request.Enabled;
+        settings.AiModelId = request.ModelId;
+        settings.AiDevice = device!;
+        await db.SaveChangesAsync();
+        changes.Notify();
+        return Results.Ok(new AiSettingsDto(settings.AiEnabled, settings.AiModelId, settings.AiDevice));
+    }
+
+    /// <summary>Katalog und installierte Modelle; prüft dabei, ob die Download-Quellen erreichbar sind.</summary>
+    private static async Task<IReadOnlyList<AiModelDto>> Models(AiModelStore store, AiModelDownloads downloads, CancellationToken ct)
+    {
+        var installed = store.List().ToDictionary(m => m.Id);
+        var sources = await downloads.CheckAsync(ct);
+        var result = new List<AiModelDto>();
+        foreach (var entry in AiModelCatalog.Entries)
+        {
+            var model = installed.GetValueOrDefault(entry.Id);
+            var state = model is not null ? "Installed" : sources.GetValueOrDefault(entry.Id).ToString();
+            result.Add(new AiModelDto(entry.Id, entry.Name, state, entry.Size, entry.Recommended, entry.Family.ToString(),
+                entry.ApproxMegabytes, model?.SizeBytes, entry.License, entry.Homepage, model?.Source ?? entry.Url, downloads.Progress(entry.Id)));
+        }
+        foreach (var model in installed.Values.Where(m => AiModelCatalog.Find(m.Id) is null))
+            result.Add(new AiModelDto(model.Id, model.Name, "Installed", null, false, model.Family.ToString(), null, model.SizeBytes,
+                null, null, model.Source, null));
+        return result;
+    }
+
+    private static IResult Download(string id, AiModelDownloads downloads)
+    {
+        var entry = AiModelCatalog.Find(id);
+        if (entry is null)
+            return Results.NotFound();
+        return downloads.Start(entry)
+            ? Results.Accepted($"/api/ai/models", downloads.Progress(id))
+            : Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "aiDownloadRunning");
+    }
+
+    /// <summary>Eigenes Modell (.onnx) hochladen, z. B. ohne Internet; Name optional, Klassenliste optional (eine je Zeile).</summary>
+    private static async Task<IResult> Upload(
+        IFormFile file, [FromForm] string? name, [FromForm] string? labels, AiModelStore store, ILoggerFactory loggers, CancellationToken ct)
+    {
+        if (file.Length == 0 || !file.FileName.EndsWith(".onnx", StringComparison.OrdinalIgnoreCase))
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["file"] = ["aiOnnxRequired"] });
+        var labelList = labels?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (labelList is { Length: > 1000 } || labelList?.Any(l => l.Length > 50) == true)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["labels"] = ["aiLabelsInvalid"] });
+        // Katalogmodell als Datei hochgeladen (z. B. offline): unter seiner Kennung ablegen
+        var catalog = AiModelCatalog.Entries.FirstOrDefault(e => e.Id == Path.GetFileNameWithoutExtension(file.FileName));
+        var id = catalog?.Id ?? store.NewIdFrom(file.FileName);
+        var display = string.IsNullOrWhiteSpace(name) ? catalog?.Name ?? Path.GetFileNameWithoutExtension(file.FileName) : name.Trim();
+        try
+        {
+            await using var stream = file.OpenReadStream();
+            var info = await store.InstallAsync(id, display[..Math.Min(display.Length, 100)], stream, "upload", null, labelList, ct);
+            return Results.Ok(info);
+        }
+        catch (AiModelException ex)
+        {
+            loggers.CreateLogger(typeof(AiEndpoints)).LogWarning("Modell-Upload abgelehnt: {Error}", ex.Message);
+            return Results.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: ex.Code, detail: ex.Message);
+        }
+    }
+
+    /// <summary>Löscht ein Modell; war es ausgewählt, ist danach keins mehr gewählt (Kameras nehmen bei Bewegung auf).</summary>
+    private static async Task<IResult> DeleteModel(string id, AiModelStore store, LittleSisterDbContext db, CameraChanges changes)
+    {
+        if (!AiModelStore.IsValidId(id) || !store.Delete(id))
+            return Results.NotFound();
+        var settings = await db.SystemSettings.FindAsync(SystemSettings.SingletonId);
+        if (settings?.AiModelId == id)
+        {
+            settings.AiModelId = null;
+            settings.AiEnabled = false;
+            await db.SaveChangesAsync();
+        }
+        changes.Notify();
+        return Results.NoContent();
+    }
+}

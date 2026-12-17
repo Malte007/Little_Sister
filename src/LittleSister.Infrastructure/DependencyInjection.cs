@@ -1,3 +1,4 @@
+using LittleSister.Infrastructure.Ai;
 using LittleSister.Infrastructure.Data;
 using LittleSister.Infrastructure.Events;
 using LittleSister.Infrastructure.Live;
@@ -71,6 +72,17 @@ public static class DependencyInjection
         services.AddSingleton<IMotionInputFactory, RtspMotionInputFactory>();
         services.AddSingleton<VideoMotionSource>();
         services.AddSingleton<IMotionSource, CameraMotionSource>();
+
+        // KI-Erkennung (optional): OpenVINO wird erst geladen, wenn die KI eingeschaltet ist
+        services.AddSingleton<OpenVinoRuntime>();
+        services.AddSingleton<AiModelStore>();
+        services.AddSingleton<AiModelDownloads>();
+        services.AddSingleton<OpenVinoObjectDetector>();
+        services.AddSingleton<IObjectDetector>(sp => sp.GetRequiredService<OpenVinoObjectDetector>());
+        services.AddHostedService(sp => sp.GetRequiredService<OpenVinoObjectDetector>());
+        services.AddSingleton<IAiFrameSource, FfmpegAiFrameSource>();
+        // Vorfilter ist immer die Bilderkennung, nicht die Auswahl je Kamera (sonst Kreis)
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<AiMotionSource>(sp, (IMotionSource)sp.GetRequiredService<VideoMotionSource>()));
         services.AddSingleton<MotionEventService>();
         services.AddHostedService(sp => sp.GetRequiredService<MotionEventService>());
 
