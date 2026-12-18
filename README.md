@@ -98,27 +98,14 @@ Das Skript liegt ab der nächsten Version im Programmordner; bei älteren Instal
 
 ### Docker auf Unraid
 
-Das Image wird bei jedem Versions-Tag von GitHub gebaut: `ghcr.io/malte007/little_sister:latest` (neueste Version) bzw. `…:0.9.0` (genau diese Version). Vorabversionen (Tag auf einem Commit, der noch nicht auf `main` liegt, z. B. aus `develop`) gibt es nur unter ihrer Versionsnummer, z. B. `…:1.1.0-test`; `latest` bleibt dann unverändert. Das Image enthält OpenVINO und den Intel-OpenCL-Treiber für die KI-Erkennung (rund 380 MB mehr als ohne KI).
+Das Image wird bei jedem Versions-Tag von GitHub gebaut: `ghcr.io/malte007/little_sister:latest` (neueste Version) bzw. `…:1.0.3` (genau diese Version). Die Versionsnummer im Image steht **ohne „v“**: Tag `v1.1.0-beta.1` → `ghcr.io/malte007/little_sister:1.1.0-beta.1`. Vorabversionen (Tag auf einem Commit, der noch nicht auf `main` liegt, z. B. aus `develop`) gibt es nur unter ihrer Versionsnummer; `latest` bleibt dann unverändert. Das Image enthält OpenVINO und den Intel-OpenCL-Treiber für die KI-Erkennung (rund 380 MB mehr als ohne KI).
 
-**1. Ordner anlegen und `nobody` übergeben (wichtig!).** Der Container läuft als `nobody:users` (Benutzer 99, Gruppe 100) und darf nur in Ordner schreiben, die diesem Benutzer gehören. Fehlt ein Ordner, legt Unraid ihn beim Start des Containers als `root` an; dann kann Little Sister dort nichts schreiben (Einrichtung schlägt fehl, keine Aufnahmen). Deshalb die Ordner **vor dem ersten Start** im Unraid-Terminal (**>_** oben rechts, bash) anlegen und übergeben. Das gilt auch, wenn der Container schon einmal ohne diese Schritte lief:
+**1. Ordner vorbereiten (wichtig!).** Der Container läuft als `nobody:users` (Benutzer 99, Gruppe 100) und darf nur in Ordner schreiben, die diesem Benutzer gehören. Legt Unraid einen fehlenden Ordner erst beim Start des Containers an, gehört er `root`; dann schlägt die Einrichtung fehl und es gibt keine Aufnahmen. Deshalb **vor dem ersten Start**:
 
-```bash
-mkdir -p /mnt/user/appdata/little-sister /mnt/user/aufnahmen/little-sister
-chown -R nobody:users /mnt/user/appdata/little-sister /mnt/user/aufnahmen/little-sister
-chmod -R u+rwX,g+rwX,o-rwx /mnt/user/appdata/little-sister
-chmod -R u+rwX,g+rwX /mnt/user/aufnahmen/little-sister
-ls -ld /mnt/user/appdata/little-sister /mnt/user/aufnahmen/little-sister
-```
+1. **Aufnahmen:** Unter **Shares → Share hinzufügen** (Add Share) einen Share anlegen, z. B. `aufnahmen`, bei **Primärer Speicher** das Array bzw. den Pool für die Aufnahmen wählen und keinen Cache mit Mover verwenden (sonst verschiebt der Mover die Aufnahmen ständig). Neue Shares gehören automatisch `nobody:users`.
+2. **Daten:** Ordner `little-sister` im Share `appdata` mit dem Datei-Manager anlegen und `nobody` übergeben. Der Datei-Manager ist das Ordnersymbol oben rechts (sonst unter **Apps** das Plugin *Dynamix File Manager* installieren): `appdata` öffnen → **Neuer Ordner** `little-sister` → beim neuen Ordner **Besitzer ändern** auf Benutzer `nobody`, Gruppe `users` → **Rechte ändern**: Besitzer und Gruppe Lesen/Schreiben, andere keine.
 
-| Zeile | Wirkung |
-| --- | --- |
-| `mkdir -p …` | legt Daten- und Aufnahmeordner an (Pfade an die eigenen Shares anpassen) |
-| `chown -R nobody:users …` | übergibt beide Ordner samt Inhalt an den Benutzer, als der der Container läuft |
-| `chmod -R u+rwX,g+rwX,o-rwx …/appdata/…` | Lesen und Schreiben für `nobody` und die Gruppe `users`, kein Zugriff für andere (dort liegen Datenbank und Schlüssel) |
-| `chmod -R u+rwX,g+rwX …/aufnahmen/…` | Lesen und Schreiben für `nobody` und `users`; Ordner bleiben betretbar |
-| `ls -ld …` | Kontrolle: beide Zeilen müssen `nobody users` und vorne `drwxrwx` zeigen |
-
-Alternativ setzt **Tools → New Permissions** (Docker Safe New Permissions) auf einem ganzen Share Besitzer `nobody:users` und Schreibrechte. Läuft der Container schon, ihn danach neu starten.
+Lief der Container schon einmal ohne diese Schritte, den Ordner `appdata/little-sister` genauso auf `nobody:users` umstellen (im Datei-Manager mit Unterordnern) und den Container neu starten.
 
 **2. Container anlegen.** In Unraid **Docker → Container hinzufügen** (Add Container), Vorlage leer lassen, oben rechts **Erweiterte Ansicht** einschalten und eintragen:
 
@@ -135,33 +122,20 @@ Dann über **Weiteren Pfad, Port, Variable … hinzufügen** (Add another Path, 
 | Typ | Container-Pfad / Schlüssel | Wert auf Unraid |
 | --- | --- | --- |
 | Pfad | `/data` | `/mnt/user/appdata/little-sister` |
-| Pfad | `/recordings` | z. B. `/mnt/user/aufnahmen/little-sister` |
+| Pfad | `/recordings` | der Aufnahme-Share aus Schritt 1, z. B. `/mnt/user/aufnahmen` |
 | Variable | `TZ` | `Europe/Berlin` |
 
 Warum so:
 
 - **Host-Netzwerk**, damit die ONVIF-Kamerasuche (Multicast) und WebRTC ohne weitere Einstellungen funktionieren. Little Sister belegt damit direkt die Ports **8080** (Oberfläche), **8555 TCP/UDP** (WebRTC) und **1984** (go2rtc, nur intern).
-- **`--user 99:100`** lässt den Container als Unraid-Standardbenutzer `nobody:users` laufen, dem auch die Shares gehören. Die beiden Ordner müssen deshalb `nobody:users` gehören (Schritt 1).
+- **`--user 99:100`** lässt den Container als Unraid-Standardbenutzer `nobody:users` laufen, dem auch die Shares gehören. Beide Ordner müssen deshalb `nobody:users` gehören (Schritt 1).
 - **`--security-opt no-new-privileges --cap-drop ALL`** härtet den Container: Little Sister braucht weder root noch Linux-Capabilities, und kein Programm im Container kann sich per setuid mehr Rechte holen.
-- **Aufnahme-Share** am besten ohne Cache anlegen, sonst verschiebt der Mover die Aufnahmen ständig.
 
 **Optional: Intel-Grafik für die KI-Erkennung.** Nur nötig, wenn die KI die Intel-Grafik (iGPU) nutzen soll; ohne diesen Schritt rechnet sie auf der CPU.
 
-1. Im Unraid-Terminal prüfen, wem das Grafikgerät gehört:
-
-   ```bash
-   ls -l /dev/dri/renderD128
-   stat -c %g /dev/dri/renderD128
-   ```
-
-   | Zeile | Wirkung |
-   | --- | --- |
-   | `ls -l …` | zeigt die Rechte: stehen an Stelle 8–9 `rw` (z. B. `crw-rw-rw-` oder `crwxrwxrwx`), darf jeder zugreifen; bei `crw-rw----` nur Besitzer und Gruppe |
-   | `stat -c %g …` | gibt die Gruppennummer (GID) des Geräts aus, z. B. `18` |
-
-2. Im Container (Bearbeiten, **Erweiterte Ansicht**) über **Weiteren Pfad, Port, Variable, Label oder Gerät hinzufügen** einen Eintrag anlegen: **Konfigurationstyp** `Gerät` (Device), **Wert** `/dev/dri`.
-3. Nur wenn nicht jeder zugreifen darf (z. B. `crw-rw----`): im Feld **Zusätzliche Parameter** (Extra Parameters) hinten ` --group-add <GID>` anhängen, mit der Zahl aus Schritt 1, z. B. `--user 99:100 --security-opt no-new-privileges --cap-drop ALL --group-add 18`. Grund: Der Container läuft als `nobody` und darf das Gerät sonst nicht öffnen; die Gruppe gibt ihm genau dieses Recht, mehr nicht.
-4. **Anwenden**. Unter **Einstellungen → KI-Erkennung** steht danach im Abschnitt **Hardware** „Grafik (GPU)“ mit Gerätename (z. B. Intel UHD Graphics 730). Fehlt sie dort oder steht beim Status „Läuft auf dem Prozessor, weil …“, fehlt Schritt 2 oder 3.
+1. Im Container (Bearbeiten, **Erweiterte Ansicht**) über **Weiteren Pfad, Port, Variable, Label oder Gerät hinzufügen** einen Eintrag anlegen: **Konfigurationstyp** `Gerät` (Device), **Wert** `/dev/dri`. **Anwenden**.
+2. In Little Sister **Einstellungen → KI-Erkennung** öffnen. Unter **Hardware** steht jetzt „Grafik (GPU)“ mit Gerätename (z. B. Intel UHD Graphics 730). Fertig.
+3. Steht dort stattdessen der gelbe Hinweis „Little Sister darf die Grafik … nicht öffnen … `--group-add 18` ergänzen“: genau diesen Text mit der dort genannten Zahl im Container im Feld **Zusätzliche Parameter** (Extra Parameters) hinten anhängen, z. B. `--user 99:100 --security-opt no-new-privileges --cap-drop ALL --group-add 18`, und **Anwenden**. Grund: Der Container läuft als `nobody` und darf das Gerät sonst nicht öffnen; die Gruppe gibt ihm genau dieses Recht, mehr nicht. Auf vielen Unraid-Servern darf jeder auf die Grafik zugreifen, dann erscheint der Hinweis nicht.
 
 **3. Starten und einrichten.** **Anwenden** (Apply) klicken; Unraid lädt das Image und startet den Container. Danach im Docker-Reiter beim Container **WebUI** öffnen (oder `http://<unraid-ip>:8080`) und den Assistenten durchklicken. Als Aufnahmeordner `/recordings` stehen lassen.
 
@@ -269,7 +243,7 @@ Die Aufnahme endet 5 s nach der letzten passenden Erkennung plus Nachlauf. Weil 
 
 | Weg | Intel-Grafik (iGPU) | CPU |
 | --- | --- | --- |
-| Docker (Unraid) | ja, Gerät `/dev/dri` durchreichen, siehe [Docker auf Unraid](#docker-auf-unraid) | ja, ohne weitere Schritte |
+| Docker (Unraid) | ja, Gerät `/dev/dri` hinzufügen, siehe [Docker auf Unraid](#docker-auf-unraid); fehlt eine Berechtigung, nennt die KI-Seite die nötige Einstellung | ja, ohne weitere Schritte |
 | Ubuntu-Server (systemd) | ja: findet `install-ubuntu.sh` eine Intel-Grafik, fragt es, ob der OpenCL-Treiber (`intel-opencl-icd`, ca. 250 MB) installiert werden soll, und gibt dem Dienst nur Zugriff auf die Grafik-Renderknoten (Gruppe `render`). In einer VM muss die iGPU an die VM durchgereicht sein. | ja, ohne weitere Schritte |
 
 Unter **Erweitert → Recheneinheit** lässt sich statt **Automatisch** (Grafik, sonst CPU) fest GPU oder CPU wählen. AMD-Prozessoren laufen über die CPU; Nvidia- und AMD-Grafikkarten werden noch nicht unterstützt. OpenVINO liegt im Programmordner unter `openvino/` (Docker-Image und Release-Paket).

@@ -11,6 +11,34 @@ namespace LittleSister.Infrastructure.Tests;
 /// <summary>Auswertung der Modellfamilien, Auslöse-Regeln und Ablauf der KI-Erkennung.</summary>
 public class AiTests
 {
+    [Fact]
+    public void GpuAccess_OhneGeraeteordner_KeinKnoten()
+    {
+        var access = GpuAccess.Check(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+        Assert.Null(access.Node);
+        Assert.False(access.Accessible);
+    }
+
+    [Fact]
+    public void GpuAccess_LesbarerKnoten_ZugriffUndGruppe()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "renderD128"), "");
+            var access = GpuAccess.Check(dir);
+            Assert.Equal(Path.Combine(dir, "renderD128"), access.Node);
+            Assert.True(access.Accessible);
+            Assert.NotNull(access.GroupId);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
     private static RgbFrame Frame(int w, int h) => new(w, h, new byte[w * h * 3]);
 
     private static ModelSignature Sig(long[] input, params (string Name, long[] Shape)[] outputs) =>
