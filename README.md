@@ -1,6 +1,13 @@
 # Little Sister
 
-Selbst gehosteter Dienst für Überwachungskameras: Kameras verwalten, live ansehen, Aufnahmen in einem Ringspeicher ablegen und über eine Zeitleiste mit Bewegungsmarkern abspielen.
+Selbst gehosteter Dienst für Überwachungskameras: Kameras verwalten, live ansehen, Aufnahmen in einem Ringspeicher ablegen und über eine Zeitleiste mit Bewegungsmarkern abspielen. Auf Wunsch erkennt eine **KI direkt auf dem eigenen Server** Personen, Fahrzeuge und Tiere und nimmt nur dann auf.
+
+> **KI-Erkennung: weniger Fehlalarme, ohne Cloud**
+>
+> - Aufnahme nur bei Personen, Fahrzeugen oder Tieren, nicht bei Schatten, Regen oder Blättern im Wind.
+> - Rahmen um erkannte Objekte im Live-Bild und in den Aufnahmen, farbig markierte Ereignisse auf der Zeitleiste.
+> - Läuft komplett lokal, auf der Intel-Grafik im Prozessor oder auf dem Prozessor selbst. Es gehen keine Bilder ins Internet, ein Konto ist nicht nötig.
+> - In wenigen Klicks eingerichtet, freie Modelle (Apache 2.0) per Klick laden, ab Werk aus. Mehr unter [KI-Erkennung](#ki-erkennung-optional).
 
 | Live-Ansicht mit KI-Rahmen | Einzelansicht |
 | --- | --- |
@@ -14,10 +21,10 @@ Selbst gehosteter Dienst für Überwachungskameras: Kameras verwalten, live anse
 
 ## Funktionen
 
+- **KI-Erkennung** (optional, ab Werk aus): nimmt nur auf, wenn wirklich eine Person, ein Fahrzeug oder ein Tier im Bild ist. Rahmen im Live-Bild und in der Wiedergabe, Testknopf, Modellgröße wählbar (D-FINE, YOLOX). Rechnet auf dem eigenen Server (Intel-Grafik oder Prozessor) oder auf Wunsch auf einem eigenen KI-Server.
 - **Kameras** per ONVIF-Suche oder RTSP-Adresse hinzufügen; Zugangsdaten verschlüsselt gespeichert; Konfiguration als JSON exportieren und importieren.
 - **Live-Ansicht** über go2rtc (WebRTC, MSE als Rückfall): Kachelraster mit Substream, Einzelansicht mit voller Auflösung, Ton, Drehung und Vollbild. Kamerastatus live per SignalR.
 - **Aufnahme** dauerhaft oder **bei Bewegung** (eigene Bilderkennung oder ONVIF-Ereignisse, Vor- und Nachlauf, Erkennungsbereiche). Ein ffmpeg-Prozess je Kamera, Segmente ohne Umwandlung, Neustart bei Ausfall.
-- **KI-Erkennung** (optional, ab Werk aus): nimmt nur auf, wenn wirklich eine Person, ein Fahrzeug oder ein Tier im Bild ist, nicht bei Schatten oder Regen. Läuft ganz auf dem eigenen Server, ohne Cloud.
 - **Ringspeicher** mit Kontingent je Kamera, maximaler Aufbewahrung und globaler Freispeichergrenze.
 - **Wiedergabe**: Zeitleiste je Tag mit Vorschaubildern und Bewegungsmarkern, 1×–8×, bis zu neun Kameras synchron, Export eines Zeitraums als MP4.
 - **Benutzer** mit Rollen Admin/Betrachter, Login per Cookie (Web) oder Token (Apps).
