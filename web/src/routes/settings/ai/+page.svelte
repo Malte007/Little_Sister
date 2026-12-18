@@ -41,6 +41,10 @@
 	// KI-Server (unter „Erweitert“): Eingaben erst mit „Übernehmen“ speichern
 	let externalUrl = $state(untrack(() => data.overview.settings.externalUrl ?? ''));
 	let externalModel = $state(untrack(() => data.overview.settings.externalModel ?? ''));
+	// Auswahl „Wo rechnet die KI?“ nur in der Oberfläche: KI-Server wird erst mit „Übernehmen“ gespeichert,
+	// sonst lehnt der Server das Umschalten bei eingeschalteter KI ohne Adresse ab
+	let engineChoice = $state(untrack(() => data.overview.settings.engine));
+	let externalError = $state<string>();
 
 	// Status alle 3 s auffrischen (Laden des Modells, Zeit je Bild); Modelle nur während eines Downloads
 	onMount(() => {
@@ -55,9 +59,11 @@
 		return () => clearInterval(timer);
 	});
 
-	async function saveSettings(change: Partial<AiOverview['settings']>) {
+	/** Speichert die KI-Einstellungen; Fehler stehen oben bzw. bei <paramref name="local"/> im Formular. */
+	async function saveSettings(change: Partial<AiOverview['settings']>, local = false) {
 		busy = true;
 		error = undefined;
+		externalError = undefined;
 		try {
 			overview.settings = await api('/api/ai/settings', {
 				method: 'PUT',
@@ -65,7 +71,7 @@
 			});
 			overview = await api<AiOverview>('/api/ai');
 		} catch (e) {
-			error =
+			const message =
 				e instanceof ApiError
 					? tError(
 							e.field('modelId') ??
@@ -75,6 +81,8 @@
 								e.code
 						)
 					: t('errors.network');
+			if (local) externalError = message;
+			else error = message;
 		} finally {
 			busy = false;
 		}
@@ -407,9 +415,12 @@
 						<input
 							type="radio"
 							name="engine"
-							checked={!external}
+							checked={engineChoice === 'Builtin'}
 							disabled={busy}
-							onchange={() => saveSettings({ engine: 'Builtin' })}
+							onchange={() => {
+								engineChoice = 'Builtin';
+								if (external) saveSettings({ engine: 'Builtin' });
+							}}
 						/>
 						<span>{t('ai.engineBuiltin')}</span>
 					</label>
@@ -417,27 +428,26 @@
 						<input
 							type="radio"
 							name="engine"
-							checked={external}
+							checked={engineChoice === 'External'}
 							disabled={busy}
-							onchange={() =>
-								saveSettings({
-									engine: 'External',
-									externalUrl: externalUrl.trim() || null,
-									externalModel: externalModel.trim() || null
-								})}
+							onchange={() => (engineChoice = 'External')}
 						/>
 						<span>{t('ai.engineExternal')}</span>
 					</label>
 				</div>
-				{#if external}
+				{#if engineChoice === 'External'}
 					<form
 						class="external"
 						onsubmit={(e) => {
 							e.preventDefault();
-							saveSettings({
-								externalUrl: externalUrl.trim() || null,
-								externalModel: externalModel.trim() || null
-							});
+							saveSettings(
+								{
+									engine: 'External',
+									externalUrl: externalUrl.trim() || null,
+									externalModel: externalModel.trim() || null
+								},
+								true
+							);
 						}}
 					>
 						<div class="field">
@@ -462,6 +472,7 @@
 								required
 							/>
 						</div>
+						{#if externalError}<p class="error small">{externalError}</p>{/if}
 						<button type="submit" disabled={busy}>{t('ai.externalSave')}</button>
 					</form>
 				{/if}
