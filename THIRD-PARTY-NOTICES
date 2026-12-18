@@ -158,7 +158,8 @@ Intel-Grafiktreiber für OpenCL (nur Docker-Image)
 KI-Modelle
   Little Sister liefert kein Modell mit. Der Admin lädt eines selbst herunter
   (z. B. D-FINE, Apache License 2.0, https://github.com/Peterande/D-FINE,
-  ONNX-Fassung von https://huggingface.co/onnx-community) oder lädt eine
+  ONNX-Fassung von https://huggingface.co/onnx-community, oder YOLOX, Apache
+  License 2.0, https://github.com/Megvii-BaseDetection/YOLOX) oder lädt eine
   eigene Datei hoch; dafür gilt die Lizenz des jeweiligen Modells.
 
 ==============================================================================

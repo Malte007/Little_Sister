@@ -293,6 +293,11 @@ Alles unter **Erweitert** kann auf dem Standard bleiben; was es bedeutet, steht 
 | **Ausgewogen (D-FINE S)** | ca. 41 MB | 66 / 79 ms | empfohlen |
 | Genau (D-FINE M) | ca. 78 MB | 119 / 155 ms | kleine oder weit entfernte Objekte |
 | Sehr genau (D-FINE L) | ca. 125 MB | nicht gemessen | starke Server |
+| YOLOX Nano / Tiny | ca. 4 / 20 MB | nicht gemessen | sehr schwache Server |
+| YOLOX S | ca. 36 MB | 42 / 66 ms | Alternative zu D-FINE S |
+| YOLOX M / L | ca. 101 / 217 MB | nicht gemessen | Alternative zu D-FINE M / L |
+
+Die YOLOX-Modelle sind eine ältere Modellreihe: etwas schneller, erkennen aber weniger zuverlässig als D-FINE gleicher Größe. Die bekannten YOLO-Modelle von Ultralytics (YOLOv5, v8, 11) gibt es absichtlich nicht: Ihre Lizenz (AGPL) verträgt sich nicht mit der Lizenz von Little Sister.
 
 Die KI-Seite zeigt nach dem Einschalten, wie lange ein Bild auf dem eigenen Server dauert. Unter 100 ms ist gut.
 
@@ -342,14 +347,14 @@ AMD-Prozessoren laufen über die CPU. Nvidia- und AMD-Grafikkarten werden noch n
 <details>
 <summary>Welche Technik steckt dahinter?</summary>
 
-Die Erkennung läuft mit Intels [OpenVINO](https://github.com/openvinotoolkit/openvino) (Apache 2.0), das im Docker-Image und im Release-Paket im Programmordner unter `openvino/` liegt; das Docker-Image ist dadurch rund 380 MB größer. Die Modelle sind D-FINE (Apache 2.0), trainiert auf den 80 Objektarten des COCO-Datensatzes. Sie werden von Hugging Face geladen, per Prüfsumme kontrolliert und unter `<DataPath>/ai/models` abgelegt. Beim ersten Start auf der Grafik übersetzt OpenVINO das Modell einige Sekunden lang und merkt sich das Ergebnis für spätere Starts.
+Die Erkennung läuft mit Intels [OpenVINO](https://github.com/openvinotoolkit/openvino) (Apache 2.0), das im Docker-Image und im Release-Paket im Programmordner unter `openvino/` liegt; das Docker-Image ist dadurch rund 380 MB größer. Die Modelle sind D-FINE und YOLOX (beide Apache 2.0), trainiert auf den 80 Objektarten des COCO-Datensatzes. D-FINE kommt von Hugging Face, YOLOX aus dem offiziellen GitHub-Release; beide werden per Prüfsumme kontrolliert und unter `<DataPath>/ai/models` abgelegt. Beim ersten Start auf der Grafik übersetzt OpenVINO das Modell einige Sekunden lang und merkt sich das Ergebnis für spätere Starts.
 
 </details>
 
 <details>
 <summary>Kann ich ein eigenes Modell verwenden, z. B. ohne Internet?</summary>
 
-Ja: auf der KI-Seite unter **Erweitert → Eigenes Modell hochladen** eine `.onnx`-Datei wählen. Unterstützt werden die Modellfamilien D-FINE/RT-DETR und YOLOX; Little Sister erkennt die Familie selbst und prüft das Modell mit einem Testlauf. Eine Katalogdatei unter ihrer Kennung hochladen (z. B. `dfine-s.onnx`), dann erscheint sie an ihrem Platz in der Liste.
+Ja: auf der KI-Seite unter **Erweitert → Eigenes Modell hochladen** eine `.onnx`-Datei wählen. Unterstützt werden die Modellfamilien D-FINE/RT-DETR und YOLOX; Little Sister erkennt die Familie selbst und prüft das Modell mit einem Testlauf. Eine Katalogdatei unter ihrer Kennung hochladen (z. B. `dfine-s.onnx` oder `yolox-s.onnx`), dann erscheint sie an ihrem Platz in der Liste.
 
 Die **Klassenliste** braucht man nur, wenn das Modell nicht die 80 Standard-Objektarten (COCO) kennt: dann eine Objektart pro Zeile, in der Reihenfolge, in der das Modell sie ausgibt.
 

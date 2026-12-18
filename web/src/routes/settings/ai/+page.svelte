@@ -129,6 +129,11 @@
 		return t('ai.statusUnavailable', { reason: tError(s.reason ?? undefined) });
 	});
 
+	/** Gruppe für die Zwischenüberschrift: Modellreihe im Katalog, sonst eigene Modelle */
+	function group(model: AiModel): string {
+		return model.size ? (model.family ?? 'own') : 'own';
+	}
+
 	function sizeLabel(model: AiModel): string {
 		return model.size ? t(`ai.size.${model.size}`) : t('ai.ownModel');
 	}
@@ -180,8 +185,14 @@
 		<h2>{t('ai.modelTitle')}</h2>
 		<p class="muted small">{t('ai.modelHint')}</p>
 		<ul class="models">
-			{#each models as model (model.id)}
+			{#each models as model, i (model.id)}
 				{@const state = model.state === 'Unknown' ? 'Offline' : model.state}
+				{#if i === 0 || group(models[i - 1]) !== group(model)}
+					<li class="group">
+						<strong>{t(`ai.group.${group(model)}`)}</strong>
+						<span class="muted small">{t(`ai.groupHint.${group(model)}`)}</span>
+					</li>
+				{/if}
 				<li class="model {state.toLowerCase()}" class:chosen={model.id === selected}>
 					<label class="choose">
 						<input
@@ -369,6 +380,14 @@
 		margin: 1rem 0 0;
 		display: grid;
 		gap: 0.5rem;
+	}
+	.group {
+		display: flex;
+		flex-direction: column;
+		margin-top: 0.75rem;
+	}
+	.group:first-child {
+		margin-top: 0;
 	}
 	.model {
 		display: grid;

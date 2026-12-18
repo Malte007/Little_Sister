@@ -379,18 +379,21 @@ public class AiTests
 
         using var core = new OpenVinoCore(lib, null);
         Assert.Contains("CPU", core.Devices());
-        var adapter = ModelAdapter.For(ModelAdapter.Detect(core.ReadSignature(model))!.Value);
-        using var compiled = core.Compile(model, "CPU", [1, 3, 640, 640]);
+        var signature = core.ReadSignature(model);
+        var adapter = ModelAdapter.For(ModelAdapter.Detect(signature)!.Value);
+        // Eingabegröße aus dem Modell (YOLOX Nano/Tiny 416, sonst 640)
+        var size = signature.Inputs[0].Shape[2] > 0 ? (int)signature.Inputs[0].Shape[2] : 640;
+        using var compiled = core.Compile(model, "CPU", [1, 3, size, size]);
 
         var psi = new ProcessStartInfo("ffmpeg") { RedirectStandardOutput = true };
-        foreach (var a in new[] { "-loglevel", "error", "-i", image, "-vf", adapter.ScaleFilter(640), "-f", "image2pipe", "-c:v", "ppm", "pipe:1" })
+        foreach (var a in new[] { "-loglevel", "error", "-i", image, "-vf", adapter.ScaleFilter(size), "-f", "image2pipe", "-c:v", "ppm", "pipe:1" })
             psi.ArgumentList.Add(a);
         using var ffmpeg = Process.Start(psi)!;
         var frame = await PpmReader.ReadAsync(ffmpeg.StandardOutput.BaseStream, CancellationToken.None);
 
-        var input = new float[3 * 640 * 640];
-        adapter.Prepare(frame!, 640, input);
-        var labels = adapter.Parse(compiled.Infer(input), frame!, 640, CocoClasses.All, 0.5f).Select(d => d.Label).ToList();
+        var input = new float[3 * size * size];
+        adapter.Prepare(frame!, size, input);
+        var labels = adapter.Parse(compiled.Infer(input), frame!, size, CocoClasses.All, 0.5f).Select(d => d.Label).ToList();
         Assert.Contains("dog", labels);
         Assert.Contains("bicycle", labels);
     }
