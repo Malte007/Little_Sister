@@ -346,7 +346,7 @@ Auf der KI-Seite gibt es außerdem **Erweitert → Recheneinheit**: **Automatisc
 | Docker (Unraid) | ja, Gerät `/dev/dri` freigeben, siehe [Docker auf Unraid](#docker-auf-unraid); fehlt eine Berechtigung, nennt die KI-Seite die nötige Einstellung | ja, ohne weitere Schritte |
 | Ubuntu-Server | ja: findet das Installationsskript eine Intel-Grafik, fragt es, ob der Grafiktreiber für die KI (`intel-opencl-icd`, ca. 250 MB) installiert werden soll, und gibt dem Dienst nur Zugriff auf die Grafik. In einer VM muss die iGPU an die VM durchgereicht sein. | ja, ohne weitere Schritte |
 
-AMD-Prozessoren laufen über die CPU. Nvidia- und AMD-Grafikkarten unterstützt Little Sister selbst noch nicht. Eine Nvidia-Karte lässt sich aber über einen [KI-Server](#fragen-und-antworten-zur-ki) wie NVIDIA Triton nutzen (ungetestet).
+AMD-Prozessoren laufen über die CPU. Nvidia- und AMD-Grafikkarten unterstützt Little Sister selbst noch nicht. Eine Nvidia-Karte lässt sich aber über einen [eigenen KI-Server](#ki-auf-einem-eigenen-ki-server-für-fortgeschrittene) mit NVIDIA Triton nutzen (noch ungetestet). Für AMD-Grafikkarten gibt es bisher keinen fertigen KI-Server.
 
 </details>
 
@@ -367,27 +367,70 @@ Die **Klassenliste** braucht man nur, wenn das Modell nicht die 80 Standard-Obje
 </details>
 
 <details>
-<summary>Kann die KI auf einem anderen Rechner laufen (KI-Server)?</summary>
+<summary>Kann die KI auf einem anderen Rechner oder einer Grafikkarte laufen?</summary>
 
-Ja, das ist aber nur sinnvoll, wenn ein anderer Rechner deutlich mehr Rechenleistung hat, z. B. eine Grafikkarte. Für die meisten Server ist der eingebaute Weg einfacher und genauso schnell. Little Sister spricht dafür das offene **Open Inference Protocol (KServe V2)**. Das können unter anderem der [OpenVINO Model Server](https://docs.openvino.ai/2026/model-server/ovms_what_is_openvino_model_server.html) (Intel) und [NVIDIA Triton](https://github.com/triton-inference-server/server). Auf dem Server muss ein Modell der Familie D-FINE/RT-DETR oder YOLOX mit den 80 COCO-Objektarten laufen. Fällt der Server aus, nimmt die Kamera wie bei jeder KI-Störung bei jeder Bewegung auf, und Little Sister versucht es alle 15 Sekunden erneut.
+Ja, über einen eigenen **KI-Server**, siehe den nächsten Abschnitt. Das lohnt sich nur, wenn ein anderer Rechner oder eine Grafikkarte deutlich mehr Rechenleistung hat. Für die meisten Server ist der eingebaute Weg einfacher und genauso schnell.
 
-**Zum Ausprobieren auf Unraid mit dem OpenVINO Model Server:**
+</details>
 
-1. **Modell bereitlegen:** Auf der KI-Seite von Little Sister das Modell **YOLOX S** herunterladen, falls noch nicht geschehen. Dann im Unraid-Datei-Manager unter `appdata` einen Ordner `ovms` anlegen, darin `yolox_s` und darin `1`. Die Datei `appdata/little-sister/ai/models/yolox-s/model.onnx` in den Ordner `appdata/ovms/yolox_s/1` kopieren.
-2. **Container anlegen:** **Docker → Container hinzufügen**, **Erweiterte Ansicht** einschalten und eintragen:
+#### KI auf einem eigenen KI-Server (für Fortgeschrittene)
 
-   | Feld | Eintragen |
-   | --- | --- |
-   | Name | `ovms` |
-   | Repository | `openvino/model_server:latest-gpu` |
-   | Netzwerktyp | `Bridge` |
-   | Zusätzliche Parameter | `--user 99:100` |
-   | Post Arguments | `--model_path /models/yolox_s --model_name yolox_s --rest_port 8000 --target_device GPU` |
+Statt in Little Sister kann die KI auch in einem eigenen Container rechnen, z. B. um eine Nvidia-Grafikkarte zu nutzen. Little Sister spricht dafür das offene **Open Inference Protocol (KServe V2)**. Fällt der KI-Server aus, nimmt die Kamera wie bei jeder KI-Störung bei jeder Bewegung auf. Little Sister versucht es dann alle 15 Sekunden erneut.
 
-   Dazu über **Weiteren Pfad, Port, Variable … hinzufügen**: **Port** Container `8000`, Host `8000`. **Pfad** Container `/models`, Host `/mnt/user/appdata/ovms`. **Gerät** `/dev/dri`. Dann **Anwenden**. Ohne Intel-Grafik das Gerät weglassen und am Ende `--target_device CPU` schreiben.
-3. **In Little Sister umstellen:** KI-Seite → **Erweitert** → **Auf einem KI-Server im Netzwerk**. Als Adresse `http://<IP des Unraid-Servers>:8000` und als Modellname `yolox_s` eintragen, dann **Übernehmen**. Oben steht danach „Bereit auf dem KI-Server …“. Mit **Testen** prüfen, ob die Erkennung ankommt.
+| Grafik | KI-Server | Stand |
+| --- | --- | --- |
+| Intel (iGPU, Arc) oder nur Prozessor | [OpenVINO Model Server](https://docs.openvino.ai/2026/model-server/ovms_what_is_openvino_model_server.html) | getestet (UHD 730) |
+| Nvidia (GeForce, RTX …) | [NVIDIA Triton](https://github.com/triton-inference-server/server) | beschrieben, noch ungetestet |
+| AMD (Radeon) | keiner fertig nutzbar | AMDs [Triton für ROCm](https://rocm.docs.amd.com/projects/triton-inference-server/en/docs-26.11/install/triton-inference-server-install.html) unterstützt nur Rechenzentrums-Karten (Instinct MI300 und neuer), keine Radeon-Karten |
 
-Zurück geht es mit **In Little Sister (empfohlen)**. Das zuvor gewählte Modell bleibt dabei erhalten.
+Bei Intel-Grafik ist der eingebaute Weg genauso schnell. Der OpenVINO Model Server ist vor allem zum Ausprobieren gedacht oder für einen zweiten Rechner.
+
+**Schritt 1: Modell bereitlegen** (für alle KI-Server gleich). Auf der KI-Seite von Little Sister das Modell **YOLOX S** herunterladen, falls noch nicht geschehen. Dann im Unraid-Datei-Manager unter `appdata` einen Ordner für den KI-Server anlegen (`ovms` bzw. `triton`), darin `yolox_s` und darin `1`. Die Datei `appdata/little-sister/ai/models/yolox-s/model.onnx` in diesen Ordner `1` kopieren. Der Ordnername `yolox_s` ist später der **Modellname**. D-FINE-Modelle gehen genauso (Ordner z. B. `dfine_s`).
+
+**Schritt 2a: Intel – OpenVINO Model Server anlegen.** **Docker → Container hinzufügen**, **Erweiterte Ansicht** einschalten und eintragen:
+
+| Feld | Eintragen |
+| --- | --- |
+| Name | `ovms` |
+| Repository | `openvino/model_server:latest-gpu` |
+| Netzwerktyp | `Bridge` |
+| Zusätzliche Parameter | `--user 99:100` |
+| Post Arguments | `--model_path /models/yolox_s --model_name yolox_s --rest_port 8000 --target_device GPU` |
+
+Dazu über **Weiteren Pfad, Port, Variable … hinzufügen**: **Port** Container `8000`, Host `8000`. **Pfad** Container `/models`, Host `/mnt/user/appdata/ovms`. **Gerät** `/dev/dri`. Dann **Anwenden**. Ohne Intel-Grafik das Gerät weglassen und am Ende `--target_device CPU` schreiben.
+
+**Schritt 2b: Nvidia – Triton anlegen.** Zuerst unter **Apps** das Plugin **Nvidia Driver** installieren und den Server neu starten. Auf der Seite des Plugins steht danach die Kennung der Karte (**GPU UUID**). Dann **Docker → Container hinzufügen**, **Erweiterte Ansicht** einschalten und eintragen:
+
+| Feld | Eintragen |
+| --- | --- |
+| Name | `triton` |
+| Repository | `nvcr.io/nvidia/tritonserver:26.11-py3` (neuere Versionen auf [NGC](https://catalog.ngc.nvidia.com/orgs/nvidia/containers/tritonserver)) |
+| Netzwerktyp | `Bridge` |
+| Zusätzliche Parameter | `--runtime=nvidia` |
+| Post Arguments | `tritonserver --model-repository=/models` |
+
+Dazu: **Port** Container `8000`, Host `8000`. **Pfad** Container `/models`, Host `/mnt/user/appdata/triton`. **Variable** `NVIDIA_VISIBLE_DEVICES` mit der GPU UUID aus dem Plugin. **Variable** `NVIDIA_DRIVER_CAPABILITIES` mit `compute,utility`. Dann **Anwenden**. Das Image ist mehrere GB groß, der erste Download dauert entsprechend.
+
+**Schritt 3: In Little Sister umstellen.** KI-Seite → **Erweitert** → **Auf einem KI-Server im Netzwerk**. Als Adresse `http://<IP des Unraid-Servers>:8000` und als Modellname `yolox_s` eintragen, dann **Übernehmen**. Oben steht danach „Bereit auf dem KI-Server …“. Mit **Testen** prüfen, ob die Erkennung ankommt. Zurück geht es mit **In Little Sister (empfohlen)**, das zuvor gewählte Modell bleibt dabei erhalten.
+
+<details>
+<summary>Der Status zeigt „Der KI-Server ist nicht erreichbar“</summary>
+
+Im Docker-Reiter nachsehen, ob der Container läuft. Steht dort „Restarting“, beim Container auf das Symbol und dann **Logs** klicken. Die häufigste Meldung ist `no valid model file found`: dann liegt `model.onnx` nicht im Ordner `1` (Schritt 1). Läuft der Container, Adresse und Port in Little Sister prüfen. Da Little Sister im Netzwerktyp „Host“ läuft, geht auf demselben Server auch `http://127.0.0.1:8000`.
+
+</details>
+
+<details>
+<summary>Der Status zeigt „Der KI-Server kennt dieses Modell nicht“</summary>
+
+Der Modellname in Little Sister muss genau dem Ordnernamen aus Schritt 1 entsprechen (beim OpenVINO Model Server dem Wert hinter `--model_name`), also z. B. `yolox_s` mit Unterstrich.
+
+</details>
+
+<details>
+<summary>Welche Technik steckt hinter dem KI-Server?</summary>
+
+Little Sister fragt beim Start `GET /v2/models/<Name>` ab und erkennt an Ein- und Ausgängen, ob es ein D-FINE- oder YOLOX-Modell ist. Danach schickt es jedes Bild per `POST /v2/models/<Name>/infer` als Binärdaten (Erweiterung `binary_data`) statt als JSON-Zahlenliste. Bildvorbereitung und Auswertung der Rahmen macht Little Sister selbst, der Server rechnet nur das Modell. Triton übernimmt die Einstellungen für ONNX-Modelle selbst, eine `config.pbtxt` ist nicht nötig. Weitere Server mit KServe V2 (z. B. KServe, Seldon) sollten ebenfalls gehen, sind aber ungetestet.
 
 </details>
 
