@@ -213,7 +213,7 @@ Ab Werk aus; Dauer-, Bewegungs- und ONVIF-Aufnahme bleiben unverändert. Eingesc
 
 1. **Einstellungen → KI-Erkennung** öffnen.
 2. Unter **Modell** eine Größe wählen und **Herunterladen** klicken. Empfohlen ist **Ausgewogen** (D-FINE S). Ein Modell wird nicht mitgeliefert; das erste geladene wird automatisch ausgewählt.
-3. **KI-Erkennung einschalten**. Der Status zeigt dann z. B. „Bereit auf Grafik (GPU) (Intel UHD Graphics 730), etwa 65 ms je Bild“.
+3. **KI-Erkennung einschalten**. Der Status zeigt dann z. B. „Bereit auf Grafik (GPU): Intel UHD Graphics 730 (iGPU) · etwa 76 ms je Bild“.
 4. Bei der Kamera unter **Kameras → Bearbeiten**: Aufnahme **Bei Bewegung**, Erkennungsart **KI-Erkennung**, Objektarten wählen, speichern.
 
 | Modell | Größe | Zeit je Bild (i3-12100, Grafik / CPU) | Wofür |
