@@ -39,8 +39,8 @@
 	});
 
 	// Schriftgröße und Höhe der Beschriftung in Einheiten des Koordinatensystems (Bildhöhe = 100)
-	const fontSize = 3.4;
-	const labelHeight = 4.6;
+	const fontSize = 2.4;
+	const labelHeight = 3.3;
 
 	// Koordinatensystem: Höhe 100, Breite nach angezeigtem Seitenverhältnis; "meet" passt es wie object-fit: contain ein
 	const turned = $derived(rotation === 90 || rotation === 270);
@@ -95,7 +95,7 @@
 				height={labelHeight}
 				style:fill={color}
 			/>
-			<text x={labelX + 0.8} y={labelY + labelHeight - 1}>{text}</text>
+			<text x={labelX + 0.8} y={labelY + labelHeight - 0.75}>{text}</text>
 		</g>
 	{/each}
 </svg>
@@ -116,7 +116,7 @@
 		stroke: none;
 	}
 	text {
-		font-size: 3.4px;
+		font-size: 2.4px;
 		font-weight: 600;
 		fill: #111;
 	}

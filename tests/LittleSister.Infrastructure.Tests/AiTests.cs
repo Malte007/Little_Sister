@@ -161,7 +161,9 @@ public class AiTests
         Assert.Equal("rtsp://k/main", FfmpegAiFrameSource.StreamOf(new Camera { MainStreamUrl = "rtsp://k/main" }));
         camera.AiUseMainStream = true;
         Assert.Equal("rtsp://k/main", FfmpegAiFrameSource.StreamOf(camera));
-        Assert.Contains("fps=3,scale=640:640", FfmpegAiFrameSource.BuildArguments(camera, "rtsp://k/main", "scale=640:640"));
+        var args = FfmpegAiFrameSource.BuildArguments(camera, "rtsp://k/main", 3, "scale=640:640");
+        Assert.Contains(@"select='isnan(prev_selected_t)+gte(t-prev_selected_t\,0.33)',scale=640:640", args);
+        Assert.Contains("passthrough", args);
     }
 
     [Fact]
@@ -199,9 +201,11 @@ public class AiTests
     private sealed class FakeFrames : IAiFrameSource
     {
         public int Started;
-        public async IAsyncEnumerable<RgbFrame> ReadAsync(Camera camera, string scaleFilter, [EnumeratorCancellation] CancellationToken ct)
+        public volatile int LastRate;
+        public async IAsyncEnumerable<RgbFrame> ReadAsync(Camera camera, int framesPerSecond, string scaleFilter, [EnumeratorCancellation] CancellationToken ct)
         {
             Interlocked.Increment(ref Started);
+            LastRate = framesPerSecond;
             while (true)
             {
                 await Task.Delay(100, ct);
@@ -285,6 +289,8 @@ public class AiTests
         live.Watch("verbindung", camera.Id);
         await Task.Delay(800);
         Assert.Equal(1, frames.Started);
+        // Mit offenem Live-Bild mindestens 5 Bilder/s
+        Assert.Equal(AiDefaults.LiveFramesPerSecond, frames.LastRate);
         Assert.True(received.TryPeek(out var first));
         var box = Assert.Single(first.Boxes);
         Assert.Equal("person", box.Label);

@@ -112,6 +112,9 @@ public static class AiDefaults
     /// <summary>Personen und Fahrzeuge.</summary>
     public const string Objects = "person,car,truck,bus,motorcycle,bicycle";
     public const int FramesPerSecond = 2, MinFramesPerSecond = 1, MaxFramesPerSecond = 10;
+
+    /// <summary>Mindestens so viele Bilder pro Sekunde, solange jemand das Live-Bild ansieht (Rahmen folgen flüssiger).</summary>
+    public const int LiveFramesPerSecond = 5;
     public const int MinOverlapPercent = 30;
 
     /// <summary>Mindestsicherheit (0–1) je Stufe.</summary>
