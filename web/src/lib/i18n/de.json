@@ -23,7 +23,8 @@
 		"ai": "KI-Erkennung",
 		"main": "Hauptmenü",
 		"openMenu": "Menü öffnen",
-		"closeMenu": "Menü schließen"
+		"closeMenu": "Menü schließen",
+		"general": "Allgemein"
 	},
 	"roles": {
 		"Admin": "Administrator",
@@ -519,5 +520,16 @@
 		"cat": "Katze",
 		"dog": "Hund",
 		"bird": "Vogel"
+	},
+	"general": {
+		"title": "Allgemein",
+		"subtitle": "Einstellungen, die für die ganze Installation gelten.",
+		"timeZone": "Zeitzone",
+		"timeZoneHint": "Bestimmt, wann ein Tag in der Wiedergabe beginnt, und welche Uhrzeiten angezeigt werden. Aufnahmen werden immer zeitzonenunabhängig gespeichert, eine Änderung verschiebt also nur die Anzeige.",
+		"currentTime": "Uhrzeit in dieser Zeitzone: {time}",
+		"browserZone": "Dein Gerät nutzt {zone}.",
+		"useBrowserZone": "Übernehmen",
+		"saved": "Gespeichert",
+		"saveFailed": "Die Einstellung konnte nicht gespeichert werden."
 	}
 }

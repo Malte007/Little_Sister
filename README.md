@@ -246,7 +246,7 @@ Little Sister startet go2rtc selbst und hält dessen Streams mit den Kameras in 
 
 ### Wiedergabe und Export
 
-Unter **Aufnahmen** zeigt die Zeitleiste je Kamera und Tag, wann aufgenommen wurde; Lücken werden beim Abspielen übersprungen. Abgespielt wird per HLS direkt aus den gespeicherten Segmenten, ohne Umwandlung und ohne CPU-Last auf dem Server. Der Export setzt den markierten Zeitraum ebenfalls ohne Umwandlung zu einer MP4-Datei zusammen (ab dem Schlüsselbild vor dem Anfang, eine Datei je Kamera). Uhrzeiten richten sich nach der Zeitzone der Installation.
+Unter **Aufnahmen** zeigt die Zeitleiste je Kamera und Tag, wann aufgenommen wurde; Lücken werden beim Abspielen übersprungen. Abgespielt wird per HLS direkt aus den gespeicherten Segmenten, ohne Umwandlung und ohne CPU-Last auf dem Server. Der Export setzt den markierten Zeitraum ebenfalls ohne Umwandlung zu einer MP4-Datei zusammen (ab dem Schlüsselbild vor dem Anfang, eine Datei je Kamera). Uhrzeiten richten sich nach der Zeitzone der Installation. Ein Administrator kann sie jederzeit unter **Einstellungen → Allgemein** ändern. Aufnahmen bleiben dabei gültig, nur die Anzeige verschiebt sich.
 
 - **Mehrere Kameras:** Über **+ Kamera hinzufügen** laufen bis zu neun Kameras synchron über dieselbe Zeitleiste. Hat eine Kamera zur aktuellen Zeit keine Aufnahme, pausiert sie. Jede Kamera dekodiert im Browser; viele 4K-Kameras können einen schwachen Rechner überfordern.
 - **Bedienung:** Unter dem Video springen die Knöpfe zum vorigen oder nächsten Ereignis oder 10 Sekunden zurück oder vor. Der große Knopf spielt ab oder pausiert. Daneben stellst du die Geschwindigkeit ein (1× bis 8×).

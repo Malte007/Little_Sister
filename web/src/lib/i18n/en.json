@@ -23,7 +23,8 @@
 		"ai": "AI detection",
 		"main": "Main menu",
 		"openMenu": "Open menu",
-		"closeMenu": "Close menu"
+		"closeMenu": "Close menu",
+		"general": "General"
 	},
 	"roles": {
 		"Admin": "Administrator",
@@ -519,5 +520,16 @@
 		"cat": "Cat",
 		"dog": "Dog",
 		"bird": "Bird"
+	},
+	"general": {
+		"title": "General",
+		"subtitle": "Settings that apply to the whole installation.",
+		"timeZone": "Time zone",
+		"timeZoneHint": "Decides when a day starts in playback and which times are shown. Recordings are always stored independently of the time zone, so a change only shifts the display.",
+		"currentTime": "Time in this zone: {time}",
+		"browserZone": "Your device uses {zone}.",
+		"useBrowserZone": "Use it",
+		"saved": "Saved",
+		"saveFailed": "The setting could not be saved."
 	}
 }

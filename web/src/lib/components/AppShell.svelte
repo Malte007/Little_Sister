@@ -53,6 +53,12 @@
 		...(isAdmin
 			? [
 					{
+						href: '/settings/general',
+						label: t('nav.general'),
+						icon: 'sliders' as const,
+						active: path.startsWith('/settings/general')
+					},
+					{
 						href: '/settings/ai',
 						label: t('nav.ai'),
 						icon: 'boxes' as const,

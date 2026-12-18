@@ -12,9 +12,28 @@ internal static class SystemEndpoints
     public static void MapSystemEndpoints(this RouteGroupBuilder api)
     {
         api.MapGet("/system/info", Info).RequireAuthorization(Policies.Viewer).WithTags("System");
+        api.MapPut("/system/settings", UpdateSettings).RequireAuthorization(Policies.Admin).WithTags("System");
     }
 
     internal sealed record SystemInfo(string Version, string Language, string TimeZoneId);
+
+    /// <summary>Allgemeine Einstellungen, die nach der Einrichtung änderbar sind.</summary>
+    /// <param name="TimeZoneId">IANA-Zeitzone, z. B. "Europe/Berlin"; bestimmt Tagesgrenzen und Uhrzeiten der Wiedergabe.</param>
+    internal sealed record SettingsUpdate(string TimeZoneId);
+
+    private static async Task<IResult> UpdateSettings(SettingsUpdate update, LittleSisterDbContext db)
+    {
+        // Gespeichert wird immer in UTC; die Zeitzone ändert nur die Anzeige, alte Aufnahmen bleiben gültig
+        if (!TimeZoneInfo.TryFindSystemTimeZoneById(update.TimeZoneId?.Trim() ?? "", out var zone))
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["timeZoneId"] = ["unknown"] });
+
+        var settings = await db.SystemSettings.FindAsync(SystemSettings.SingletonId);
+        if (settings is null)
+            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "setupRequired");
+        settings.TimeZoneId = zone.Id;
+        await db.SaveChangesAsync();
+        return Results.Ok(await Info(db));
+    }
 
     private static async Task<SystemInfo> Info(LittleSisterDbContext db)
     {
