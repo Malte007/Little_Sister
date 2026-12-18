@@ -227,6 +227,8 @@ Mit Host-Netzwerk gibt es keine Portzuordnung, deshalb wird der Port über die V
 
 Ein Klick auf eine Kamera in der Übersicht öffnet die Einzelansicht. Unten im Bild liegt eine Leiste mit Schaltern für **Ton**, **KI-Rahmen** und **HD** (volle Auflösung). Ein blau gefüllter Schalter ist eingeschaltet, ein weiterer Klick schaltet ihn wieder aus. Daneben öffnet **Aufnahmen** die Wiedergabe dieser Kamera, und der Knopf ganz rechts schaltet auf Vollbild. Am Handy steht die Leiste unter dem Bild und ist zunächst eingeklappt: Ein Tipp auf **Live-Steuerung** klappt die Schalter auf, das Vollbild-Symbol daneben ist immer zu sehen.
 
+Am Handy öffnet das Symbol mit den drei Strichen oben links das Menü mit allen Seiten, den Einstellungen und dem Abmelden.
+
 Tipp fürs Handy: Öffne Little Sister im Browser und wähle im Browser-Menü **Zum Startbildschirm hinzufügen**. Danach liegt Little Sister mit eigenem Symbol neben deinen Apps.
 
 Little Sister startet go2rtc selbst und hält dessen Streams mit den Kameras in Sync. Die go2rtc-API lauscht nur auf `127.0.0.1` und ist mit einem Passwort geschützt, das bei jedem Start neu entsteht (dafür ist go2rtc ab 1.9.12 nötig; Skript und Docker-Image bringen 1.9.14 mit). Nur die benötigten go2rtc-Module sind aktiv, Befehlsquellen wie `exec:` lassen sich über die API nicht anlegen. Der Browser bekommt Bilder ausschließlich über die angemeldete Little-Sister-API. Für WebRTC (Latenz unter einer Sekunde) muss Port **8555 TCP und UDP** erreichbar sein, sonst fällt der Player auf MSE zurück (etwas mehr Verzögerung). Fehlt go2rtc, ist nur die Live-Ansicht aus; die Aufnahme läuft weiter.

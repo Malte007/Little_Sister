@@ -19,7 +19,10 @@
 		"cameras": "Kameras",
 		"recordings": "Aufnahmen",
 		"settings": "Einstellungen",
-		"ai": "KI-Erkennung"
+		"ai": "KI-Erkennung",
+		"main": "Hauptmenü",
+		"openMenu": "Menü öffnen",
+		"closeMenu": "Menü schließen"
 	},
 	"roles": {
 		"Admin": "Administrator",

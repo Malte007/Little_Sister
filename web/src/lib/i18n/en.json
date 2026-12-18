@@ -19,7 +19,10 @@
 		"cameras": "Cameras",
 		"recordings": "Recordings",
 		"settings": "Settings",
-		"ai": "AI detection"
+		"ai": "AI detection",
+		"main": "Main menu",
+		"openMenu": "Open menu",
+		"closeMenu": "Close menu"
 	},
 	"roles": {
 		"Admin": "Administrator",
