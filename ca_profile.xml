@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CommunityApplications>
+  <Profile>
+**Little Sister** is a self-hosted NVR (network video recorder) for IP cameras, maintained by Malte Hirte.
+
+This repository contains the Unraid template for the Little Sister Docker container:
+
+- Add cameras via ONVIF discovery or RTSP URL
+- Live view via WebRTC (go2rtc built in), arrangeable camera groups, mobile-friendly UI
+- Continuous or motion-triggered recording with a ring buffer, timeline playback and MP4 export
+- Optional local AI object detection (persons, vehicles, animals) on the Intel iGPU or CPU, no cloud
+
+Source code, documentation and support: GitHub issues at https://github.com/Malte007/Little_Sister/issues
+  </Profile>
+  <Icon>https://raw.githubusercontent.com/Malte007/Little_Sister/main/web/static/icon-512.png</Icon>
+  <WebPage>https://github.com/Malte007/Little_Sister</WebPage>
+</CommunityApplications>

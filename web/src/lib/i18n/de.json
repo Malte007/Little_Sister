@@ -11,7 +11,8 @@
 		"delete": "Löschen",
 		"loading": "Wird geladen …",
 		"logout": "Abmelden",
-		"language": "Sprache"
+		"language": "Sprache",
+		"close": "Schließen"
 	},
 	"nav": {
 		"overview": "Übersicht",
@@ -19,7 +20,11 @@
 		"cameras": "Kameras",
 		"recordings": "Aufnahmen",
 		"settings": "Einstellungen",
-		"ai": "KI-Erkennung"
+		"ai": "KI-Erkennung",
+		"main": "Hauptmenü",
+		"openMenu": "Menü öffnen",
+		"closeMenu": "Menü schließen",
+		"general": "Allgemein"
 	},
 	"roles": {
 		"Admin": "Administrator",
@@ -61,7 +66,34 @@
 		"signedInAs": "Angemeldet als {role}",
 		"version": "Version {version}",
 		"addCamera": "Kamera hinzufügen",
-		"askAdmin": "Ein Administrator kann Kameras hinzufügen."
+		"askAdmin": "Ein Administrator kann Kameras hinzufügen.",
+		"all": "Alle",
+		"arrange": "Anordnen",
+		"done": "Fertig",
+		"arrangeHint": "Kacheln am Griff ziehen oder die Pfeiltasten nutzen. Die Anordnung gilt für alle Benutzer.",
+		"addGroup": "Gruppe hinzufügen",
+		"newGroup": "Neue Gruppe",
+		"groupName": "Name der Gruppe",
+		"deleteGroup": "Gruppe löschen",
+		"groupUp": "Gruppe nach oben",
+		"groupDown": "Gruppe nach unten",
+		"ungrouped": "Ohne Gruppe",
+		"moreCameras": "Weitere Kameras",
+		"cameraCount": "{count} Kameras",
+		"cameraCountOne": "1 Kamera",
+		"columns": "Spalten",
+		"columnsAuto": "Auto",
+		"move": "{name} verschieben",
+		"group": "Gruppe",
+		"sizeLarge": "Groß anzeigen",
+		"sizeNormal": "Normal anzeigen",
+		"hide": "Ausblenden",
+		"show": "Einblenden",
+		"hidden": "Ausgeblendet",
+		"allHidden": "Alle Kameras sind ausgeblendet. Unter „Anordnen“ kannst du sie wieder einblenden.",
+		"dropHere": "Kamera hierher ziehen",
+		"groupFilter": "Gruppen",
+		"saveFailed": "Die Anordnung konnte nicht gespeichert werden."
 	},
 	"users": {
 		"title": "Benutzer",
@@ -338,8 +370,11 @@
 		"codecUnsupported": "Dieser Browser kann {codec} nicht abspielen.",
 		"fullscreen": "Vollbild",
 		"fullscreenHint": "Doppelklick für Vollbild",
-		"boxesOn": "Rahmen an",
-		"boxesOff": "Rahmen aus"
+		"controls": "Live-Steuerung",
+		"boxes": "KI-Rahmen",
+		"boxesHint": "Erkannte Objekte im Bild einrahmen",
+		"hdShort": "HD",
+		"exitFullscreen": "Vollbild beenden"
 	},
 	"playback": {
 		"title": "Aufnahmen",
@@ -379,7 +414,15 @@
 		"downloadFor": "{name} herunterladen",
 		"previousEvent": "Vorherige Bewegung",
 		"nextEvent": "Nächste Bewegung",
-		"motion": "Bewegung"
+		"motion": "Bewegung",
+		"today": "Heute",
+		"back10": "10 Sekunden zurück",
+		"forward10": "10 Sekunden vor",
+		"events": "Ereignisse ({count})",
+		"filter": "Ereignisse filtern",
+		"all": "Alle",
+		"noEvents": "An diesem Tag gab es keine Ereignisse.",
+		"exportHintTouch": "Spule zum Anfang und tippe „Anfang hier“, dann zum Ende und „Ende hier“. Oder tippe auf ein Ereignis, dann ist es schon ausgewählt."
 	},
 	"ai": {
 		"title": "KI-Erkennung",
@@ -477,5 +520,16 @@
 		"cat": "Katze",
 		"dog": "Hund",
 		"bird": "Vogel"
+	},
+	"general": {
+		"title": "Allgemein",
+		"subtitle": "Einstellungen, die für die ganze Installation gelten.",
+		"timeZone": "Zeitzone",
+		"timeZoneHint": "Bestimmt, wann ein Tag in der Wiedergabe beginnt, und welche Uhrzeiten angezeigt werden. Aufnahmen werden immer zeitzonenunabhängig gespeichert, eine Änderung verschiebt also nur die Anzeige.",
+		"currentTime": "Uhrzeit in dieser Zeitzone: {time}",
+		"browserZone": "Dein Gerät nutzt {zone}.",
+		"useBrowserZone": "Übernehmen",
+		"saved": "Gespeichert",
+		"saveFailed": "Die Einstellung konnte nicht gespeichert werden."
 	}
 }

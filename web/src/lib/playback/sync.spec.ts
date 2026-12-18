@@ -7,6 +7,7 @@ import {
 	mediaAt,
 	nextRecording,
 	settleJump,
+	snapTarget,
 	thumbnailAt
 } from './sync';
 
@@ -117,5 +118,16 @@ describe('Synchronlauf', () => {
 		}
 		// 20 s Abspielzeit: ohne Schleife bei 36 s Videostelle
 		expect(media).toBeCloseTo(36, 5);
+	});
+
+	it('rastet beim Loslassen nur auf nahe Aufnahmen ein', () => {
+		// In einer Aufnahme bleibt die Stelle
+		expect(snapTarget(maps, t0 + 3 * min, 0)).toBe(t0 + 3 * min);
+		// Lücke 5–10 Minuten: bei 9 Minuten ist die Aufnahme ab 10 nah genug
+		expect(snapTarget(maps, t0 + 9 * min, 2 * min)).toBe(t0 + 10 * min);
+		// bei 6 Minuten zu weit weg: stehen bleiben
+		expect(snapTarget(maps, t0 + 6 * min, 2 * min)).toBeNull();
+		// nach der letzten Aufnahme folgt nichts mehr
+		expect(snapTarget(maps, t0 + 20 * min, Infinity)).toBeNull();
 	});
 });

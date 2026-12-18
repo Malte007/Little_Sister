@@ -16,6 +16,8 @@ Selbst gehosteter Dienst für Überwachungskameras: Kameras verwalten, live anse
 | ![Synchrone Wiedergabe zweier Kameras mit Rahmen und grün markierten Personen-Ereignissen](docs/screenshots/aufnahmen.png) | ![Kameraliste mit Status, KI-Hinweis und Speicher](docs/screenshots/kameras.png) |
 | **KI-Erkennung mit Erkennungsbereichen** | **KI testen** |
 | ![Kamera bearbeiten: KI-Erkennung, Objektarten, Erkennungsbereiche](docs/screenshots/bewegung.png) | ![Testknopf auf der KI-Seite: aktuelles Bild mit erkannten Personen](docs/screenshots/ki-test.png) |
+| **Übersicht anordnen** | **Am Handy** |
+| ![Übersicht im Modus Anordnen: Gruppen, Griff zum Ziehen, Größe und Ausblenden](docs/screenshots/anordnen.png) | ![Handy: Übersicht mit Gruppen, Wiedergabe mit Tagesauswahl und Ereignissen, Live-Bild](docs/screenshots/handy.png) |
 
 <sub>Screenshots mit einem öffentlichen Testvideo (Fußgänger), als vier Kameras eingespielt.</sub>
 
@@ -23,7 +25,7 @@ Selbst gehosteter Dienst für Überwachungskameras: Kameras verwalten, live anse
 
 - **KI-Erkennung** (optional, ab Werk aus): nimmt nur auf, wenn wirklich eine Person, ein Fahrzeug oder ein Tier im Bild ist. Rahmen im Live-Bild und in der Wiedergabe, Testknopf, Modellgröße wählbar (D-FINE, YOLOX). Rechnet auf dem eigenen Server (Intel-Grafik oder Prozessor) oder auf Wunsch auf einem eigenen KI-Server.
 - **Kameras** per ONVIF-Suche oder RTSP-Adresse hinzufügen; Zugangsdaten verschlüsselt gespeichert; Konfiguration als JSON exportieren und importieren.
-- **Live-Ansicht** über go2rtc (WebRTC, MSE als Rückfall): Kachelraster mit Substream, Einzelansicht mit voller Auflösung, Ton, Drehung und Vollbild. Kamerastatus live per SignalR.
+- **Live-Ansicht** über go2rtc (WebRTC, MSE als Rückfall): Kachelraster mit Substream (Gruppen, Reihenfolge und Größe frei anordnen), Einzelansicht mit voller Auflösung, Ton, Drehung und Vollbild. Kamerastatus live per SignalR.
 - **Aufnahme** dauerhaft oder **bei Bewegung** (eigene Bilderkennung oder ONVIF-Ereignisse, Vor- und Nachlauf, Erkennungsbereiche). Ein ffmpeg-Prozess je Kamera, Segmente ohne Umwandlung, Neustart bei Ausfall.
 - **Ringspeicher** mit Kontingent je Kamera, maximaler Aufbewahrung und globaler Freispeichergrenze.
 - **Wiedergabe**: Zeitleiste je Tag mit Vorschaubildern und Bewegungsmarkern, 1×–8×, bis zu neun Kameras synchron, Export eines Zeitraums als MP4.
@@ -179,6 +181,24 @@ Damit die Kamerasuche (ONVIF, per Multicast) und das schnelle Live-Bild (WebRTC)
 </details>
 
 <details>
+<summary>Welche Werte gibt es für die Zeitzone (TZ)?</summary>
+
+`TZ` ist die Zeitzone des Containers. Little Sister schlägt sie bei der Ersteinrichtung vor, falls der Browser keine eigene liefert. Sie wird im Format „Kontinent/Stadt“ angegeben, zum Beispiel:
+
+| Land | Wert |
+| --- | --- |
+| Deutschland | `Europe/Berlin` |
+| Österreich | `Europe/Vienna` |
+| Schweiz | `Europe/Zurich` |
+| Niederlande | `Europe/Amsterdam` |
+| Großbritannien | `Europe/London` |
+| ohne Zeitzone | `UTC` |
+
+Alle gültigen Werte stehen in der Spalte „TZ identifier“ dieser [Liste der Zeitzonen](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). Fehlt die Variable, läuft der Container in UTC. Das schadet nicht: Aufnahmen werden immer zeitzonenunabhängig gespeichert, und die Zeitzone für die Anzeige lässt sich jederzeit unter **Einstellungen → Allgemein** ändern.
+
+</details>
+
+<details>
 <summary>Die KI-Seite zeigt „Little Sister darf die Grafik … nicht öffnen“</summary>
 
 Auf manchen Servern darf nur eine bestimmte Gruppe die Grafik benutzen. Der Hinweis auf der Seite nennt dann einen Text wie `--group-add 18`. Diesen Text (mit der dort genannten Zahl) im Container unter **Bearbeiten** im Feld **Zusätzliche Parameter** hinten anhängen, z. B. `--user 99:100 --security-opt no-new-privileges --cap-drop ALL --group-add 18`, und **Anwenden**. Das gibt dem Container genau das Recht auf die Grafik, mehr nicht. Bei vielen Unraid-Servern erscheint der Hinweis gar nicht.
@@ -223,15 +243,35 @@ Mit Host-Netzwerk gibt es keine Portzuordnung, deshalb wird der Port über die V
 
 ## Betrieb
 
+### Übersicht anordnen
+
+Die Übersicht zeigt alle Kameras als Live-Kacheln. Ein Administrator kann sie über den Knopf **Anordnen** sortieren und in Gruppen aufteilen, zum Beispiel „Draußen“ und „Garage“. Die Anordnung gilt für alle Benutzer.
+
+- **Verschieben:** Eine Kachel am Griff (sechs Punkte) an die gewünschte Stelle ziehen, auch in eine andere Gruppe. Alternativ die Gruppe im Auswahlfeld der Kachel wählen.
+- **Gruppen:** **Gruppe hinzufügen** legt eine neue an, der Name lässt sich direkt im Feld ändern. Mit den Pfeilen wandert eine Gruppe nach oben oder unten, der Papierkorb löscht sie. Die Kameras einer gelöschten Gruppe bleiben erhalten und stehen dann unter „Weitere Kameras“.
+- **Größe und Ausblenden:** Der Pfeil-Knopf zeigt eine Kamera doppelt so groß an, das Auge blendet sie in der Übersicht aus. Eine ausgeblendete Kamera nimmt weiter auf und bleibt in der Wiedergabe erreichbar.
+- **Spalten:** Wie viele Kacheln nebeneinander stehen (Auto, 2, 3 oder 4). Am Handy steht immer eine Kachel pro Zeile.
+
+Erst **Fertig** speichert die Anordnung, **Abbrechen** verwirft sie. Gibt es Gruppen, erscheinen oben in der Übersicht Knöpfe, mit denen jeder Benutzer nur eine Gruppe anzeigen kann. Diese Auswahl merkt sich jedes Gerät für sich.
+
 ### Live-Ansicht
+
+Ein Klick auf eine Kamera in der Übersicht öffnet die Einzelansicht. Unten im Bild liegt eine Leiste mit Schaltern für **Ton**, **KI-Rahmen** und **HD** (volle Auflösung). Ein blau gefüllter Schalter ist eingeschaltet, ein weiterer Klick schaltet ihn wieder aus. Daneben öffnet **Aufnahmen** die Wiedergabe dieser Kamera, und der Knopf ganz rechts schaltet auf Vollbild. Am Handy steht die Leiste unter dem Bild und ist zunächst eingeklappt: Ein Tipp auf **Live-Steuerung** klappt die Schalter auf, das Vollbild-Symbol daneben ist immer zu sehen.
+
+Am Handy öffnet das Symbol mit den drei Strichen oben links das Menü mit allen Seiten, den Einstellungen und dem Abmelden.
+
+Tipp fürs Handy: Öffne Little Sister im Browser und wähle im Browser-Menü **Zum Startbildschirm hinzufügen**. Danach liegt Little Sister mit eigenem Symbol neben deinen Apps.
 
 Little Sister startet go2rtc selbst und hält dessen Streams mit den Kameras in Sync. Die go2rtc-API lauscht nur auf `127.0.0.1` und ist mit einem Passwort geschützt, das bei jedem Start neu entsteht (dafür ist go2rtc ab 1.9.12 nötig; Skript und Docker-Image bringen 1.9.14 mit). Nur die benötigten go2rtc-Module sind aktiv, Befehlsquellen wie `exec:` lassen sich über die API nicht anlegen. Der Browser bekommt Bilder ausschließlich über die angemeldete Little-Sister-API. Für WebRTC (Latenz unter einer Sekunde) muss Port **8555 TCP und UDP** erreichbar sein, sonst fällt der Player auf MSE zurück (etwas mehr Verzögerung). Fehlt go2rtc, ist nur die Live-Ansicht aus; die Aufnahme läuft weiter.
 
 ### Wiedergabe und Export
 
-Unter **Aufnahmen** zeigt die Zeitleiste je Kamera und Tag, wann aufgenommen wurde; Lücken werden beim Abspielen übersprungen. Abgespielt wird per HLS direkt aus den gespeicherten Segmenten, ohne Umwandlung und ohne CPU-Last auf dem Server. Der Export setzt den markierten Zeitraum ebenfalls ohne Umwandlung zu einer MP4-Datei zusammen (ab dem Schlüsselbild vor dem Anfang, eine Datei je Kamera). Uhrzeiten richten sich nach der Zeitzone der Installation.
+Unter **Aufnahmen** zeigt die Zeitleiste je Kamera und Tag, wann aufgenommen wurde; Lücken werden beim Abspielen übersprungen. Abgespielt wird per HLS direkt aus den gespeicherten Segmenten, ohne Umwandlung und ohne CPU-Last auf dem Server. Der Export setzt den markierten Zeitraum ebenfalls ohne Umwandlung zu einer MP4-Datei zusammen (ab dem Schlüsselbild vor dem Anfang, eine Datei je Kamera). Uhrzeiten richten sich nach der Zeitzone der Installation. Ein Administrator kann sie jederzeit unter **Einstellungen → Allgemein** ändern. Aufnahmen bleiben dabei gültig, nur die Anzeige verschiebt sich.
 
 - **Mehrere Kameras:** Über **+ Kamera hinzufügen** laufen bis zu neun Kameras synchron über dieselbe Zeitleiste. Hat eine Kamera zur aktuellen Zeit keine Aufnahme, pausiert sie. Jede Kamera dekodiert im Browser; viele 4K-Kameras können einen schwachen Rechner überfordern.
+- **Bedienung:** Unter dem Video springen die Knöpfe zum vorigen oder nächsten Ereignis oder 10 Sekunden zurück oder vor. Der große Knopf spielt ab oder pausiert. Daneben stellst du die Geschwindigkeit ein (1× bis 8×).
+- **Ereignisse:** Unter der Zeitleiste listet Little Sister alle Ereignisse des Tages mit Vorschaubild, Uhrzeit, Dauer und dem, was erkannt wurde (z. B. Person oder Auto). Mit den Knöpfen darüber filterst du nach Personen, Fahrzeugen, Tieren oder einfacher Bewegung. Ein Klick auf ein Ereignis springt dorthin und wählt es gleich für den Export aus.
+- **Am Handy:** Die Tage stehen oben zum Antippen, ältere Tage findest du über das Kalender-Symbol. Es läuft immer eine Kamera, gewechselt wird über die Auswahl über dem Video. Die Zeitleiste ziehst du mit dem Finger unter der weißen Linie durch, beim Loslassen springt das Video dorthin. Lässt du in einer Lücke los, bleibt die Linie dort stehen und nichts läuft; nur wenn die nächste Aufnahme ganz nah ist (etwa eine Fingerbreite), rastet sie dort ein. **Abspielen** in einer Lücke startet bei der nächsten Aufnahme. **Exportieren** öffnet ein Fenster von unten zum Herunterladen.
 - **Vorschaubilder:** Beim Überfahren der Zeitleiste erscheint ein Vorschaubild. Little Sister legt dafür je Segment einen Bildstreifen an (ein Bild alle 10 s, aus den Schlüsselbildern, wenig Rechenzeit; für alte Aufnahmen beim ersten Überfahren). Abschaltbar unter **Einstellungen → Kameras → Speicher**.
 
 ### Aufnahme bei Bewegung
@@ -280,7 +320,7 @@ Fertig. Im Live-Bild dieser Kamera erscheinen jetzt Rahmen um erkannte Personen,
 
 Alles unter **Erweitert** kann auf dem Standard bleiben; was es bedeutet, steht unten in den Fragen.
 
-**Rahmen im Live-Bild:** Erkannte Objekte bekommen einen farbigen Rahmen mit Namen und einer Prozentzahl, wie sicher sich die KI ist: **grün** Personen, **orange** Fahrzeuge, **violett** Tiere. Ein **gestrichelter** Rahmen liegt außerhalb des Erkennungsbereichs und startet keine Aufnahme. In der Einzelansicht blendet der Knopf **Rahmen an/aus** sie aus und wieder ein.
+**Rahmen im Live-Bild:** Erkannte Objekte bekommen einen farbigen Rahmen mit Namen und einer Prozentzahl, wie sicher sich die KI ist: **grün** Personen, **orange** Fahrzeuge, **violett** Tiere. Ein **gestrichelter** Rahmen liegt außerhalb des Erkennungsbereichs und startet keine Aufnahme. In der Einzelansicht und in der Wiedergabe blendet der Schalter **KI-Rahmen** sie aus und wieder ein.
 
 **In den Aufnahmen:** Die Rahmen werden mitgespeichert und erscheinen auch beim Abspielen, bei mehreren Kameras in jedem Bild. Auf der Zeitleiste sind Bewegungen mit erkannten Objekten eingefärbt (grün Personen, orange Fahrzeuge, violett Tiere); beim Überfahren steht dabei, was erkannt wurde. Die Rahmen werden zusammen mit den Aufnahmen gelöscht.
 

@@ -11,7 +11,8 @@
 		"delete": "Delete",
 		"loading": "Loading …",
 		"logout": "Sign out",
-		"language": "Language"
+		"language": "Language",
+		"close": "Close"
 	},
 	"nav": {
 		"overview": "Overview",
@@ -19,7 +20,11 @@
 		"cameras": "Cameras",
 		"recordings": "Recordings",
 		"settings": "Settings",
-		"ai": "AI detection"
+		"ai": "AI detection",
+		"main": "Main menu",
+		"openMenu": "Open menu",
+		"closeMenu": "Close menu",
+		"general": "General"
 	},
 	"roles": {
 		"Admin": "Administrator",
@@ -61,7 +66,34 @@
 		"signedInAs": "Signed in as {role}",
 		"version": "Version {version}",
 		"addCamera": "Add camera",
-		"askAdmin": "An administrator can add cameras."
+		"askAdmin": "An administrator can add cameras.",
+		"all": "All",
+		"arrange": "Arrange",
+		"done": "Done",
+		"arrangeHint": "Drag tiles by the handle or use the arrow keys. The arrangement applies to all users.",
+		"addGroup": "Add group",
+		"newGroup": "New group",
+		"groupName": "Group name",
+		"deleteGroup": "Delete group",
+		"groupUp": "Move group up",
+		"groupDown": "Move group down",
+		"ungrouped": "No group",
+		"moreCameras": "More cameras",
+		"cameraCount": "{count} cameras",
+		"cameraCountOne": "1 camera",
+		"columns": "Columns",
+		"columnsAuto": "Auto",
+		"move": "Move {name}",
+		"group": "Group",
+		"sizeLarge": "Show large",
+		"sizeNormal": "Show normal",
+		"hide": "Hide",
+		"show": "Show",
+		"hidden": "Hidden",
+		"allHidden": "All cameras are hidden. Use “Arrange” to show them again.",
+		"dropHere": "Drag a camera here",
+		"groupFilter": "Groups",
+		"saveFailed": "The arrangement could not be saved."
 	},
 	"users": {
 		"title": "Users",
@@ -338,8 +370,11 @@
 		"codecUnsupported": "This browser cannot play {codec}.",
 		"fullscreen": "Fullscreen",
 		"fullscreenHint": "Double-click for fullscreen",
-		"boxesOn": "Boxes on",
-		"boxesOff": "Boxes off"
+		"controls": "Live controls",
+		"boxes": "AI boxes",
+		"boxesHint": "Draw boxes around detected objects",
+		"hdShort": "HD",
+		"exitFullscreen": "Exit fullscreen"
 	},
 	"playback": {
 		"title": "Recordings",
@@ -379,7 +414,15 @@
 		"downloadFor": "Download {name}",
 		"previousEvent": "Previous motion",
 		"nextEvent": "Next motion",
-		"motion": "Motion"
+		"motion": "Motion",
+		"today": "Today",
+		"back10": "Back 10 seconds",
+		"forward10": "Forward 10 seconds",
+		"events": "Events ({count})",
+		"filter": "Filter events",
+		"all": "All",
+		"noEvents": "There were no events on this day.",
+		"exportHintTouch": "Scrub to the start and tap “Start here”, then to the end and tap “End here”. Or tap an event to select it right away."
 	},
 	"ai": {
 		"title": "AI detection",
@@ -477,5 +520,16 @@
 		"cat": "Cat",
 		"dog": "Dog",
 		"bird": "Bird"
+	},
+	"general": {
+		"title": "General",
+		"subtitle": "Settings that apply to the whole installation.",
+		"timeZone": "Time zone",
+		"timeZoneHint": "Decides when a day starts in playback and which times are shown. Recordings are always stored independently of the time zone, so a change only shifts the display.",
+		"currentTime": "Time in this zone: {time}",
+		"browserZone": "Your device uses {zone}.",
+		"useBrowserZone": "Use it",
+		"saved": "Saved",
+		"saveFailed": "The setting could not be saved."
 	}
 }

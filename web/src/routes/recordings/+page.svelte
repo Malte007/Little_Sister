@@ -4,8 +4,13 @@
 	// Die Uhrzeit gibt die führende Kamera vor (siehe sync.ts), die anderen folgen ihr.
 	import { onMount, untrack } from 'svelte';
 	import { goto, invalidate } from '$app/navigation';
+	import Icon from '#lib/components/Icon.svelte';
+	import ToggleButton from '#lib/components/ToggleButton.svelte';
 	import PlaybackVideo from '#lib/components/PlaybackVideo.svelte';
 	import Timeline from '#lib/components/Timeline.svelte';
+	import EventList from '#lib/components/EventList.svelte';
+	import Scrubber from '#lib/components/Scrubber.svelte';
+	import { collectEvents, lastDays, type ListEvent } from '#lib/playback/events.js';
 	import AiBoxOverlay from '#lib/components/AiBoxOverlay.svelte';
 	import { aiBoxes, hasAiBoxes, setAiBoxesVisible } from '#lib/live/ai-boxes.svelte.js';
 	import { PlaybackDetections } from '#lib/playback/detections.svelte.js';
@@ -26,6 +31,7 @@
 		maxCameras,
 		nextRecording,
 		settleJump,
+		snapTarget,
 		thumbnailAt
 	} from '#lib/playback/sync.js';
 	import type { PageProps } from './$types';
@@ -105,6 +111,10 @@
 	let position = $state<number | null>(null);
 	/** Index der Kamera, die gerade die Uhrzeit vorgibt */
 	let leader = -1;
+	/** Steht der Zeiger bewusst in einer Lücke? Dann läuft nichts, bis wieder gesprungen oder abgespielt wird. */
+	let parked = false;
+	/** Lief die Wiedergabe vor dem Halt in der Lücke? Dann geht es nach dem nächsten Sprung weiter. */
+	let resumeAfterGap = false;
 	// Neuaufbau der Player, z. B. wenn heute neue Aufnahmen dazukommen
 	let reload = $state(0);
 
@@ -123,6 +133,7 @@
 					: from;
 			position = leaderAt(maps, wanted) >= 0 ? wanted : nextRecording(maps, wanted);
 			leader = position === null ? -1 : leaderAt(maps, position);
+			parked = false;
 		});
 	});
 
@@ -154,7 +165,7 @@
 
 	function onTime(id: string, media: number) {
 		const i = cams.findIndex((c) => c.id === id);
-		if (i < 0 || (leader >= 0 && i !== leader)) return;
+		if (parked || i < 0 || (leader >= 0 && i !== leader)) return;
 		const wall = toWall(maps[i], media);
 		if (wall === null) return;
 		// Springt die führende Kamera über eine Lücke, prüfen, ob andere Kameras dazwischen aufnehmen
@@ -165,9 +176,43 @@
 		sync(false);
 	}
 
-	function seekWall(wall: number) {
-		position = wall;
+	/**
+	 * Springt zur Uhrzeit. Liegt dort keine Aufnahme, geht es zur nächsten, sofern sie höchstens reach ms
+	 * entfernt ist (Standard: beliebig weit); sonst bleibt der Zeiger in der Lücke stehen und alles pausiert.
+	 */
+	function seekWall(wall: number, reach = Infinity) {
+		const target = snapTarget(maps, wall, reach);
+		position = target ?? wall;
+		if (target === null) {
+			if (!parked) resumeAfterGap = playing;
+			parked = true;
+			playing = false;
+			cams.forEach((c) => players[c.id]?.follow(null, 0));
+			return;
+		}
+		leaveGap();
 		sync(true);
+	}
+
+	/** Aus der Lücke heraus: Wiedergabe wieder aufnehmen, wenn sie vorher lief */
+	function leaveGap() {
+		if (!parked) return;
+		parked = false;
+		if (resumeAfterGap) playing = true;
+	}
+
+	/** Abspielen/Pause; in einer Lücke geht es bei der nächsten Aufnahme los */
+	function togglePlay() {
+		if (parked && !playing && position !== null) {
+			const next = nextRecording(maps, position);
+			if (next === null) return;
+			parked = false;
+			position = next;
+			playing = true;
+			sync(true);
+			return;
+		}
+		playing = !playing;
 	}
 
 	// Heute wächst die Aufnahme weiter: Zeitleiste jede Minute auffrischen
@@ -271,12 +316,65 @@
 			: day?.date;
 	});
 
+	// Handy (schmaler Bildschirm): eine Kamera, Zeitleiste zum Ziehen, Export als Fenster von unten
+	let mobile = $state(false);
+	onMount(() => {
+		const query = matchMedia('(max-width: 768px)');
+		mobile = query.matches;
+		const change = (e: MediaQueryListEvent) => (mobile = e.matches);
+		query.addEventListener('change', change);
+		return () => query.removeEventListener('change', change);
+	});
+	$effect(() => {
+		if (mobile && cams.length > 1) untrack(() => navigate([ids[0]]));
+	});
+
+	// Ereignisliste: antippen springt hin und wählt das Ereignis gleich für den Export aus
+	const listEvents = $derived(collectEvents(events));
+	function pickEvent(e: ListEvent) {
+		seekWall(e.start);
+		selection = { start: e.start, end: e.end };
+	}
+	const thumbnailOf = $derived(
+		day && day.thumbnailSeconds > 0
+			? (lane: number, time: number) => thumbnailAt(maps[lane] ?? [], time, day.thumbnailSeconds)
+			: undefined
+	);
+
+	/** Um ms vor- oder zurückspringen, innerhalb des Tages; zurück in eine Lücke bleibt dort stehen */
+	function skip(ms: number) {
+		if (position !== null)
+			seekWall(Math.min(Math.max(position + ms, from), to), ms < 0 ? 0 : Infinity);
+	}
+	const rates = [1, 2, 4, 8];
+	const cycleRate = () => (rate = rates[(rates.indexOf(rate) + 1) % rates.length]);
+	const previousEvent = $derived(
+		position === null ? null : eventNeighbor(eventStarts, position, -1)
+	);
+	const nextEvent = $derived(position === null ? null : eventNeighbor(eventStarts, position, 1));
+
+	// Tage zum Antippen (Handy): die letzten sieben bis heute
+	const weekday = $derived(
+		new Intl.DateTimeFormat(i18n.language, { weekday: 'short', timeZone: 'UTC' })
+	);
+	const dayChips = $derived(
+		day
+			? lastDays(day.today, 7).map((date) => ({
+					date,
+					label: date === day.today ? t('playback.today') : weekday.format(Date.parse(date)),
+					number: Number(date.slice(8))
+				}))
+			: []
+	);
+
+	let exportOpen = $state(false);
+
 	// Tastatur: Leertaste spielt/pausiert, sofern kein Eingabefeld aktiv ist
 	function keydown(e: KeyboardEvent) {
 		const target = e.target as HTMLElement;
 		if (e.key !== ' ' || ['INPUT', 'SELECT', 'BUTTON', 'TEXTAREA'].includes(target.tagName)) return;
 		e.preventDefault();
-		playing = !playing;
+		togglePlay();
 	}
 </script>
 
@@ -293,7 +391,7 @@
 			</a>
 			<h1>{t('playback.title')}</h1>
 		</div>
-		<div class="controls">
+		<div class="controls only-desktop">
 			{#if unselected.length > 0 && cams.length < maxCameras}
 				<select
 					aria-label={t('playback.addCamera')}
@@ -333,6 +431,30 @@
 
 	<p class="muted day">{longDate.format(from)}</p>
 
+	<div class="day-chips only-mobile" role="group" aria-label={t('playback.date')}>
+		{#each dayChips as c (c.date)}
+			<button
+				type="button"
+				class:on={c.date === day.date}
+				aria-pressed={c.date === day.date}
+				onclick={() => changeDate(c.date)}
+			>
+				<span>{c.label}</span><strong>{c.number}</strong>
+			</button>
+		{/each}
+		<label class="calendar" title={t('playback.date')}>
+			<Icon name="calendar" />
+			<input
+				type="date"
+				value={day.date}
+				min={firstDate}
+				max={day.today}
+				aria-label={t('playback.date')}
+				onchange={(e) => changeDate(e.currentTarget.value)}
+			/>
+		</label>
+	</div>
+
 	<div class="stage" style:--columns={columns} style:--rows={rows} style:--lanes={cams.length}>
 		{#each cams as cam, i (cam.id)}
 			<div class="card tile">
@@ -348,14 +470,13 @@
 						{/each}
 					</select>
 					{#if (maps[i]?.length ?? 0) > 0}
-						<button
-							class="tool audio"
-							aria-pressed={audioCamera === cam.id}
+						<ToggleButton
+							compact
+							pressed={audioCamera === cam.id}
+							icon={audioCamera === cam.id ? 'soundOn' : 'soundOff'}
+							label={audioCamera === cam.id ? t('live.audioOn') : t('live.audioOff')}
 							onclick={() => (audioCamera = audioCamera === cam.id ? null : cam.id)}
-						>
-							<span aria-hidden="true">{audioCamera === cam.id ? '🔊' : '🔇'}</span>
-							{audioCamera === cam.id ? t('live.audioOn') : t('live.audioOff')}
-						</button>
+						/>
 					{/if}
 					{#if cams.length > 1}
 						<button
@@ -400,61 +521,132 @@
 
 	{#if hasRecordings}
 		<div class="bar">
-			<button onclick={() => (playing = !playing)} class="play">
-				{playing ? t('playback.pause') : t('playback.play')}
-			</button>
+			<div class="transport">
+				<button
+					type="button"
+					class="secondary round"
+					disabled={previousEvent === null}
+					aria-label={t('playback.previousEvent')}
+					title={t('playback.previousEvent')}
+					onclick={() => previousEvent !== null && seekWall(previousEvent)}
+				>
+					<Icon name="previous" />
+				</button>
+				<button
+					type="button"
+					class="secondary step"
+					aria-label={t('playback.back10')}
+					onclick={() => skip(-10_000)}>−10 s</button
+				>
+				<button
+					type="button"
+					class="play"
+					aria-label={playing ? t('playback.pause') : t('playback.play')}
+					onclick={togglePlay}
+				>
+					<Icon name={playing ? 'pause' : 'play'} size={24} />
+					<span class="only-desktop">{playing ? t('playback.pause') : t('playback.play')}</span>
+				</button>
+				<button
+					type="button"
+					class="secondary step"
+					aria-label={t('playback.forward10')}
+					onclick={() => skip(10_000)}>+10 s</button
+				>
+				<button
+					type="button"
+					class="secondary round"
+					disabled={nextEvent === null}
+					aria-label={t('playback.nextEvent')}
+					title={t('playback.nextEvent')}
+					onclick={() => nextEvent !== null && seekWall(nextEvent)}
+				>
+					<Icon name="next" />
+				</button>
+			</div>
 			<span class="clock">{position !== null ? clock.format(position) : '–'}</span>
-			<div class="segmented" role="group" aria-label={t('playback.speed')}>
-				{#each [1, 2, 4, 8] as r (r)}
+			<div class="segmented only-desktop" role="group" aria-label={t('playback.speed')}>
+				{#each rates as r (r)}
 					<button class:active={rate === r} onclick={() => (rate = r)}>{r}×</button>
 				{/each}
 			</div>
+			<button
+				type="button"
+				class="secondary step only-mobile"
+				aria-label={t('playback.speed')}
+				onclick={cycleRate}>{rate}×</button
+			>
 			{#if showBoxToggle}
-				<button
-					class="secondary boxes"
-					aria-pressed={aiBoxes.visible}
+				<ToggleButton
+					pressed={aiBoxes.visible}
+					icon="boxes"
+					compact={mobile}
+					label={t('live.boxes')}
+					title={t('live.boxesHint')}
 					onclick={() => setAiBoxesVisible(!aiBoxes.visible)}
-				>
-					{aiBoxes.visible ? t('live.boxesOn') : t('live.boxesOff')}
-				</button>
-			{/if}
-			{#if eventStarts.length > 0}
-				<div class="segmented events" role="group" aria-label={t('playback.motion')}>
-					{#each [-1, 1] as const as dir (dir)}
-						{@const target = position === null ? null : eventNeighbor(eventStarts, position, dir)}
-						<button
-							disabled={target === null}
-							onclick={() => target !== null && seekWall(target)}
-							title={t(dir < 0 ? 'playback.previousEvent' : 'playback.nextEvent')}
-						>
-							{dir < 0 ? `‹ ${t('playback.motion')}` : `${t('playback.motion')} ›`}
-						</button>
-					{/each}
-				</div>
+				/>
 			{/if}
 		</div>
 	{/if}
 
-	<div class="card timeline">
-		<Timeline
+	{#if mobile}
+		<Scrubber
 			{from}
 			{to}
-			{lanes}
+			ranges={lanes[0]?.ranges ?? []}
+			events={lanes[0]?.events ?? []}
 			{position}
-			{selection}
 			timeZone={day.timeZoneId}
 			onseek={seekWall}
-			onselect={(start, end) => (selection = { start, end })}
-			thumbnail={day.thumbnailSeconds > 0
-				? (lane, time) => thumbnailAt(maps[lane] ?? [], time, day.thumbnailSeconds)
-				: undefined}
 		/>
-	</div>
+	{:else}
+		<div class="card timeline">
+			<Timeline
+				{from}
+				{to}
+				{lanes}
+				{position}
+				{selection}
+				timeZone={day.timeZoneId}
+				onseek={seekWall}
+				onselect={(start, end) => (selection = { start, end })}
+				thumbnail={thumbnailOf}
+			/>
+		</div>
+	{/if}
 
 	{#if hasRecordings}
-		<section class="card export">
+		<div class="card event-card">
+			<EventList
+				events={listEvents}
+				cameraNames={cams.map((c) => c.name)}
+				{position}
+				{clock}
+				thumbnail={thumbnailOf}
+				onpick={pickEvent}
+			/>
+		</div>
+	{/if}
+
+	{#if hasRecordings}
+		{#if mobile}
+			<button type="button" class="secondary export-open" onclick={() => (exportOpen = true)}>
+				<Icon name="download" />{t('playback.export')}
+			</button>
+			{#if exportOpen}
+				<button
+					type="button"
+					class="sheet-backdrop"
+					tabindex="-1"
+					aria-label={t('common.close')}
+					onclick={() => (exportOpen = false)}
+				></button>
+			{/if}
+		{/if}
+		<section class="card export" class:sheet={mobile} class:open={exportOpen}>
+			{#if mobile}<span class="grip" aria-hidden="true"></span>{/if}
 			<h2>{t('playback.export')}</h2>
-			<p class="muted">{t('playback.exportHint')}</p>
+			<p class="muted">{mobile ? t('playback.exportHintTouch') : t('playback.exportHint')}</p>
 			<div class="export-row">
 				<button
 					class="secondary"
@@ -585,11 +777,6 @@
 	.tool:hover:not(:disabled) {
 		background: var(--bg);
 	}
-	.tool.audio[aria-pressed='true'] {
-		background: var(--accent);
-		border-color: var(--accent);
-		color: #fff;
-	}
 	.empty {
 		aspect-ratio: 16 / 9;
 		display: grid;
@@ -601,8 +788,160 @@
 	.bar {
 		margin: 1rem 0;
 	}
+	.transport {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
 	.play {
 		min-width: 6rem;
+		min-height: 2.75rem;
+	}
+	.round,
+	.step {
+		min-width: 2.75rem;
+		min-height: 2.75rem;
+		padding: 0 0.6rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.only-mobile {
+		display: none;
+	}
+	.event-card {
+		margin: 1rem 0;
+		padding: 1.25rem;
+	}
+	.day-chips {
+		gap: 0.35rem;
+		margin-bottom: 0.75rem;
+	}
+	.day-chips button,
+	.calendar {
+		flex: 1;
+		min-width: 0;
+		height: 3.25rem;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 0;
+		border-radius: 12px;
+		font-weight: 400;
+		background: var(--bg-raised);
+		border: 1px solid var(--border);
+		color: var(--text);
+	}
+	.day-chips button span {
+		font-size: 0.7rem;
+		opacity: 0.8;
+	}
+	.day-chips button.on {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--on-accent);
+	}
+	/* Kalender für ältere Tage: unsichtbares Datumsfeld über dem Symbol */
+	.calendar {
+		position: relative;
+		flex: 0 0 2.75rem;
+		margin: 0;
+		cursor: pointer;
+	}
+	.calendar input {
+		position: absolute;
+		inset: 0;
+		opacity: 0;
+		padding: 0;
+		cursor: pointer;
+	}
+	.export-open {
+		width: 100%;
+		min-height: 3rem;
+		margin-bottom: 1rem;
+	}
+	/* Am Handy: Export als Fenster, das von unten hereinfährt */
+	.sheet-backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 40;
+		border: 0;
+		border-radius: 0;
+		background: rgb(0 0 0 / 0.55);
+	}
+	.sheet-backdrop:hover:not(:disabled) {
+		background: rgb(0 0 0 / 0.55);
+	}
+	.export.sheet {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		z-index: 41;
+		margin: 0;
+		padding: 0.75rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom));
+		border-radius: 22px 22px 0 0;
+		translate: 0 110%;
+		transition: translate 0.25s var(--ease);
+	}
+	.export.sheet.open {
+		translate: 0 0;
+	}
+	.export.sheet .export-row {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.export.sheet .export-row > :global(*) {
+		min-height: 3rem;
+	}
+	.grip {
+		display: block;
+		width: 2.5rem;
+		height: 5px;
+		margin: 0 auto 0.75rem;
+		border-radius: 3px;
+		background: var(--border);
+	}
+	@media (max-width: 768px) {
+		/* !important, weil Klassen wie .segmented sonst ihr eigenes display behalten */
+		.only-desktop {
+			display: none !important;
+		}
+		.only-mobile {
+			display: inline-flex;
+		}
+		.day-chips.only-mobile {
+			display: flex;
+		}
+		.head {
+			margin-bottom: 0.5rem;
+		}
+		.day {
+			display: none;
+		}
+		.stage {
+			width: 100%;
+			left: 0;
+			translate: none;
+		}
+		.bar {
+			justify-content: space-between;
+			gap: 0.5rem;
+		}
+		.transport {
+			order: -1;
+			flex-basis: 100%;
+			justify-content: space-between;
+		}
+		.play {
+			min-width: 4rem;
+			width: 4rem;
+			height: 4rem;
+			border-radius: 50%;
+		}
+		.clock {
+			min-width: 0;
+		}
 	}
 	.clock {
 		font-variant-numeric: tabular-nums;
