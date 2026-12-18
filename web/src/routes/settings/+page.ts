@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import type { PageLoad } from './$types';
 
-// Erste (und bisher einzige) Einstellungsseite ist die KI-Erkennung
+// Erste Einstellungsseite ist „Allgemein“
 export const load: PageLoad = () => {
-	redirect(307, '/settings/ai');
+	redirect(307, '/settings/general');
 };
