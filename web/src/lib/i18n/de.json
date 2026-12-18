@@ -18,7 +18,8 @@
 		"users": "Benutzer",
 		"cameras": "Kameras",
 		"recordings": "Aufnahmen",
-		"settings": "Einstellungen"
+		"settings": "Einstellungen",
+		"ai": "KI-Erkennung"
 	},
 	"roles": {
 		"Admin": "Administrator",

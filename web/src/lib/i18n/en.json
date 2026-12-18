@@ -18,7 +18,8 @@
 		"users": "Users",
 		"cameras": "Cameras",
 		"recordings": "Recordings",
-		"settings": "Settings"
+		"settings": "Settings",
+		"ai": "AI detection"
 	},
 	"roles": {
 		"Admin": "Administrator",
