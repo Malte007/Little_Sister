@@ -323,7 +323,9 @@
 		"go2rtcFailed": "Die Live-Ansicht ist gerade gestört und startet neu. Die Aufnahme läuft trotzdem weiter.",
 		"codecUnsupported": "Dieser Browser kann {codec} nicht abspielen.",
 		"fullscreen": "Vollbild",
-		"fullscreenHint": "Doppelklick für Vollbild"
+		"fullscreenHint": "Doppelklick für Vollbild",
+		"boxesOn": "Rahmen an",
+		"boxesOff": "Rahmen aus"
 	},
 	"playback": {
 		"title": "Aufnahmen",

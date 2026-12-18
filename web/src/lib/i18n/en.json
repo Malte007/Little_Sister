@@ -323,7 +323,9 @@
 		"go2rtcFailed": "Live view is currently disrupted and restarting. Recording continues anyway.",
 		"codecUnsupported": "This browser cannot play {codec}.",
 		"fullscreen": "Fullscreen",
-		"fullscreenHint": "Double-click for fullscreen"
+		"fullscreenHint": "Double-click for fullscreen",
+		"boxesOn": "Boxes on",
+		"boxesOff": "Boxes off"
 	},
 	"playback": {
 		"title": "Recordings",

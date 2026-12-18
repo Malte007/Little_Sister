@@ -9,8 +9,8 @@ namespace LittleSister.Infrastructure.Ai;
 /// <summary>Liefert Kamerabilder für die KI; austauschbar für Tests.</summary>
 public interface IAiFrameSource
 {
-    /// <summary>Bilder mit der eingestellten Rate, verkleinert per <paramref name="scaleFilter"/>; endet bei Verbindungsabbruch mit Ausnahme.</summary>
-    IAsyncEnumerable<RgbFrame> ReadAsync(Camera camera, string scaleFilter, CancellationToken ct);
+    /// <summary>Bilder mit <paramref name="framesPerSecond"/>, verkleinert per <paramref name="scaleFilter"/>; endet bei Verbindungsabbruch mit Ausnahme.</summary>
+    IAsyncEnumerable<RgbFrame> ReadAsync(Camera camera, int framesPerSecond, string scaleFilter, CancellationToken ct);
 }
 
 /// <summary>
@@ -19,7 +19,8 @@ public interface IAiFrameSource
 /// </summary>
 public sealed class FfmpegAiFrameSource(CameraCredentialProtector credentials, IOptions<LittleSisterOptions> options) : IAiFrameSource
 {
-    public async IAsyncEnumerable<RgbFrame> ReadAsync(Camera camera, string scaleFilter, [EnumeratorCancellation] CancellationToken ct)
+    public async IAsyncEnumerable<RgbFrame> ReadAsync(
+        Camera camera, int framesPerSecond, string scaleFilter, [EnumeratorCancellation] CancellationToken ct)
     {
         var psi = new ProcessStartInfo(options.Value.Recording.FfmpegPath)
         {
@@ -28,7 +29,7 @@ public sealed class FfmpegAiFrameSource(CameraCredentialProtector credentials, I
             UseShellExecute = false,
         };
         foreach (var arg in BuildArguments(camera, StreamUrl.WithCredentials(StreamOf(camera), camera.Username,
-                     credentials.Unprotect(camera.ProtectedPassword)), scaleFilter))
+                     credentials.Unprotect(camera.ProtectedPassword)), framesPerSecond, scaleFilter))
             psi.ArgumentList.Add(arg);
 
         using var process = new Process { StartInfo = psi };
@@ -72,15 +73,31 @@ public sealed class FfmpegAiFrameSource(CameraCredentialProtector credentials, I
     internal static string StreamOf(Camera camera) =>
         camera.AiUseMainStream || string.IsNullOrWhiteSpace(camera.SubStreamUrl) ? camera.MainStreamUrl : camera.SubStreamUrl;
 
-    internal static IReadOnlyList<string> BuildArguments(Camera camera, string url, string scaleFilter) =>
+    /// <summary>
+    /// Lässt ein Bild durch, sobald seit dem letzten genug Zeit vergangen ist. Anders als der Filter „fps“ wartet
+    /// „select“ nicht auf das nächste Bild; „fps“ hielt jedes Bild eine volle Taktlänge zurück (bei 2 Bildern/s bis 0,5 s).
+    /// </summary>
+    internal static string SelectFilter(int framesPerSecond)
+    {
+        var rate = Math.Clamp(framesPerSecond, AiDefaults.MinFramesPerSecond, AiDefaults.MaxFramesPerSecond);
+        // Etwas kürzer als der Takt, damit Zeitstempel-Schwankungen kein Bild kosten
+        var interval = (0.99 / rate).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        return $"select='isnan(prev_selected_t)+gte(t-prev_selected_t\\,{interval})'";
+    }
+
+    internal static IReadOnlyList<string> BuildArguments(Camera camera, string url, int framesPerSecond, string scaleFilter) =>
     [
         "-hide_banner", "-loglevel", "error", "-nostdin",
         "-threads", "1",
+        // Nicht puffern: Für die KI zählt nur das neueste Bild
+        "-fflags", "nobuffer", "-flags", "low_delay",
         "-rtsp_transport", "tcp",
         "-timeout", "10000000",
         "-i", url,
         "-an", "-sn",
-        "-vf", $"fps={Math.Clamp(camera.AiFramesPerSecond, AiDefaults.MinFramesPerSecond, AiDefaults.MaxFramesPerSecond)},{scaleFilter}",
+        "-vf", $"{SelectFilter(framesPerSecond)},{scaleFilter}",
+        // Bilder nicht auf die Eingangsrate auffüllen, sonst kämen wieder alle Bilder an
+        "-fps_mode", "passthrough",
         "-f", "image2pipe", "-c:v", "ppm",
         "pipe:1",
     ];

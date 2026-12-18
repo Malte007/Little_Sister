@@ -3,14 +3,17 @@
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { aiBoxes } from '#lib/live/ai-boxes.svelte.js';
 	import { definePlayer, type LivePlayer, type PlayerState } from '#lib/live/player.js';
+	import AiBoxes from './AiBoxes.svelte';
 
 	let {
 		cameraId,
 		hd = false,
 		audio = false,
 		rotation = 0,
-		onlyWhenVisible = false
+		onlyWhenVisible = false,
+		ai = false
 	}: {
 		cameraId: string;
 		/** Hauptstream statt Substream */
@@ -21,7 +24,12 @@
 		rotation?: number;
 		/** Stream nur laden, solange die Kachel im sichtbaren Bereich ist */
 		onlyWhenVisible?: boolean;
+		/** Kamera mit KI-Erkennung: Rahmen der erkannten Objekte einblenden */
+		ai?: boolean;
 	} = $props();
+
+	// Seitenverhältnis des laufenden Videos für die Rahmen; bis dahin 16:9
+	let aspect = $state(16 / 9);
 
 	let host: HTMLDivElement;
 	let player = $state<LivePlayer>();
@@ -70,6 +78,8 @@
 			const { state, detail } = (e as CustomEvent<{ state: PlayerState; detail?: string }>).detail;
 			if (state === 'playing') {
 				clearTimeout(timer);
+				const video = element.video;
+				if (video?.videoWidth && video.videoHeight) aspect = video.videoWidth / video.videoHeight;
 				workingMode = next;
 				played = true;
 				attempt = 0;
@@ -156,6 +166,9 @@
 		{/if}
 		<div class="player" bind:this={host}></div>
 	</div>
+	{#if ai && aiBoxes.visible && playerState === 'playing'}
+		<AiBoxes {cameraId} {aspect} {rotation} />
+	{/if}
 	{#if playerState !== 'playing'}
 		<div class="overlay" transition:fade={{ duration: 200 }}>
 			{#if playerState === 'error'}

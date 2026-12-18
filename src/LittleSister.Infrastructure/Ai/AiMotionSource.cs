@@ -12,10 +12,12 @@ namespace LittleSister.Infrastructure.Ai;
 /// holt ffmpeg Bilder für die KI; „Bewegung“ meldet diese Quelle erst, wenn ein gewähltes Objekt im
 /// Erkennungsbereich ist, und beendet sie 5 s nach der letzten passenden Erkennung (Pflichtenheft F07–F09).
 /// Ist die KI nicht verfügbar, gilt jede Bewegung (Rückfall, F11) und der Status zeigt eine Warnung.
+/// Solange jemand das Live-Bild ansieht, prüft die KI auch ohne Bewegung und meldet die Rahmen (F12); auslösen
+/// kann ein Objekt aber nur während einer Bewegung, damit z. B. ein geparktes Auto keine Daueraufnahme startet.
 /// </summary>
 public sealed class AiMotionSource(
     IMotionSource prefilter, IObjectDetector detector, IAiFrameSource frames, CameraStatusRegistry statuses,
-    TimeProvider time, ILogger<AiMotionSource> logger) : IMotionSource
+    AiLiveDetections live, TimeProvider time, ILogger<AiMotionSource> logger) : IMotionSource
 {
     /// <summary>So lange nach der letzten passenden Erkennung gilt das Objekt noch als da.</summary>
     public static readonly TimeSpan Hold = TimeSpan.FromSeconds(5);
@@ -30,6 +32,7 @@ public sealed class AiMotionSource(
     private IObjectDetector Detector => detector;
     private IAiFrameSource Frames => frames;
     private CameraStatusRegistry Statuses => statuses;
+    private AiLiveDetections Live => live;
     private TimeProvider Time => time;
     private ILogger Logger => logger;
 
@@ -45,6 +48,13 @@ public sealed class AiMotionSource(
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var channel = Channel.CreateUnbounded<Signal>(new UnboundedChannelOptions { SingleReader = true });
         var run = new Run(camera, this, channel.Writer, cts.Token);
+        // Öffnet oder schließt jemand das Live-Bild, sofort neu entscheiden, ob Bilder gebraucht werden
+        void OnWatchers(Guid id)
+        {
+            if (id == camera.Id)
+                channel.Writer.TryWrite(new Tick());
+        }
+        live.WatchersChanged += OnWatchers;
 
         var motionTask = Task.Run(async () =>
         {
@@ -83,6 +93,7 @@ public sealed class AiMotionSource(
         }
         finally
         {
+            live.WatchersChanged -= OnWatchers;
             await cts.CancelAsync();
             await run.StopFramesAsync();
             await Task.WhenAll(motionTask, tickTask);
@@ -99,7 +110,7 @@ public sealed class AiMotionSource(
         private DateTimeOffset lastMatch = DateTimeOffset.MinValue, motionEnded = DateTimeOffset.MinValue, retryAt = DateTimeOffset.MinValue;
         private CancellationTokenSource? framesCts;
         private Task? framesTask;
-        private int framePending, generation;
+        private int framePending, generation, framesRate;
         private string? lastError;
 
         private DateTimeOffset Now => owner.Time.GetUtcNow();
@@ -113,9 +124,10 @@ public sealed class AiMotionSource(
             switch (signal)
             {
                 case MotionSignal m:
-                    motion = m.Active;
-                    if (!motion)
+                    // Nur ein echtes Ende zählt (nicht der Ausgangszustand „keine Bewegung“)
+                    if (motion && !m.Active)
                         motionEnded = Now;
+                    motion = m.Active;
                     break;
                 case FrameSignal f:
                     Interlocked.Exchange(ref framePending, 0);
@@ -157,6 +169,9 @@ public sealed class AiMotionSource(
 
         private bool Desired() => Fallback ? motion : Now - lastMatch <= Hold;
 
+        /// <summary>Während einer Bewegung und kurz danach darf ein Objekt auslösen bzw. die Aufnahme verlängern.</summary>
+        private bool MotionWindow => motion || Now - motionEnded < Linger;
+
         private async Task DetectAsync(RgbFrame frame)
         {
             if (!owner.Detector.IsReady)
@@ -165,7 +180,9 @@ public sealed class AiMotionSource(
             {
                 var detections = await owner.Detector.DetectAsync(frame, minConfidence, ct);
                 failed = false;
-                if (trigger.FirstMatch(detections) is { } match)
+                if (owner.Live.IsWatched(camera.Id))
+                    owner.Live.Publish(camera.Id, new AiLiveFrame(Now, trigger.Boxes(detections)));
+                if (MotionWindow && trigger.FirstMatch(detections) is { } match)
                 {
                     if (Now - lastMatch > Hold)
                         owner.Logger.LogDebug("KI {Camera}: {Label} {Confidence:P0}", camera.Name, match.Label, match.Confidence);
@@ -188,14 +205,20 @@ public sealed class AiMotionSource(
             lastError = code;
         }
 
-        /// <summary>Bildquelle läuft, solange Bewegung oder ein Objekt da ist, und noch kurz danach.</summary>
+        /// <summary>Bildquelle läuft, solange Bewegung oder ein Objekt da ist, kurz danach und solange jemand live zuschaut.</summary>
         private async Task ManageFramesAsync()
         {
-            var needed = owner.Detector.IsReady && (motion || active || Now - motionEnded < Linger);
+            var watched = owner.Live.IsWatched(camera.Id);
+            var needed = owner.Detector.IsReady && (MotionWindow || active || watched);
+            // Mit offenem Live-Bild mehr Bilder, damit die Rahmen dem Bild folgen; ändert sich die Rate, ffmpeg neu starten
+            var rate = watched ? Math.Max(camera.AiFramesPerSecond, AiDefaults.LiveFramesPerSecond) : camera.AiFramesPerSecond;
+            if (needed && framesTask is not null && rate != framesRate)
+                await StopFramesAsync();
             if (needed && framesTask is null && Now >= retryAt)
             {
                 var filter = owner.Detector.ScaleFilter;
                 var current = ++generation;
+                framesRate = rate;
                 framesCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 var token = framesCts.Token;
                 framesTask = Task.Run(async () =>
@@ -203,7 +226,7 @@ public sealed class AiMotionSource(
                     Exception? error = null;
                     try
                     {
-                        await foreach (var frame in owner.Frames.ReadAsync(camera, filter, token))
+                        await foreach (var frame in owner.Frames.ReadAsync(camera, rate, filter, token))
                         {
                             // Ist die KI noch mit dem letzten Bild beschäftigt, wird dieses verworfen
                             if (Interlocked.Exchange(ref framePending, 1) == 0)
