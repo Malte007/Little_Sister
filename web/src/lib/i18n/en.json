@@ -11,7 +11,8 @@
 		"delete": "Delete",
 		"loading": "Loading …",
 		"logout": "Sign out",
-		"language": "Language"
+		"language": "Language",
+		"close": "Close"
 	},
 	"nav": {
 		"overview": "Overview",
@@ -385,7 +386,15 @@
 		"downloadFor": "Download {name}",
 		"previousEvent": "Previous motion",
 		"nextEvent": "Next motion",
-		"motion": "Motion"
+		"motion": "Motion",
+		"today": "Today",
+		"back10": "Back 10 seconds",
+		"forward10": "Forward 10 seconds",
+		"events": "Events ({count})",
+		"filter": "Filter events",
+		"all": "All",
+		"noEvents": "There were no events on this day.",
+		"exportHintTouch": "Scrub to the start and tap “Start here”, then to the end and tap “End here”. Or tap an event to select it right away."
 	},
 	"ai": {
 		"title": "AI detection",

@@ -11,7 +11,8 @@
 		"delete": "Löschen",
 		"loading": "Wird geladen …",
 		"logout": "Abmelden",
-		"language": "Sprache"
+		"language": "Sprache",
+		"close": "Schließen"
 	},
 	"nav": {
 		"overview": "Übersicht",
@@ -385,7 +386,15 @@
 		"downloadFor": "{name} herunterladen",
 		"previousEvent": "Vorherige Bewegung",
 		"nextEvent": "Nächste Bewegung",
-		"motion": "Bewegung"
+		"motion": "Bewegung",
+		"today": "Heute",
+		"back10": "10 Sekunden zurück",
+		"forward10": "10 Sekunden vor",
+		"events": "Ereignisse ({count})",
+		"filter": "Ereignisse filtern",
+		"all": "Alle",
+		"noEvents": "An diesem Tag gab es keine Ereignisse.",
+		"exportHintTouch": "Spule zum Anfang und tippe „Anfang hier“, dann zum Ende und „Ende hier“. Oder tippe auf ein Ereignis, dann ist es schon ausgewählt."
 	},
 	"ai": {
 		"title": "KI-Erkennung",
