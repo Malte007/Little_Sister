@@ -11,7 +11,7 @@ namespace LittleSister.Infrastructure.Ai;
 /// <summary>Zustand der KI für die Seite „KI-Erkennung“ (Pflichtenheft F03).</summary>
 /// <param name="State">Off, Loading, Ready oder Unavailable.</param>
 /// <param name="Reason">Bei Unavailable: Fehlercode, z. B. "aiNoModel".</param>
-/// <param name="Device">Tatsächlich genutztes Gerät: "GPU" (Intel-Grafik) oder "CPU".</param>
+/// <param name="Device">Tatsächlich genutztes Gerät: "GPU" (Intel-Grafik), "CPU" oder "External" (KI-Server, Name = Adresse).</param>
 /// <param name="FallbackReason">Gesetzt, wenn die Grafik gewünscht war, aber nicht ging.</param>
 /// <param name="AverageMs">Gleitender Mittelwert der Rechenzeit je Bild.</param>
 public sealed record AiStatus(
@@ -19,28 +19,40 @@ public sealed record AiStatus(
     string? FallbackReason, double? AverageMs);
 
 /// <summary>
-/// Eingebauter Detektor: lädt das gewählte Modell mit OpenVINO, zuerst auf der Intel-Grafik, sonst auf der CPU,
-/// und lädt neu, sobald sich die KI-Einstellungen ändern. Ohne Einstellung „KI ein“ passiert gar nichts.
+/// Detektor: lädt das gewählte Modell mit OpenVINO, zuerst auf der Intel-Grafik, sonst auf der CPU, oder nutzt
+/// einen externen KI-Server (KServe V2). Lädt neu, sobald sich die KI-Einstellungen ändern. Ohne „KI ein“ passiert gar nichts.
 /// </summary>
 public sealed class OpenVinoObjectDetector(
     IServiceScopeFactory scopes, CameraChanges changes, OpenVinoRuntime runtime, AiModelStore store, AiModelDownloads downloads,
-    ILogger<OpenVinoObjectDetector> logger) : BackgroundService, IObjectDetector
+    IHttpClientFactory httpClients, ILogger<OpenVinoObjectDetector> logger) : BackgroundService, IObjectDetector
 {
+    /// <summary>Name des HttpClients für den KI-Server (IPv4 zuerst, kurze Zeitgrenze).</summary>
+    public const string ExternalClient = "ai-external";
+
+    /// <summary>Kennung des Modells, wenn ein externer Server rechnet.</summary>
+    public const string ExternalModelId = "external";
+
     private readonly System.Threading.Channels.ChannelReader<bool> reload = changes.Subscribe();
     private readonly SemaphoreSlim inference = new(1, 1);
     private Loaded? loaded;
     private string? fingerprint;
+    private volatile bool externalActive;
     private volatile AiStatus status = new("Off", "aiDisabled", null, null, null, null, null, null);
 
-    /// <summary>Geladenes Modell mit Eingabepuffer.</summary>
-    private sealed class Loaded(OpenVinoModel model, AiModelInfo info, ModelAdapter adapter) : IDisposable
+    /// <summary>Geladenes Modell mit Eingabepuffer; <paramref name="infer"/> rechnet lokal oder auf dem Server.</summary>
+    private sealed class Loaded(
+        Func<float[], CancellationToken, Task<IReadOnlyList<TensorData>>> infer, AiModelInfo info, ModelAdapter adapter, IDisposable? owner)
+        : IDisposable
     {
-        public OpenVinoModel Model { get; } = model;
         public AiModelInfo Info { get; } = info;
         public ModelAdapter Adapter { get; } = adapter;
         public float[] Input { get; } = new float[3 * info.InputSize * info.InputSize];
-        public void Dispose() => Model.Dispose();
+        public Task<IReadOnlyList<TensorData>> InferAsync(CancellationToken ct) => infer(Input, ct);
+        public void Dispose() => owner?.Dispose();
     }
+
+    private static Loaded Local(OpenVinoModel model, AiModelInfo info, ModelAdapter adapter) =>
+        new((input, _) => Task.FromResult(model.Infer(input)), info, adapter, model);
 
     public AiStatus Status => status;
 
@@ -58,7 +70,16 @@ public sealed class OpenVinoObjectDetector(
             var current = loaded ?? throw new InvalidOperationException("Kein Modell geladen");
             var watch = Stopwatch.StartNew();
             current.Adapter.Prepare(frame, current.Info.InputSize, current.Input);
-            var outputs = current.Model.Infer(current.Input);
+            IReadOnlyList<TensorData> outputs;
+            try { outputs = await current.InferAsync(ct); }
+            catch (KServeException ex) when (ex.Code is "aiExternalUnreachable" or "aiExternalModelMissing")
+            {
+                // Server weg: bis zum nächsten Abgleich gilt jede Bewegung, statt jedes Bild auf eine Zeitüberschreitung zu warten
+                logger.LogWarning("KI-Server nicht erreichbar, versuche es in Kürze erneut: {Error}", ex.Message);
+                status = status with { State = "Unavailable", Reason = ex.Code };
+                fingerprint = null;
+                throw;
+            }
             var result = current.Adapter.Parse(outputs, frame, current.Info.InputSize, current.Info.Labels, minConfidence);
             var ms = watch.Elapsed.TotalMilliseconds;
             var s = status;
@@ -80,7 +101,9 @@ public sealed class OpenVinoObjectDetector(
                 {
                     logger.LogError(ex, "KI-Einstellungen konnten nicht übernommen werden");
                 }
-                await CameraChanges.WaitAsync(reload, TimeSpan.FromSeconds(60), stoppingToken);
+                // Externer Server: öfter abgleichen, damit er nach einem Ausfall schnell wieder genutzt wird
+                var wait = externalActive ? TimeSpan.FromSeconds(15) : TimeSpan.FromSeconds(60);
+                await CameraChanges.WaitAsync(reload, wait, stoppingToken);
             }
         }
         catch (OperationCanceledException) { }
@@ -114,8 +137,12 @@ public sealed class OpenVinoObjectDetector(
             var db = scope.ServiceProvider.GetRequiredService<LittleSisterDbContext>();
             settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId, ct) ?? new SystemSettings();
         }
-        var info = settings.AiEnabled ? store.Get(settings.AiModelId) : null;
-        var wanted = string.Join('|', settings.AiEnabled, settings.AiModelId, settings.AiDevice, info?.Sha256);
+        var external = settings.AiEngine == AiEngines.External;
+        externalActive = external && settings.AiEnabled;
+        var info = settings.AiEnabled && !external ? store.Get(settings.AiModelId) : null;
+        var wanted = external
+            ? string.Join('|', settings.AiEnabled, settings.AiEngine, settings.AiExternalUrl, settings.AiExternalModel)
+            : string.Join('|', settings.AiEnabled, settings.AiModelId, settings.AiDevice, info?.Sha256);
         if (wanted == fingerprint)
             return;
         fingerprint = wanted;
@@ -124,6 +151,13 @@ public sealed class OpenVinoObjectDetector(
         if (!settings.AiEnabled)
         {
             status = new AiStatus("Off", "aiDisabled", null, null, null, null, null, null);
+            return;
+        }
+        if (external)
+        {
+            status = await ConnectAsync(settings.AiExternalUrl, settings.AiExternalModel, ct);
+            if (status.State != "Ready")
+                fingerprint = null;
             return;
         }
         if (info is null)
@@ -168,7 +202,7 @@ public sealed class OpenVinoObjectDetector(
                 try
                 {
                     var model = core.Compile(store.ModelPath(info.Id), "GPU", shape);
-                    loaded = new Loaded(model, info, adapter);
+                    loaded = Local(model, info, adapter);
                     logger.LogInformation("KI-Modell {Model} läuft auf der Grafik ({Device})", info.Name, SafeName(core, "GPU"));
                     return new AiStatus("Ready", null, info.Id, info.Name, "GPU", SafeName(core, "GPU"), null, null);
                 }
@@ -183,7 +217,7 @@ public sealed class OpenVinoObjectDetector(
         try
         {
             var model = core.Compile(store.ModelPath(info.Id), "CPU", shape);
-            loaded = new Loaded(model, info, adapter);
+            loaded = Local(model, info, adapter);
             logger.LogInformation("KI-Modell {Model} läuft auf der CPU ({Device})", info.Name, SafeName(core, "CPU"));
             return new AiStatus("Ready", null, info.Id, info.Name, "CPU", SafeName(core, "CPU"), fallback, null);
         }
@@ -191,6 +225,45 @@ public sealed class OpenVinoObjectDetector(
         {
             logger.LogWarning("KI-Modell {Model} lässt sich nicht laden: {Error}", info.Name, ex.Message);
             return new AiStatus("Unavailable", "aiLoadFailed", info.Id, info.Name, null, null, fallback, null);
+        }
+    }
+
+    /// <summary>Fragt beim KI-Server Ein- und Ausgänge ab und erkennt daran die Modellfamilie wie beim Hochladen.</summary>
+    private async Task<AiStatus> ConnectAsync(string? url, string? modelName, CancellationToken ct)
+    {
+        var display = $"{modelName} (extern)";
+        var baseUrl = KServeClient.ParseBaseUrl(url);
+        if (baseUrl is null || string.IsNullOrWhiteSpace(modelName))
+            return new AiStatus("Unavailable", "aiExternalMissing", ExternalModelId, display, "External", url, null, null);
+        var client = new KServeClient(httpClients.CreateClient(ExternalClient), baseUrl, modelName.Trim());
+        status = new AiStatus("Loading", null, ExternalModelId, display, "External", baseUrl.Authority, null, null);
+        try
+        {
+            var signature = await client.SignatureAsync(ct);
+            var family = ModelAdapter.Detect(signature)
+                         ?? throw new KServeException("aiExternalUnsupported", "Weder D-FINE- noch YOLOX-Format");
+            var classes = ModelAdapter.ClassCount(family, signature);
+            var labels = classes == CocoClasses.All.Count ? CocoClasses.All : [.. Enumerable.Range(0, Math.Max(classes, 0)).Select(i => $"class{i}")];
+            var input = signature.Inputs[0];
+            // Feste Größe vom Server übernehmen; flexibel (-1) = 640 wie bei hochgeladenen Modellen
+            var size = input.Shape[2] > 0 ? (int)input.Shape[2] : 640;
+            var shape = new long[] { 1, 3, size, size };
+            var outputs = signature.Outputs.Select(o => o.Name).ToList();
+            var info = new AiModelInfo(ExternalModelId, display, family, labels, size, baseUrl.ToString(), "", 0, DateTimeOffset.UtcNow);
+            loaded = new Loaded((data, token) => client.InferAsync(input.Name, shape, data, outputs, token), info, ModelAdapter.For(family), null);
+            logger.LogInformation("KI rechnet auf dem Server {Server} mit Modell {Model} ({Family}, {Size} px)",
+                baseUrl.Authority, client.Model, family, size);
+            return new AiStatus("Ready", null, ExternalModelId, display, "External", baseUrl.Authority, null, null);
+        }
+        catch (KServeException ex)
+        {
+            logger.LogWarning("KI-Server {Server}: {Error}", baseUrl.Authority, ex.Message);
+            return new AiStatus("Unavailable", ex.Code, ExternalModelId, display, "External", baseUrl.Authority, null, null);
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException or NullReferenceException or FormatException)
+        {
+            logger.LogWarning("KI-Server {Server} liefert unerwartete Daten: {Error}", baseUrl.Authority, ex.Message);
+            return new AiStatus("Unavailable", "aiExternalInvalid", ExternalModelId, display, "External", baseUrl.Authority, null, null);
         }
     }
 

@@ -346,7 +346,7 @@ Auf der KI-Seite gibt es außerdem **Erweitert → Recheneinheit**: **Automatisc
 | Docker (Unraid) | ja, Gerät `/dev/dri` freigeben, siehe [Docker auf Unraid](#docker-auf-unraid); fehlt eine Berechtigung, nennt die KI-Seite die nötige Einstellung | ja, ohne weitere Schritte |
 | Ubuntu-Server | ja: findet das Installationsskript eine Intel-Grafik, fragt es, ob der Grafiktreiber für die KI (`intel-opencl-icd`, ca. 250 MB) installiert werden soll, und gibt dem Dienst nur Zugriff auf die Grafik. In einer VM muss die iGPU an die VM durchgereicht sein. | ja, ohne weitere Schritte |
 
-AMD-Prozessoren laufen über die CPU. Nvidia- und AMD-Grafikkarten werden noch nicht unterstützt.
+AMD-Prozessoren laufen über die CPU. Nvidia- und AMD-Grafikkarten unterstützt Little Sister selbst noch nicht. Eine Nvidia-Karte lässt sich aber über einen [KI-Server](#fragen-und-antworten-zur-ki) wie NVIDIA Triton nutzen (ungetestet).
 
 </details>
 
@@ -363,6 +363,31 @@ Die Erkennung läuft mit Intels [OpenVINO](https://github.com/openvinotoolkit/op
 Ja: auf der KI-Seite unter **Erweitert → Eigenes Modell hochladen** eine `.onnx`-Datei wählen. Unterstützt werden die Modellfamilien D-FINE/RT-DETR und YOLOX; Little Sister erkennt die Familie selbst und prüft das Modell mit einem Testlauf. Eine Katalogdatei unter ihrer Kennung hochladen (z. B. `dfine-s.onnx` oder `yolox-s.onnx`), dann erscheint sie an ihrem Platz in der Liste.
 
 Die **Klassenliste** braucht man nur, wenn das Modell nicht die 80 Standard-Objektarten (COCO) kennt: dann eine Objektart pro Zeile, in der Reihenfolge, in der das Modell sie ausgibt.
+
+</details>
+
+<details>
+<summary>Kann die KI auf einem anderen Rechner laufen (KI-Server)?</summary>
+
+Ja, das ist aber nur sinnvoll, wenn ein anderer Rechner deutlich mehr Rechenleistung hat, z. B. eine Grafikkarte. Für die meisten Server ist der eingebaute Weg einfacher und genauso schnell. Little Sister spricht dafür das offene **Open Inference Protocol (KServe V2)**. Das können unter anderem der [OpenVINO Model Server](https://docs.openvino.ai/2026/model-server/ovms_what_is_openvino_model_server.html) (Intel) und [NVIDIA Triton](https://github.com/triton-inference-server/server). Auf dem Server muss ein Modell der Familie D-FINE/RT-DETR oder YOLOX mit den 80 COCO-Objektarten laufen. Fällt der Server aus, nimmt die Kamera wie bei jeder KI-Störung bei jeder Bewegung auf, und Little Sister versucht es alle 15 Sekunden erneut.
+
+**Zum Ausprobieren auf Unraid mit dem OpenVINO Model Server:**
+
+1. **Modell bereitlegen:** Auf der KI-Seite von Little Sister das Modell **YOLOX S** herunterladen, falls noch nicht geschehen. Dann im Unraid-Datei-Manager unter `appdata` einen Ordner `ovms` anlegen, darin `yolox_s` und darin `1`. Die Datei `appdata/little-sister/ai/models/yolox-s/model.onnx` in den Ordner `appdata/ovms/yolox_s/1` kopieren.
+2. **Container anlegen:** **Docker → Container hinzufügen**, **Erweiterte Ansicht** einschalten und eintragen:
+
+   | Feld | Eintragen |
+   | --- | --- |
+   | Name | `ovms` |
+   | Repository | `openvino/model_server:latest-gpu` |
+   | Netzwerktyp | `Bridge` |
+   | Zusätzliche Parameter | `--user 99:100` |
+   | Post Arguments | `--model_path /models/yolox_s --model_name yolox_s --rest_port 8000 --target_device GPU` |
+
+   Dazu über **Weiteren Pfad, Port, Variable … hinzufügen**: **Port** Container `8000`, Host `8000`. **Pfad** Container `/models`, Host `/mnt/user/appdata/ovms`. **Gerät** `/dev/dri`. Dann **Anwenden**. Ohne Intel-Grafik das Gerät weglassen und am Ende `--target_device CPU` schreiben.
+3. **In Little Sister umstellen:** KI-Seite → **Erweitert** → **Auf einem KI-Server im Netzwerk**. Als Adresse `http://<IP des Unraid-Servers>:8000` und als Modellname `yolox_s` eintragen, dann **Übernehmen**. Oben steht danach „Bereit auf dem KI-Server …“. Mit **Testen** prüfen, ob die Erkennung ankommt.
+
+Zurück geht es mit **In Little Sister (empfohlen)**. Das zuvor gewählte Modell bleibt dabei erhalten.
 
 </details>
 

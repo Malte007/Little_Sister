@@ -153,7 +153,18 @@
 		"aiLabelsInvalid": "The class list is invalid (at most 1000 entries of 50 characters each).",
 		"aiOnnxRequired": "Please choose an ONNX file (.onnx).",
 		"invalidAiObjects": "Please choose at least one valid object type.",
-		"invalidAiSensitivity": "Invalid sensitivity."
+		"invalidAiSensitivity": "Invalid sensitivity.",
+		"aiExternalMissing": "Address or model name of the AI server is missing.",
+		"aiExternalUnreachable": "The AI server cannot be reached. Is it running, and are address and port correct?",
+		"aiExternalModelMissing": "The AI server does not know this model. Is the model name correct?",
+		"aiExternalFailed": "The AI server reports an error. See the log for details.",
+		"aiExternalInvalid": "The AI server does not answer in the expected format (Open Inference Protocol / KServe V2).",
+		"aiExternalUnsupported": "The model on the AI server is not supported (expected: D-FINE/RT-DETR or YOLOX).",
+		"aiExternalUrlInvalid": "Invalid address. Example: http://192.168.0.10:8000",
+		"aiExternalUrlRequired": "Please enter the address of the AI server.",
+		"aiExternalModelRequired": "Please enter the model name on the AI server.",
+		"aiExternalModelInvalid": "The model name is too long.",
+		"invalidAiEngine": "Unknown choice of where the AI runs."
 	},
 	"status": {
 		"Idle": "Off",
@@ -442,7 +453,19 @@
 		"statusMs": " · about {ms} ms per image",
 		"gpuNoAccess": "Little Sister may not open the graphics device ({node}). In Unraid, append --group-add {group} to the container's “Extra Parameters” and apply.",
 		"gpuNoAccessUnknown": "Little Sister may not open the graphics device ({node}). The container needs the device's group (--group-add, see the guide).",
-		"gpuMissing": "No graphics device visible, the AI runs on the processor. For Intel graphics in Docker, add the device /dev/dri to the container (see the guide)."
+		"gpuMissing": "No graphics device visible, the AI runs on the processor. For Intel graphics in Docker, add the device /dev/dri to the container (see the guide).",
+		"enableNeedsServer": "First enter the AI server under “Advanced”.",
+		"statusReadyExternal": "Ready on the AI server {name}",
+		"externalModelHint": "The AI is currently running on an AI server. The models here only apply when it runs inside Little Sister again (under “Advanced”).",
+		"engineTitle": "Where does the AI run?",
+		"engineBuiltin": "Inside Little Sister (recommended)",
+		"engineExternal": "On an AI server in the network",
+		"engineHint": "An AI server is only worth it if another computer has much more computing power, e.g. a graphics card. Supported are servers speaking the Open Inference Protocol (KServe V2), e.g. OpenVINO Model Server or NVIDIA Triton.",
+		"externalUrl": "AI server address",
+		"externalUrlPlaceholder": "http://192.168.0.10:8000",
+		"externalModel": "Model name on the server",
+		"externalModelPlaceholder": "yolox_s",
+		"externalSave": "Apply"
 	},
 	"objects": {
 		"person": "Person",

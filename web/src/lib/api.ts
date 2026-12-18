@@ -286,7 +286,7 @@ export interface AiStatus {
 	reason: string | null;
 	modelId: string | null;
 	modelName: string | null;
-	/** Genutzte Hardware: "GPU" (Intel-Grafik) oder "CPU" */
+	/** Genutzte Hardware: "GPU" (Intel-Grafik), "CPU" oder "External" (KI-Server, deviceName = Adresse) */
 	device: string | null;
 	deviceName: string | null;
 	/** Grund, warum die Grafik nicht genutzt wird, z. B. "gpuFailed" */
@@ -299,6 +299,10 @@ export interface AiSettings {
 	modelId: string | null;
 	/** "Auto", "GPU" oder "CPU" */
 	device: string;
+	/** Wo die KI rechnet: "Builtin" (in Little Sister) oder "External" (KI-Server, KServe V2) */
+	engine: 'Builtin' | 'External';
+	externalUrl: string | null;
+	externalModel: string | null;
 }
 
 export interface AiOverview {

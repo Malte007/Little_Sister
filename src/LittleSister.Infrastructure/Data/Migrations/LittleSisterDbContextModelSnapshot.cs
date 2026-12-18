@@ -244,6 +244,19 @@ namespace LittleSister.Infrastructure.Data.Migrations
                     b.Property<bool>("AiEnabled")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("AiEngine")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AiExternalModel")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AiExternalUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("AiModelId")
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");

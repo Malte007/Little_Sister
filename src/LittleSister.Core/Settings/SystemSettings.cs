@@ -32,6 +32,23 @@ public sealed class SystemSettings
     /// <summary>Hardware für die KI: "Auto" (Intel-Grafik, sonst CPU), "GPU" oder "CPU".</summary>
     public string AiDevice { get; set; } = "Auto";
 
+    /// <summary>Wo die KI rechnet: <see cref="AiEngines.Builtin"/> (OpenVINO in Little Sister) oder <see cref="AiEngines.External"/> (KI-Server).</summary>
+    public string AiEngine { get; set; } = AiEngines.Builtin;
+
+    /// <summary>Adresse des KI-Servers (Open Inference Protocol / KServe V2), z. B. http://unraid:8000.</summary>
+    public string? AiExternalUrl { get; set; }
+
+    /// <summary>Modellname auf dem KI-Server.</summary>
+    public string? AiExternalModel { get; set; }
+
     /// <summary>Zeitpunkt, zu dem die Ersteinrichtung abgeschlossen wurde.</summary>
     public DateTimeOffset SetupCompletedAtUtc { get; set; }
+}
+
+/// <summary>Mögliche Werte für <see cref="SystemSettings.AiEngine"/>.</summary>
+public static class AiEngines
+{
+    public const string Builtin = "Builtin", External = "External";
+
+    public static readonly string[] All = [Builtin, External];
 }

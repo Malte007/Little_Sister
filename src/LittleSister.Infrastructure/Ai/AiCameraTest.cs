@@ -35,7 +35,9 @@ public sealed class AiCameraTest(IObjectDetector detector, CameraCredentialProte
             var url = StreamUrl.WithCredentials(FfmpegAiFrameSource.StreamOf(camera), camera.Username, credentials.Unprotect(camera.ProtectedPassword));
             var frame = await GrabAsync(BuildArguments(url, detector.ScaleFilter, jpegPath), ct);
             var watch = Stopwatch.StartNew();
-            var detections = await detector.DetectAsync(frame, AiDefaults.MinConfidence(camera.AiSensitivity), ct);
+            IReadOnlyList<Detection> detections;
+            try { detections = await detector.DetectAsync(frame, AiDefaults.MinConfidence(camera.AiSensitivity), ct); }
+            catch (KServeException ex) { throw new AiTestException(ex.Code, ex.Message); }
             watch.Stop();
             var jpeg = await File.ReadAllBytesAsync(jpegPath, ct);
             return new AiTestResult(jpeg, new AiTrigger(camera).Boxes(detections), watch.Elapsed.TotalMilliseconds);
