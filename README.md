@@ -16,6 +16,8 @@ Selbst gehosteter Dienst für Überwachungskameras: Kameras verwalten, live anse
 | ![Synchrone Wiedergabe zweier Kameras mit Rahmen und grün markierten Personen-Ereignissen](docs/screenshots/aufnahmen.png) | ![Kameraliste mit Status, KI-Hinweis und Speicher](docs/screenshots/kameras.png) |
 | **KI-Erkennung mit Erkennungsbereichen** | **KI testen** |
 | ![Kamera bearbeiten: KI-Erkennung, Objektarten, Erkennungsbereiche](docs/screenshots/bewegung.png) | ![Testknopf auf der KI-Seite: aktuelles Bild mit erkannten Personen](docs/screenshots/ki-test.png) |
+| **Übersicht anordnen** | **Am Handy** |
+| ![Übersicht im Modus Anordnen: Gruppen, Griff zum Ziehen, Größe und Ausblenden](docs/screenshots/anordnen.png) | ![Handy: Übersicht mit Gruppen, Wiedergabe mit Tagesauswahl und Ereignissen, Live-Bild](docs/screenshots/handy.png) |
 
 <sub>Screenshots mit einem öffentlichen Testvideo (Fußgänger), als vier Kameras eingespielt.</sub>
 
@@ -23,7 +25,7 @@ Selbst gehosteter Dienst für Überwachungskameras: Kameras verwalten, live anse
 
 - **KI-Erkennung** (optional, ab Werk aus): nimmt nur auf, wenn wirklich eine Person, ein Fahrzeug oder ein Tier im Bild ist. Rahmen im Live-Bild und in der Wiedergabe, Testknopf, Modellgröße wählbar (D-FINE, YOLOX). Rechnet auf dem eigenen Server (Intel-Grafik oder Prozessor) oder auf Wunsch auf einem eigenen KI-Server.
 - **Kameras** per ONVIF-Suche oder RTSP-Adresse hinzufügen; Zugangsdaten verschlüsselt gespeichert; Konfiguration als JSON exportieren und importieren.
-- **Live-Ansicht** über go2rtc (WebRTC, MSE als Rückfall): Kachelraster mit Substream, Einzelansicht mit voller Auflösung, Ton, Drehung und Vollbild. Kamerastatus live per SignalR.
+- **Live-Ansicht** über go2rtc (WebRTC, MSE als Rückfall): Kachelraster mit Substream (Gruppen, Reihenfolge und Größe frei anordnen), Einzelansicht mit voller Auflösung, Ton, Drehung und Vollbild. Kamerastatus live per SignalR.
 - **Aufnahme** dauerhaft oder **bei Bewegung** (eigene Bilderkennung oder ONVIF-Ereignisse, Vor- und Nachlauf, Erkennungsbereiche). Ein ffmpeg-Prozess je Kamera, Segmente ohne Umwandlung, Neustart bei Ausfall.
 - **Ringspeicher** mit Kontingent je Kamera, maximaler Aufbewahrung und globaler Freispeichergrenze.
 - **Wiedergabe**: Zeitleiste je Tag mit Vorschaubildern und Bewegungsmarkern, 1×–8×, bis zu neun Kameras synchron, Export eines Zeitraums als MP4.
@@ -175,6 +177,24 @@ Damit die Kamerasuche (ONVIF, per Multicast) und das schnelle Live-Bild (WebRTC)
 
 - `--user 99:100` lässt den Container als Unraid-Standardbenutzer `nobody` (Gruppe `users`) laufen statt als `root`. Diesem Benutzer gehören auch die Shares, deshalb müssen die Ordner aus Schritt 1 ihm gehören.
 - `--security-opt no-new-privileges --cap-drop ALL` nehmen dem Container alle Sonderrechte. Little Sister braucht keine, und ein Fehler im Container kann so nicht auf den Server übergreifen.
+
+</details>
+
+<details>
+<summary>Welche Werte gibt es für die Zeitzone (TZ)?</summary>
+
+`TZ` ist die Zeitzone des Containers. Little Sister schlägt sie bei der Ersteinrichtung vor, falls der Browser keine eigene liefert. Sie wird im Format „Kontinent/Stadt“ angegeben, zum Beispiel:
+
+| Land | Wert |
+| --- | --- |
+| Deutschland | `Europe/Berlin` |
+| Österreich | `Europe/Vienna` |
+| Schweiz | `Europe/Zurich` |
+| Niederlande | `Europe/Amsterdam` |
+| Großbritannien | `Europe/London` |
+| ohne Zeitzone | `UTC` |
+
+Alle gültigen Werte stehen in der Spalte „TZ identifier“ dieser [Liste der Zeitzonen](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). Fehlt die Variable, läuft der Container in UTC. Das schadet nicht: Aufnahmen werden immer zeitzonenunabhängig gespeichert, und die Zeitzone für die Anzeige lässt sich jederzeit unter **Einstellungen → Allgemein** ändern.
 
 </details>
 
