@@ -4,6 +4,8 @@
 	// Die Uhrzeit gibt die führende Kamera vor (siehe sync.ts), die anderen folgen ihr.
 	import { onMount, untrack } from 'svelte';
 	import { goto, invalidate } from '$app/navigation';
+	import Icon from '#lib/components/Icon.svelte';
+	import ToggleButton from '#lib/components/ToggleButton.svelte';
 	import PlaybackVideo from '#lib/components/PlaybackVideo.svelte';
 	import Timeline from '#lib/components/Timeline.svelte';
 	import AiBoxOverlay from '#lib/components/AiBoxOverlay.svelte';
@@ -348,14 +350,13 @@
 						{/each}
 					</select>
 					{#if (maps[i]?.length ?? 0) > 0}
-						<button
-							class="tool audio"
-							aria-pressed={audioCamera === cam.id}
+						<ToggleButton
+							compact
+							pressed={audioCamera === cam.id}
+							icon={audioCamera === cam.id ? 'soundOn' : 'soundOff'}
+							label={audioCamera === cam.id ? t('live.audioOn') : t('live.audioOff')}
 							onclick={() => (audioCamera = audioCamera === cam.id ? null : cam.id)}
-						>
-							<span aria-hidden="true">{audioCamera === cam.id ? '🔊' : '🔇'}</span>
-							{audioCamera === cam.id ? t('live.audioOn') : t('live.audioOff')}
-						</button>
+						/>
 					{/if}
 					{#if cams.length > 1}
 						<button
@@ -401,6 +402,7 @@
 	{#if hasRecordings}
 		<div class="bar">
 			<button onclick={() => (playing = !playing)} class="play">
+				<Icon name={playing ? 'pause' : 'play'} />
 				{playing ? t('playback.pause') : t('playback.play')}
 			</button>
 			<span class="clock">{position !== null ? clock.format(position) : '–'}</span>
@@ -410,13 +412,13 @@
 				{/each}
 			</div>
 			{#if showBoxToggle}
-				<button
-					class="secondary boxes"
-					aria-pressed={aiBoxes.visible}
+				<ToggleButton
+					pressed={aiBoxes.visible}
+					icon="boxes"
+					label={t('live.boxes')}
+					title={t('live.boxesHint')}
 					onclick={() => setAiBoxesVisible(!aiBoxes.visible)}
-				>
-					{aiBoxes.visible ? t('live.boxesOn') : t('live.boxesOff')}
-				</button>
+				/>
 			{/if}
 			{#if eventStarts.length > 0}
 				<div class="segmented events" role="group" aria-label={t('playback.motion')}>
@@ -584,11 +586,6 @@
 	}
 	.tool:hover:not(:disabled) {
 		background: var(--bg);
-	}
-	.tool.audio[aria-pressed='true'] {
-		background: var(--accent);
-		border-color: var(--accent);
-		color: #fff;
 	}
 	.empty {
 		aspect-ratio: 16 / 9;
