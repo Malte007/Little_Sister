@@ -223,6 +223,17 @@ Mit Host-Netzwerk gibt es keine Portzuordnung, deshalb wird der Port über die V
 
 ## Betrieb
 
+### Übersicht anordnen
+
+Die Übersicht zeigt alle Kameras als Live-Kacheln. Ein Administrator kann sie über den Knopf **Anordnen** sortieren und in Gruppen aufteilen, zum Beispiel „Draußen“ und „Garage“. Die Anordnung gilt für alle Benutzer.
+
+- **Verschieben:** Eine Kachel am Griff (sechs Punkte) an die gewünschte Stelle ziehen, auch in eine andere Gruppe. Alternativ die Gruppe im Auswahlfeld der Kachel wählen.
+- **Gruppen:** **Gruppe hinzufügen** legt eine neue an, der Name lässt sich direkt im Feld ändern. Mit den Pfeilen wandert eine Gruppe nach oben oder unten, der Papierkorb löscht sie. Die Kameras einer gelöschten Gruppe bleiben erhalten und stehen dann unter „Weitere Kameras“.
+- **Größe und Ausblenden:** Der Pfeil-Knopf zeigt eine Kamera doppelt so groß an, das Auge blendet sie in der Übersicht aus. Eine ausgeblendete Kamera nimmt weiter auf und bleibt in der Wiedergabe erreichbar.
+- **Spalten:** Wie viele Kacheln nebeneinander stehen (Auto, 2, 3 oder 4). Am Handy steht immer eine Kachel pro Zeile.
+
+Erst **Fertig** speichert die Anordnung, **Abbrechen** verwirft sie. Gibt es Gruppen, erscheinen oben in der Übersicht Knöpfe, mit denen jeder Benutzer nur eine Gruppe anzeigen kann. Diese Auswahl merkt sich jedes Gerät für sich.
+
 ### Live-Ansicht
 
 Ein Klick auf eine Kamera in der Übersicht öffnet die Einzelansicht. Unten im Bild liegt eine Leiste mit Schaltern für **Ton**, **KI-Rahmen** und **HD** (volle Auflösung). Ein blau gefüllter Schalter ist eingeschaltet, ein weiterer Klick schaltet ihn wieder aus. Daneben öffnet **Aufnahmen** die Wiedergabe dieser Kamera, und der Knopf ganz rechts schaltet auf Vollbild. Am Handy steht die Leiste unter dem Bild und ist zunächst eingeklappt: Ein Tipp auf **Live-Steuerung** klappt die Schalter auf, das Vollbild-Symbol daneben ist immer zu sehen.

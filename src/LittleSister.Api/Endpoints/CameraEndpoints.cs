@@ -118,13 +118,13 @@ internal static class CameraEndpoints
         string? OnvifAddress, string? Manufacturer, string? Model, bool RecordingEnabled, double QuotaGb, int? MaxRetentionDays,
         int Rotation, string RecordingMode, int PreRollSeconds, int PostRollSeconds, string MotionDetection, int MotionSensitivity,
         string? MotionZones, IReadOnlyList<string> AiObjects, string AiSensitivity, int AiFramesPerSecond, int AiMinOverlapPercent,
-        bool AiUseMainStream, CameraStatusDto Status, StorageUsage Storage);
+        bool AiUseMainStream, Guid? GroupId, string TileSize, bool HiddenOnHome, CameraStatusDto Status, StorageUsage Storage);
 
     internal sealed record TestStreamRequest(string Url, string? Username, string? Password, Guid? CameraId);
 
     private static async Task<IReadOnlyList<CameraDto>> List(LittleSisterDbContext db, CameraStatusRegistry statuses)
     {
-        var cameras = await db.Cameras.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+        var cameras = await db.Cameras.AsNoTracking().OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ToListAsync();
         var usage = await UsageAsync(db, null);
         return [.. cameras.Select(c => ToDto(c, statuses, usage.GetValueOrDefault(c.Id)))];
     }
@@ -146,7 +146,7 @@ internal static class CameraEndpoints
         if (errors.Count > 0)
             return Results.ValidationProblem(errors);
 
-        var camera = new Camera { CreatedAtUtc = time.GetUtcNow() };
+        var camera = new Camera { CreatedAtUtc = time.GetUtcNow(), SortOrder = await NextSortOrderAsync(db) };
         Apply(camera, normalized, credentials, keepPasswordIfNull: false);
         db.Cameras.Add(camera);
         await db.SaveChangesAsync();
@@ -259,11 +259,12 @@ internal static class CameraEndpoints
 
         var names = (await db.Cameras.Select(c => c.Name).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var imported = new List<ImportedCamera>();
+        var sortOrder = await NextSortOrderAsync(db);
         foreach (var request in normalized)
         {
             var name = UniqueName(request.Name, names);
             names.Add(name);
-            var camera = new Camera { CreatedAtUtc = time.GetUtcNow() };
+            var camera = new Camera { CreatedAtUtc = time.GetUtcNow(), SortOrder = sortOrder++ };
             Apply(camera, request with { Name = name }, credentials, keepPasswordIfNull: false);
             db.Cameras.Add(camera);
             imported.Add(new ImportedCamera(camera.Id, name, camera.Username is not null && request.Password is null));
@@ -273,6 +274,10 @@ internal static class CameraEndpoints
         changes.Notify();
         return Results.Ok(imported);
     }
+
+    /// <summary>Neue Kameras kommen in der Startansicht ans Ende.</summary>
+    private static async Task<int> NextSortOrderAsync(LittleSisterDbContext db) =>
+        (await db.Cameras.MaxAsync(c => (int?)c.SortOrder) ?? -1) + 1;
 
     /// <summary>Hängt " (2)", " (3)" … an, bis der Name frei ist.</summary>
     internal static string UniqueName(string name, IReadOnlySet<string> taken)
@@ -425,6 +430,7 @@ internal static class CameraEndpoints
             c.OnvifAddress, c.Manufacturer, c.Model, c.RecordingEnabled, c.QuotaGb, c.MaxRetentionDays, c.Rotation,
             c.RecordingMode.ToString(), c.PreRollSeconds, c.PostRollSeconds, c.MotionDetection.ToString(), c.MotionSensitivity, c.MotionZones,
             AiDefaults.ParseObjects(c.AiObjects), c.AiSensitivity.ToString(), c.AiFramesPerSecond, c.AiMinOverlapPercent, c.AiUseMainStream,
+            c.GroupId, c.TileSize.ToString(), c.HiddenOnHome,
             CameraStatusDto.From(c.RecordingEnabled ? s : s with { State = CameraState.Idle }),
             usage is null ? new StorageUsage(0, 0, null, null, null) : usage with
             {

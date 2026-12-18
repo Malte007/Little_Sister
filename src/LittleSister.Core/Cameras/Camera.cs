@@ -72,6 +72,18 @@ public sealed class Camera
 
     public DateTimeOffset CreatedAtUtc { get; set; }
 
+    /// <summary>Gruppe in der Startansicht; null = ohne Gruppe.</summary>
+    public Guid? GroupId { get; set; }
+
+    /// <summary>Position in der Startansicht und in Listen (aufsteigend, bei Gleichstand nach Name).</summary>
+    public int SortOrder { get; set; }
+
+    /// <summary>Kachelgröße in der Startansicht.</summary>
+    public TileSize TileSize { get; set; } = TileSize.Normal;
+
+    /// <summary>In der Startansicht ausgeblendet; Aufnahme, Live-Einzelansicht und Wiedergabe bleiben.</summary>
+    public bool HiddenOnHome { get; set; }
+
     public long QuotaBytes => (long)(QuotaGb * 1024 * 1024 * 1024);
 }
 

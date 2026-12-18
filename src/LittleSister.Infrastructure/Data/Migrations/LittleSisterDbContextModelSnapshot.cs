@@ -45,6 +45,12 @@ namespace LittleSister.Infrastructure.Data.Migrations
                     b.Property<long>("CreatedAtUtc")
                         .HasColumnType("INTEGER");
 
+                    b.Property<Guid?>("GroupId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("HiddenOnHome")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("MainStreamUrl")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -102,8 +108,16 @@ namespace LittleSister.Infrastructure.Data.Migrations
                     b.Property<int>("Rotation")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("SubStreamUrl")
                         .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TileSize")
+                        .IsRequired()
+                        .HasMaxLength(20)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Username")
@@ -112,7 +126,28 @@ namespace LittleSister.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("GroupId");
+
                     b.ToTable("Cameras", (string)null);
+                });
+
+            modelBuilder.Entity("LittleSister.Core.Cameras.CameraGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("CameraGroups", (string)null);
                 });
 
             modelBuilder.Entity("LittleSister.Core.Events.AiDetection", b =>
@@ -260,6 +295,9 @@ namespace LittleSister.Infrastructure.Data.Migrations
                     b.Property<string>("AiModelId")
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("HomeColumns")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Language")
                         .IsRequired()
@@ -484,6 +522,14 @@ namespace LittleSister.Infrastructure.Data.Migrations
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("AspNetUserTokens", (string)null);
+                });
+
+            modelBuilder.Entity("LittleSister.Core.Cameras.Camera", b =>
+                {
+                    b.HasOne("LittleSister.Core.Cameras.CameraGroup", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("LittleSister.Core.Events.AiDetection", b =>
