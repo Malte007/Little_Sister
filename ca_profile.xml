@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <CommunityApplications>
   <Profile>
-**Little Sister** is a self-hosted NVR (network video recorder) for IP cameras, maintained by Malte Hirte.
+**Little Sister** is a self-hosted NVR (network video recorder) for IP cameras.
 
 This repository contains the Unraid template for the Little Sister Docker container:
 
