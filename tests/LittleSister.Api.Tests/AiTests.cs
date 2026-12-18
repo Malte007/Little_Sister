@@ -50,7 +50,7 @@ public class AiTests
         var admin = await factory.CreateAdminClientAsync();
         var models = await admin.GetFromJsonAsync<JsonElement>("/api/ai/models");
         var ids = models.EnumerateArray().Select(m => m.GetProperty("id").GetString()).ToList();
-        Assert.Equal(["dfine-n", "dfine-s", "dfine-m", "dfine-l"], ids);
+        Assert.Equal(["dfine-n", "dfine-s", "dfine-m", "dfine-l", "yolox-nano", "yolox-tiny", "yolox-s", "yolox-m", "yolox-l"], ids);
         Assert.True(models[1].GetProperty("recommended").GetBoolean());
         // Ohne Internet „Offline“, sonst „Available“; installiert ist ab Werk nichts
         Assert.All(models.EnumerateArray(), m => Assert.Contains(m.GetProperty("state").GetString(), new[] { "Available", "Offline" }));

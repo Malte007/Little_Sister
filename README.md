@@ -15,7 +15,7 @@ Selbst gehosteter Dienst für Überwachungskameras: Kameras verwalten, live anse
 - **Kameras** per ONVIF-Suche oder RTSP-Adresse hinzufügen; Zugangsdaten verschlüsselt gespeichert; Konfiguration als JSON exportieren und importieren.
 - **Live-Ansicht** über go2rtc (WebRTC, MSE als Rückfall): Kachelraster mit Substream, Einzelansicht mit voller Auflösung, Ton, Drehung und Vollbild. Kamerastatus live per SignalR.
 - **Aufnahme** dauerhaft oder **bei Bewegung** (eigene Bilderkennung oder ONVIF-Ereignisse, Vor- und Nachlauf, Erkennungsbereiche). Ein ffmpeg-Prozess je Kamera, Segmente ohne Umwandlung, Neustart bei Ausfall.
-- **KI-Erkennung** (optional, ab Werk aus): Aufnahme nur, wenn Personen, Fahrzeuge oder Tiere im Bild sind. Läuft lokal auf dem Server (OpenVINO, Intel-Grafik oder CPU), keine Cloud.
+- **KI-Erkennung** (optional, ab Werk aus): nimmt nur auf, wenn wirklich eine Person, ein Fahrzeug oder ein Tier im Bild ist, nicht bei Schatten oder Regen. Läuft ganz auf dem eigenen Server, ohne Cloud.
 - **Ringspeicher** mit Kontingent je Kamera, maximaler Aufbewahrung und globaler Freispeichergrenze.
 - **Wiedergabe**: Zeitleiste je Tag mit Vorschaubildern und Bewegungsmarkern, 1×–8×, bis zu neun Kameras synchron, Export eines Zeitraums als MP4.
 - **Benutzer** mit Rollen Admin/Betrachter, Login per Cookie (Web) oder Token (Apps).
@@ -98,50 +98,90 @@ Das Skript liegt ab der nächsten Version im Programmordner; bei älteren Instal
 
 ### Docker auf Unraid
 
-Das Image wird bei jedem Versions-Tag von GitHub gebaut: `ghcr.io/malte007/little_sister:latest` (neueste Version) bzw. `…:1.0.3` (genau diese Version). Die Versionsnummer im Image steht **ohne „v“**: Tag `v1.1.0-beta.1` → `ghcr.io/malte007/little_sister:1.1.0-beta.1`. Vorabversionen (Tag auf einem Commit, der noch nicht auf `main` liegt, z. B. aus `develop`) gibt es nur unter ihrer Versionsnummer; `latest` bleibt dann unverändert. Das Image enthält OpenVINO und den Intel-OpenCL-Treiber für die KI-Erkennung (rund 380 MB mehr als ohne KI).
+Little Sister gibt es als fertigen Container. Die Einrichtung läuft komplett über die Unraid-Oberfläche und dauert etwa zehn Minuten.
 
-**1. Ordner vorbereiten (wichtig!).** Der Container läuft als `nobody:users` (Benutzer 99, Gruppe 100) und darf nur in Ordner schreiben, die diesem Benutzer gehören. Legt Unraid einen fehlenden Ordner erst beim Start des Containers an, gehört er `root`; dann schlägt die Einrichtung fehl und es gibt keine Aufnahmen. Deshalb **vor dem ersten Start**:
+**Schritt 1: Zwei Ordner anlegen.** Little Sister braucht einen Ordner für die Aufnahmen und einen für seine eigenen Daten. Beide müssen **vor dem ersten Start** angelegt werden, sonst darf Little Sister dort nicht schreiben.
 
-1. **Aufnahmen:** Unter **Shares → Share hinzufügen** (Add Share) einen Share anlegen, z. B. `aufnahmen`, bei **Primärer Speicher** das Array bzw. den Pool für die Aufnahmen wählen und keinen Cache mit Mover verwenden (sonst verschiebt der Mover die Aufnahmen ständig). Neue Shares gehören automatisch `nobody:users`.
-2. **Daten:** Ordner `little-sister` im Share `appdata` mit dem Datei-Manager anlegen und `nobody` übergeben. Der Datei-Manager ist das Ordnersymbol oben rechts (sonst unter **Apps** das Plugin *Dynamix File Manager* installieren): `appdata` öffnen → **Neuer Ordner** `little-sister` → beim neuen Ordner **Besitzer ändern** auf Benutzer `nobody`, Gruppe `users` → **Rechte ändern**: Besitzer und Gruppe Lesen/Schreiben, andere keine.
+1. **Aufnahmen:** **Shares → Share hinzufügen** öffnen, als Name z. B. `aufnahmen` eingeben, bei **Primärer Speicher** das Array wählen und **Share hinzufügen** klicken.
+2. **Daten:** Oben rechts das Ordnersymbol (Datei-Manager) öffnen, in den Ordner `appdata` gehen und einen **neuen Ordner** `little-sister` anlegen. Beim neuen Ordner **Besitzer ändern** wählen: Benutzer `nobody`, Gruppe `users`.
 
-Lief der Container schon einmal ohne diese Schritte, den Ordner `appdata/little-sister` genauso auf `nobody:users` umstellen (im Datei-Manager mit Unterordnern) und den Container neu starten.
+**Schritt 2: Container anlegen.** **Docker → Container hinzufügen** öffnen und oben rechts **Erweiterte Ansicht** einschalten. Diese Felder ausfüllen:
 
-**2. Container anlegen.** In Unraid **Docker → Container hinzufügen** (Add Container), Vorlage leer lassen, oben rechts **Erweiterte Ansicht** einschalten und eintragen:
-
-| Feld | Wert |
+| Feld | Eintragen |
 | --- | --- |
 | Name | `little-sister` |
 | Repository | `ghcr.io/malte007/little_sister:latest` |
 | Netzwerktyp | `Host` |
 | WebUI | `http://[IP]:8080/` |
-| Zusätzliche Parameter (Extra Parameters) | `--user 99:100 --security-opt no-new-privileges --cap-drop ALL` |
+| Zusätzliche Parameter | `--user 99:100 --security-opt no-new-privileges --cap-drop ALL` |
 
-Dann über **Weiteren Pfad, Port, Variable … hinzufügen** (Add another Path, Port, Variable…) zwei Pfade und eine Variable anlegen:
+Dann unten dreimal **Weiteren Pfad, Port, Variable … hinzufügen** klicken und eintragen:
 
-| Typ | Container-Pfad / Schlüssel | Wert auf Unraid |
+| Konfigurationstyp | Container-Pfad bzw. Schlüssel | Wert |
 | --- | --- | --- |
 | Pfad | `/data` | `/mnt/user/appdata/little-sister` |
-| Pfad | `/recordings` | der Aufnahme-Share aus Schritt 1, z. B. `/mnt/user/aufnahmen` |
+| Pfad | `/recordings` | `/mnt/user/aufnahmen` (der Share aus Schritt 1) |
 | Variable | `TZ` | `Europe/Berlin` |
 
-Warum so:
+Die Werte einfach so übernehmen. Was sie bedeuten, steht unten in den Fragen.
 
-- **Host-Netzwerk**, damit die ONVIF-Kamerasuche (Multicast) und WebRTC ohne weitere Einstellungen funktionieren. Little Sister belegt damit direkt die Ports **8080** (Oberfläche), **8555 TCP/UDP** (WebRTC) und **1984** (go2rtc, nur intern).
-- **`--user 99:100`** lässt den Container als Unraid-Standardbenutzer `nobody:users` laufen, dem auch die Shares gehören. Beide Ordner müssen deshalb `nobody:users` gehören (Schritt 1).
-- **`--security-opt no-new-privileges --cap-drop ALL`** härtet den Container: Little Sister braucht weder root noch Linux-Capabilities, und kein Programm im Container kann sich per setuid mehr Rechte holen.
+**Schritt 3 (nur für die KI-Erkennung): Intel-Grafik freigeben.** Wer die [KI-Erkennung](#ki-erkennung-optional) nutzen möchte und eine Intel-Grafik im Server hat, klickt noch einmal **Weiteren Pfad, Port, Variable … hinzufügen** und trägt ein: Konfigurationstyp **Gerät**, Wert `/dev/dri`. Ohne diesen Schritt rechnet die KI auf dem Prozessor, nur langsamer.
 
-**Optional: Intel-Grafik für die KI-Erkennung.** Nur nötig, wenn die KI die Intel-Grafik (iGPU) nutzen soll; ohne diesen Schritt rechnet sie auf der CPU.
+**Schritt 4: Starten.** **Anwenden** klicken. Unraid lädt Little Sister herunter und startet es. Danach im Docker-Reiter beim Container auf **WebUI** klicken und den Einrichtungsassistenten durchgehen. Den vorgeschlagenen Aufnahmeordner `/recordings` stehen lassen.
 
-1. Im Container (Bearbeiten, **Erweiterte Ansicht**) über **Weiteren Pfad, Port, Variable, Label oder Gerät hinzufügen** einen Eintrag anlegen: **Konfigurationstyp** `Gerät` (Device), **Wert** `/dev/dri`. **Anwenden**.
-2. In Little Sister **Einstellungen → KI-Erkennung** öffnen. Unter **Hardware** steht jetzt „Grafik (GPU)“ mit Gerätename (z. B. Intel UHD Graphics 730). Fertig.
-3. Steht dort stattdessen der gelbe Hinweis „Little Sister darf die Grafik … nicht öffnen … `--group-add 18` ergänzen“: genau diesen Text mit der dort genannten Zahl im Container im Feld **Zusätzliche Parameter** (Extra Parameters) hinten anhängen, z. B. `--user 99:100 --security-opt no-new-privileges --cap-drop ALL --group-add 18`, und **Anwenden**. Grund: Der Container läuft als `nobody` und darf das Gerät sonst nicht öffnen; die Gruppe gibt ihm genau dieses Recht, mehr nicht. Auf vielen Unraid-Servern darf jeder auf die Grafik zugreifen, dann erscheint der Hinweis nicht.
+**Aktualisieren:** **Docker → Nach Updates suchen** klicken und beim Container **Update anwenden**. Einstellungen und Aufnahmen bleiben erhalten.
 
-**3. Starten und einrichten.** **Anwenden** (Apply) klicken; Unraid lädt das Image und startet den Container. Danach im Docker-Reiter beim Container **WebUI** öffnen (oder `http://<unraid-ip>:8080`) und den Assistenten durchklicken. Als Aufnahmeordner `/recordings` stehen lassen.
+#### Fragen und Antworten zu Docker
 
-**4. Aktualisieren.** Nach einer neuen Version auf Unraid **Docker → Nach Updates suchen** (Check for Updates) und beim Container **Update anwenden**. Datenbank-Migrationen laufen beim Start, vorher wird die Datenbank nach `/data/backups` gesichert.
+<details>
+<summary>Die Einrichtung meldet einen Fehler beim Aufnahmeordner, oder es gibt keine Aufnahmen</summary>
 
-Andere Docker-Hosts: Die `docker-compose.yml` im Repository enthält dieselben Einstellungen; im Ordner mit der Datei `docker compose up -d` ausführen.
+Meist gehört einer der beiden Ordner nicht dem Benutzer `nobody`. Das passiert, wenn der Container gestartet wurde, bevor die Ordner angelegt waren. Dann legt Unraid sie selbst an, aber mit dem Besitzer `root`. Abhilfe: im Datei-Manager beim Ordner `appdata/little-sister` (und ggf. beim Aufnahme-Share) **Besitzer ändern** auf `nobody` / `users`, dabei die Unterordner einschließen, und den Container neu starten. Wer möchte, stellt unter **Rechte ändern** zusätzlich ein, dass nur Besitzer und Gruppe lesen und schreiben dürfen.
+
+</details>
+
+<details>
+<summary>Ich finde den Datei-Manager nicht</summary>
+
+Ältere Unraid-Versionen haben ihn nicht eingebaut. Dann unter **Apps** das Plugin *Dynamix File Manager* installieren.
+
+</details>
+
+<details>
+<summary>Warum kein Cache für den Aufnahme-Share?</summary>
+
+Liegt der Share auf dem Cache, verschiebt der Mover die Aufnahmen regelmäßig aufs Array, während Little Sister weiter hineinschreibt. Das kostet unnötig Platz und Plattenaktivität. Deshalb als **Primärer Speicher** direkt das Array (oder einen eigenen Pool) wählen und keinen Mover einstellen.
+
+</details>
+
+<details>
+<summary>Warum Netzwerktyp „Host“?</summary>
+
+Damit die Kamerasuche (ONVIF, per Multicast) und das schnelle Live-Bild (WebRTC) ohne weitere Einstellungen funktionieren. Little Sister belegt damit direkt diese Ports auf dem Server: **8080** (Oberfläche), **8555 TCP/UDP** (Live-Bild) und **1984** (intern). Ist einer davon schon belegt, siehe [Port nachträglich ändern](#port-nachträglich-ändern).
+
+</details>
+
+<details>
+<summary>Was bedeuten die zusätzlichen Parameter?</summary>
+
+- `--user 99:100` lässt den Container als Unraid-Standardbenutzer `nobody` (Gruppe `users`) laufen statt als `root`. Diesem Benutzer gehören auch die Shares, deshalb müssen die Ordner aus Schritt 1 ihm gehören.
+- `--security-opt no-new-privileges --cap-drop ALL` nehmen dem Container alle Sonderrechte. Little Sister braucht keine, und ein Fehler im Container kann so nicht auf den Server übergreifen.
+
+</details>
+
+<details>
+<summary>Die KI-Seite zeigt „Little Sister darf die Grafik … nicht öffnen“</summary>
+
+Auf manchen Servern darf nur eine bestimmte Gruppe die Grafik benutzen. Der Hinweis auf der Seite nennt dann einen Text wie `--group-add 18`. Diesen Text (mit der dort genannten Zahl) im Container unter **Bearbeiten** im Feld **Zusätzliche Parameter** hinten anhängen, z. B. `--user 99:100 --security-opt no-new-privileges --cap-drop ALL --group-add 18`, und **Anwenden**. Das gibt dem Container genau das Recht auf die Grafik, mehr nicht. Bei vielen Unraid-Servern erscheint der Hinweis gar nicht.
+
+</details>
+
+<details>
+<summary>Anderer Docker-Server statt Unraid?</summary>
+
+Die Datei `docker-compose.yml` im Repository enthält dieselben Einstellungen. Mit ihr lässt sich Little Sister auf jedem Docker-Server per Docker Compose starten (oder in Portainer als Stack einfügen).
+
+</details>
 
 ### Port nachträglich ändern
 
@@ -207,14 +247,45 @@ ONVIF-Meldungen holt Little Sister bevorzugt selbst ab (PullPoint). Kann die Kam
 
 ### KI-Erkennung (optional)
 
-Ab Werk aus; Dauer-, Bewegungs- und ONVIF-Aufnahme bleiben unverändert. Eingeschaltet gibt es je Kamera die zusätzliche Erkennungsart **KI-Erkennung**: Die Bilderkennung dient als Vorfilter, nur während einer Bewegung prüft ein Objekterkennungsmodell einige Bilder pro Sekunde und löst erst aus, wenn eine gewählte Objektart zu sehen ist. So lösen Schatten, Regen oder Blätter keine Aufnahme mehr aus. Alles läuft auf dem eigenen Server, es gehen keine Bilder ins Internet.
+Die normale Bewegungserkennung startet bei jeder Veränderung im Bild eine Aufnahme, also auch bei Schatten, Regen oder Blättern im Wind. Mit der KI-Erkennung schaut Little Sister bei einer Bewegung zusätzlich hin, **was** sich bewegt, und nimmt nur auf, wenn es eine Person, ein Fahrzeug oder ein Tier ist. So gibt es weniger überflüssige Aufnahmen.
 
-**Einrichten (einmalig, als Admin):**
+- Die KI ist ab Werk **ausgeschaltet**. Wer sie nicht nutzt, merkt nichts davon; alles andere funktioniert wie bisher.
+- Alles bleibt auf dem eigenen Server. Es gehen keine Bilder ins Internet, ein Konto ist nicht nötig.
+- Fällt die KI einmal aus, nimmt die Kamera wie bisher bei jeder Bewegung auf. Es geht nichts verloren.
 
-1. **Einstellungen → KI-Erkennung** öffnen.
-2. Unter **Modell** eine Größe wählen und **Herunterladen** klicken. Empfohlen ist **Ausgewogen** (D-FINE S). Ein Modell wird nicht mitgeliefert; das erste geladene wird automatisch ausgewählt.
-3. **KI-Erkennung einschalten**. Der Status zeigt dann z. B. „Bereit auf Grafik (GPU): Intel UHD Graphics 730 (iGPU) · etwa 76 ms je Bild“.
-4. Bei der Kamera unter **Kameras → Bearbeiten**: Aufnahme **Bei Bewegung**, Erkennungsart **KI-Erkennung**, Objektarten wählen, speichern.
+**Einrichten** (einmalig, als Admin):
+
+1. Im Menü **Einstellungen → KI-Erkennung** öffnen.
+2. Unter **Modell** den empfohlenen Eintrag **Ausgewogen** auswählen und **Herunterladen** klicken. Das Modell ist die Datei, mit der die KI Dinge erkennt; sie wird einmal geladen (rund 40 MB).
+3. **KI-Erkennung einschalten** klicken. Oben steht dann „Bereit“.
+4. Unter **Kameras** bei der gewünschten Kamera **Bearbeiten** wählen: Aufnahme **Bei Bewegung**, Erkennungsart **KI-Erkennung**, ankreuzen, was erkannt werden soll, und **Speichern**.
+
+Fertig. Im Live-Bild dieser Kamera erscheinen jetzt Rahmen um erkannte Personen, Fahrzeuge und Tiere.
+
+**Einstellungen je Kamera:**
+
+| Einstellung | Was sie bewirkt |
+| --- | --- |
+| Auslösen bei | Was eine Aufnahme starten soll: Personen, Fahrzeuge und/oder Tiere. Standard: Personen und Fahrzeuge. |
+| Empfindlichkeit | **Niedrig** nimmt nur bei ganz sicheren Treffern auf. **Hoch** nimmt auch bei unsicheren auf: verpasst weniger, löst aber öfter grundlos aus. Standard: **Mittel**. |
+
+Alles unter **Erweitert** kann auf dem Standard bleiben; was es bedeutet, steht unten in den Fragen.
+
+**Rahmen im Live-Bild:** Erkannte Objekte bekommen einen farbigen Rahmen mit Namen und einer Prozentzahl, wie sicher sich die KI ist: **grün** Personen, **orange** Fahrzeuge, **violett** Tiere. Ein **gestrichelter** Rahmen liegt außerhalb des Erkennungsbereichs und startet keine Aufnahme. In der Einzelansicht blendet der Knopf **Rahmen an/aus** sie aus und wieder ein.
+
+**Gut zu wissen:**
+
+- Die Aufnahme startet etwas später als bei reiner Bewegung, weil die KI erst hinsehen muss. Ein **Vorlauf** von ein paar Sekunden (in den Kamera-Einstellungen) sorgt dafür, dass der Anfang trotzdem drauf ist.
+- Ein geparktes Auto oder eine stillstehende Person hält die Aufnahme nicht endlos offen: Aufgenommen wird nur, solange sich etwas bewegt, und bis 10 Sekunden danach.
+- Zeigt die Kachel einer Kamera eine gelbe Warnung, ist die KI gerade nicht bereit (ausgeschaltet, kein Modell, Fehler). Die Kamera nimmt dann bei jeder Bewegung auf.
+- Die KI rechnet am schnellsten auf der Intel-Grafik im Prozessor. Bei Docker auf Unraid muss man ihr die Grafik einmal freigeben, siehe [Docker auf Unraid](#docker-auf-unraid). Ohne Freigabe läuft sie auf dem Prozessor, nur etwas langsamer.
+
+#### Fragen und Antworten zur KI
+
+<details>
+<summary>Welches Modell soll ich nehmen?</summary>
+
+**Ausgewogen** passt fast immer. Die größeren Modelle erkennen kleine oder weit entfernte Objekte besser, brauchen aber mehr Rechenzeit.
 
 | Modell | Größe | Zeit je Bild (i3-12100, Grafik / CPU) | Wofür |
 | --- | --- | --- | --- |
@@ -222,35 +293,72 @@ Ab Werk aus; Dauer-, Bewegungs- und ONVIF-Aufnahme bleiben unverändert. Eingesc
 | **Ausgewogen (D-FINE S)** | ca. 41 MB | 66 / 79 ms | empfohlen |
 | Genau (D-FINE M) | ca. 78 MB | 119 / 155 ms | kleine oder weit entfernte Objekte |
 | Sehr genau (D-FINE L) | ca. 125 MB | nicht gemessen | starke Server |
+| YOLOX Nano / Tiny | ca. 4 / 20 MB | nicht gemessen | sehr schwache Server |
+| YOLOX S | ca. 36 MB | 42 / 66 ms | Alternative zu D-FINE S |
+| YOLOX M / L | ca. 101 / 217 MB | nicht gemessen | Alternative zu D-FINE M / L |
 
-Zustand in der Liste: **✓ Installiert** (grün), **⬇ Download verfügbar** (blau), **⊘ Offline** (rot, Download-Quelle nicht erreichbar). Die Modelle (Apache 2.0) kommen von Hugging Face und werden per Prüfsumme kontrolliert; sie liegen unter `<DataPath>/ai/models`.
+Die YOLOX-Modelle sind eine ältere Modellreihe: etwas schneller, erkennen aber weniger zuverlässig als D-FINE gleicher Größe. Die bekannten YOLO-Modelle von Ultralytics (YOLOv5, v8, 11) gibt es absichtlich nicht: Ihre Lizenz (AGPL) verträgt sich nicht mit der Lizenz von Little Sister.
 
-**Einstellungen je Kamera:**
+Die KI-Seite zeigt nach dem Einschalten, wie lange ein Bild auf dem eigenen Server dauert. Unter 100 ms ist gut.
+
+</details>
+
+<details>
+<summary>Was bedeuten die Zeichen in der Modellliste?</summary>
+
+**✓ Installiert** (grün): liegt auf dem Server. **⬇ Download verfügbar** (blau): kann per Klick geladen werden. **⊘ Offline** (rot): die Download-Quelle ist gerade nicht erreichbar; später noch einmal versuchen oder das Modell selbst hochladen (siehe unten).
+
+</details>
+
+<details>
+<summary>Wie genau entscheidet die KI, wann aufgenommen wird?</summary>
+
+Die normale Bewegungserkennung läuft als Vorfilter weiter. Nur während einer Bewegung prüft das Modell einige Bilder pro Sekunde (Standard 2) und löst aus, sobald eine gewählte Objektart sicher genug erkannt ist. Die Aufnahme endet 5 s nach der letzten passenden Erkennung plus Nachlauf. Ein Objekt verlängert sie nur während einer Bewegung und bis 10 s danach. Solange jemand das Live-Bild ansieht, prüft die KI diese Kamera auch ohne Bewegung (mindestens 5 Bilder/s), damit die Rahmen flüssig folgen; aufgenommen wird trotzdem nur bei Bewegung.
+
+</details>
+
+<details>
+<summary>Was bedeuten die Einstellungen unter „Erweitert“?</summary>
 
 | Einstellung | Standard | Bedeutung |
 | --- | --- | --- |
-| Auslösen bei | Personen, Fahrzeuge | Gruppen Personen, Fahrzeuge (Auto, Lkw, Bus, Motorrad, Fahrrad), Tiere (Katze, Hund, Vogel) |
-| Empfindlichkeit | Mittel | Niedrig = nur sehr sichere Treffer, Hoch = auch unsichere (übersieht weniger, mehr Fehlalarme) |
-| Erweitert → Einzelne / weitere Objektarten | – | einzelne Klassen an- oder abwählen, weitere per englischem Namen (z. B. `horse`) |
-| Erweitert → Bilder pro Sekunde | 2 (1–10) | wie oft während einer Bewegung geprüft wird |
-| Erweitert → Mindestüberlappung | 30 % | so viel des Objekts muss im Erkennungsbereich liegen (nur mit Erkennungsbereichen) |
-| Erweitert → Hauptstream für die KI | aus | höhere Auflösung für kleine Objekte, deutlich mehr Rechenzeit; Standard ist der Substream |
-| Erweitert → Vorprüfung | 50 | Empfindlichkeit der Bewegungserkennung, die die KI anstößt |
+| Einzelne / weitere Objektarten | – | einzelne Arten an- oder abwählen (z. B. nur Auto, kein Fahrrad), weitere per englischem Namen (z. B. `horse`). Die Gruppen: Fahrzeuge = Auto, Lkw, Bus, Motorrad, Fahrrad; Tiere = Katze, Hund, Vogel |
+| Bilder pro Sekunde | 2 (1–10) | wie oft während einer Bewegung geprüft wird; mehr = schnellere Reaktion, mehr Rechenzeit |
+| Mindestüberlappung | 30 % | so viel des Objekts muss im Erkennungsbereich liegen (nur mit Erkennungsbereichen) |
+| Hauptstream für die KI | aus | höhere Auflösung für kleine Objekte, deutlich mehr Rechenzeit; Standard ist der Substream |
+| Bewegungs-Vorprüfung | 50 | Empfindlichkeit der Bewegungserkennung, die die KI anstößt |
 
-**Rahmen im Live-Bild:** Bei Kameras mit KI-Erkennung zeigen Kachel und Einzelansicht die erkannten Objekte als Rahmen mit Objektart und Sicherheit (Personen grün, Fahrzeuge orange, Tiere violett; gestrichelt = außerhalb des Erkennungsbereichs, löst nicht aus). Solange ein Live-Bild offen ist, prüft die KI diese Kamera auch ohne Bewegung; aufgenommen wird trotzdem nur bei Bewegung. In der Einzelansicht blendet **Rahmen an/aus** sie aus, die Wahl merkt sich der Browser. Mehr **Bilder pro Sekunde** (Erweitert) lassen die Rahmen flüssiger folgen.
+Auf der KI-Seite gibt es außerdem **Erweitert → Recheneinheit**: **Automatisch** (Grafik, sonst CPU) oder fest GPU bzw. CPU.
 
-Die Aufnahme endet 5 s nach der letzten passenden Erkennung plus Nachlauf. Ein Objekt verlängert sie nur während einer Bewegung und bis 10 s danach; ein geparktes Auto hält die Aufnahme also nicht endlos offen. Weil erst geprüft wird, startet sie etwas später als bei reiner Bewegung; ein **Vorlauf** von einigen Sekunden sorgt dafür, dass der Anfang nicht fehlt. Ist die KI nicht verfügbar (ausgeschaltet, kein Modell, Fehler), nimmt die Kamera bei jeder Bewegung auf und die Kachel zeigt eine Warnung; nichts geht verloren.
+</details>
 
-**Hardware:**
+<details>
+<summary>Welche Hardware wird unterstützt?</summary>
 
 | Weg | Intel-Grafik (iGPU) | CPU |
 | --- | --- | --- |
-| Docker (Unraid) | ja, Gerät `/dev/dri` hinzufügen, siehe [Docker auf Unraid](#docker-auf-unraid); fehlt eine Berechtigung, nennt die KI-Seite die nötige Einstellung | ja, ohne weitere Schritte |
-| Ubuntu-Server (systemd) | ja: findet `install-ubuntu.sh` eine Intel-Grafik, fragt es, ob der OpenCL-Treiber (`intel-opencl-icd`, ca. 250 MB) installiert werden soll, und gibt dem Dienst nur Zugriff auf die Grafik-Renderknoten (Gruppe `render`). In einer VM muss die iGPU an die VM durchgereicht sein. | ja, ohne weitere Schritte |
+| Docker (Unraid) | ja, Gerät `/dev/dri` freigeben, siehe [Docker auf Unraid](#docker-auf-unraid); fehlt eine Berechtigung, nennt die KI-Seite die nötige Einstellung | ja, ohne weitere Schritte |
+| Ubuntu-Server | ja: findet das Installationsskript eine Intel-Grafik, fragt es, ob der Grafiktreiber für die KI (`intel-opencl-icd`, ca. 250 MB) installiert werden soll, und gibt dem Dienst nur Zugriff auf die Grafik. In einer VM muss die iGPU an die VM durchgereicht sein. | ja, ohne weitere Schritte |
 
-Unter **Erweitert → Recheneinheit** lässt sich statt **Automatisch** (Grafik, sonst CPU) fest GPU oder CPU wählen. AMD-Prozessoren laufen über die CPU; Nvidia- und AMD-Grafikkarten werden noch nicht unterstützt. OpenVINO liegt im Programmordner unter `openvino/` (Docker-Image und Release-Paket).
+AMD-Prozessoren laufen über die CPU. Nvidia- und AMD-Grafikkarten werden noch nicht unterstützt.
 
-**Eigenes Modell hochladen** (z. B. ohne Internet): unter **Erweitert → Eigenes Modell hochladen** eine `.onnx`-Datei wählen. Unterstützt werden die Modellfamilien D-FINE/RT-DETR und YOLOX; Little Sister erkennt die Familie selbst und prüft das Modell mit einem Testlauf. Die **Klassenliste** braucht man nur, wenn das Modell nicht die 80 Standard-Objektarten (COCO) kennt: dann eine Objektart pro Zeile, in der Reihenfolge, in der das Modell sie ausgibt. Für die Katalogmodelle die Datei unter ihrer Kennung hochladen (z. B. `dfine-s.onnx`), dann erscheint sie an ihrem Platz in der Liste.
+</details>
+
+<details>
+<summary>Welche Technik steckt dahinter?</summary>
+
+Die Erkennung läuft mit Intels [OpenVINO](https://github.com/openvinotoolkit/openvino) (Apache 2.0), das im Docker-Image und im Release-Paket im Programmordner unter `openvino/` liegt; das Docker-Image ist dadurch rund 380 MB größer. Die Modelle sind D-FINE und YOLOX (beide Apache 2.0), trainiert auf den 80 Objektarten des COCO-Datensatzes. D-FINE kommt von Hugging Face, YOLOX aus dem offiziellen GitHub-Release; beide werden per Prüfsumme kontrolliert und unter `<DataPath>/ai/models` abgelegt. Beim ersten Start auf der Grafik übersetzt OpenVINO das Modell einige Sekunden lang und merkt sich das Ergebnis für spätere Starts.
+
+</details>
+
+<details>
+<summary>Kann ich ein eigenes Modell verwenden, z. B. ohne Internet?</summary>
+
+Ja: auf der KI-Seite unter **Erweitert → Eigenes Modell hochladen** eine `.onnx`-Datei wählen. Unterstützt werden die Modellfamilien D-FINE/RT-DETR und YOLOX; Little Sister erkennt die Familie selbst und prüft das Modell mit einem Testlauf. Eine Katalogdatei unter ihrer Kennung hochladen (z. B. `dfine-s.onnx` oder `yolox-s.onnx`), dann erscheint sie an ihrem Platz in der Liste.
+
+Die **Klassenliste** braucht man nur, wenn das Modell nicht die 80 Standard-Objektarten (COCO) kennt: dann eine Objektart pro Zeile, in der Reihenfolge, in der das Modell sie ausgibt.
+
+</details>
 
 ### Kamera-Konfiguration exportieren und importieren
 

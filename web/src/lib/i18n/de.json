@@ -389,6 +389,16 @@
 			"accurate": "Genau",
 			"veryAccurate": "Sehr genau"
 		},
+		"group": {
+			"DFine": "D-FINE",
+			"Yolox": "YOLOX",
+			"own": "Eigene Modelle"
+		},
+		"groupHint": {
+			"DFine": "Empfohlen: erkennt am zuverlässigsten.",
+			"Yolox": "Ältere Modellreihe: etwas schneller, erkennt aber weniger zuverlässig. Gut für schwache Server.",
+			"own": "Selbst hochgeladene Modelle."
+		},
 		"ownModel": "Eigenes Modell",
 		"recommended": "Empfohlen",
 		"stateInstalled": "Installiert",

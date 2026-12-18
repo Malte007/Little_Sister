@@ -46,7 +46,7 @@ public sealed class AiModelDownloads(AiModelStore store, ILogger<AiModelDownload
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(8));
             using var response = await http.SendAsync(new HttpRequestMessage(HttpMethod.Head, entry.Url), timeout.Token);
-            // Hugging Face leitet auf das Speichernetz um; schon die Umleitung zeigt, dass die Datei da ist
+            // Hugging Face und GitHub leiten auf ihr Speichernetz um; schon die Umleitung zeigt, dass die Datei da ist
             state = response.IsSuccessStatusCode || (int)response.StatusCode is >= 300 and < 400 ? AiSourceState.Available : AiSourceState.Offline;
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException && !ct.IsCancellationRequested)
@@ -78,7 +78,7 @@ public sealed class AiModelDownloads(AiModelStore store, ILogger<AiModelDownload
                 var total = response.Content.Headers.ContentLength;
                 await using var body = await response.Content.ReadAsStreamAsync();
                 await using var counting = new ProgressStream(body, received => progress[entry.Id] = new AiDownloadProgress(received, total, false, null));
-                var info = await store.InstallAsync(entry.Id, entry.Name, counting, entry.Url, sha, null, CancellationToken.None);
+                var info = await store.InstallAsync(entry.Id, entry.Name, counting, entry.Url, entry.Sha256 ?? sha, null, CancellationToken.None);
                 progress[entry.Id] = new AiDownloadProgress(info.SizeBytes, total, true, null);
                 logger.LogInformation("KI-Modell {Model} installiert ({Size:N0} Byte)", entry.Name, info.SizeBytes);
                 Installed?.Invoke(info);

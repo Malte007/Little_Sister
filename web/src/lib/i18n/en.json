@@ -389,6 +389,16 @@
 			"accurate": "Accurate",
 			"veryAccurate": "Very accurate"
 		},
+		"group": {
+			"DFine": "D-FINE",
+			"Yolox": "YOLOX",
+			"own": "Own models"
+		},
+		"groupHint": {
+			"DFine": "Recommended: the most reliable detection.",
+			"Yolox": "Older model series: somewhat faster but less reliable. Good for weak servers.",
+			"own": "Models you uploaded yourself."
+		},
 		"ownModel": "Own model",
 		"recommended": "Recommended",
 		"stateInstalled": "Installed",
