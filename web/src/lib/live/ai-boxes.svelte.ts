@@ -35,3 +35,10 @@ export function boxColor(label: string): string {
 	if (['cat', 'dog', 'bird'].includes(label)) return '#a855f7';
 	return '#e5e7eb';
 }
+
+/** Farbe für eine Bewegung mit mehreren Objektarten: Personen vor Fahrzeugen vor Tieren. */
+export function eventColor(objects: string[]): string {
+	const order = ['#22c55e', '#f59e0b', '#a855f7'];
+	const colors = objects.map(boxColor);
+	return order.find((c) => colors.includes(c)) ?? colors[0] ?? '#e5e7eb';
+}

@@ -82,6 +82,9 @@ public static class DependencyInjection
         services.AddHostedService(sp => sp.GetRequiredService<OpenVinoObjectDetector>());
         services.AddSingleton<IAiFrameSource, FfmpegAiFrameSource>();
         services.AddSingleton<AiLiveDetections>();
+        services.AddSingleton<AiDetectionRecorder>();
+        services.AddSingleton<AiCameraTest>();
+        services.AddHostedService(sp => sp.GetRequiredService<AiDetectionRecorder>());
         // Vorfilter ist immer die Bilderkennung, nicht die Auswahl je Kamera (sonst Kreis)
         services.AddSingleton(sp => ActivatorUtilities.CreateInstance<AiMotionSource>(sp, (IMotionSource)sp.GetRequiredService<VideoMotionSource>()));
         services.AddSingleton<MotionEventService>();

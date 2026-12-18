@@ -1,6 +1,7 @@
 using LittleSister.Api.Security;
 using LittleSister.Core.Recording;
 using LittleSister.Core.Settings;
+using LittleSister.Infrastructure.Ai;
 using LittleSister.Infrastructure.Data;
 using LittleSister.Infrastructure.Playback;
 using LittleSister.Infrastructure.Recording;
@@ -20,13 +21,17 @@ internal static class RecordingEndpoints
         group.MapGet("/segments/{segmentId:long}.mp4", SegmentFile);
         group.MapGet("/segments/{segmentId:long}/thumbnails.jpg", Thumbnails);
         group.MapGet("/{id:guid}/export", Export);
+        group.MapGet("/{id:guid}/detections", Detections);
     }
+
+    /// <summary>Längster Zeitraum einer Abfrage der KI-Rahmen; die Wiedergabe lädt sie stückweise nach.</summary>
+    internal static readonly TimeSpan MaxDetectionWindow = TimeSpan.FromMinutes(10);
 
     /// <param name="Thumbnails">Anzahl der Vorschaubilder im Bildstreifen des Segments, eines je <see cref="DayDto.ThumbnailSeconds"/>.</param>
     internal sealed record SegmentDto(long Id, DateTimeOffset StartUtc, DateTimeOffset EndUtc, int Thumbnails);
 
-    /// <summary>Ereignis auf der Zeitleiste (z. B. Bewegung); EndUtc null = läuft noch.</summary>
-    internal sealed record EventDto(DateTimeOffset StartUtc, DateTimeOffset? EndUtc, string Kind);
+    /// <summary>Ereignis auf der Zeitleiste (z. B. Bewegung); EndUtc null = läuft noch; Objects = von der KI erkannte, auslösende Objektarten.</summary>
+    internal sealed record EventDto(DateTimeOffset StartUtc, DateTimeOffset? EndUtc, string Kind, IReadOnlyList<string> Objects);
 
     /// <param name="Segments">Abspielbare Segmente in Playlist-Reihenfolge; die Oberfläche rechnet damit Uhrzeit und Abspielposition um.</param>
     /// <param name="PreviousDate">Letzter Tag davor mit Aufnahmen, für die Blätter-Knöpfe.</param>
@@ -52,8 +57,10 @@ internal static class RecordingEndpoints
         var events = await db.Events.AsNoTracking()
             .Where(e => e.CameraId == id && e.StartUtc < day.ToUtc && (e.EndUtc == null || e.EndUtc > day.FromUtc))
             .OrderBy(e => e.StartUtc)
-            .Select(e => new EventDto(e.StartUtc, e.EndUtc, e.Kind))
+            .Select(e => new { e.StartUtc, e.EndUtc, e.Kind, e.Objects })
             .ToListAsync(ct);
+        var eventDtos = events.Select(e => new EventDto(e.StartUtc, e.EndUtc, e.Kind,
+            string.IsNullOrEmpty(e.Objects) ? [] : e.Objects.Split(','))).ToList();
 
         var previous = await db.Segments.Where(s => s.CameraId == id && s.StartUtc < day.FromUtc)
             .OrderByDescending(s => s.StartUtc).Select(s => (DateTimeOffset?)s.StartUtc).FirstOrDefaultAsync(ct);
@@ -62,10 +69,30 @@ internal static class RecordingEndpoints
 
         return Results.Ok(new DayDto(
             day.Date, today, zone.Id, day.FromUtc, day.ToUtc,
-            segments.Select(s => new SegmentDto(s.Id, s.StartUtc, s.EndUtc, SegmentThumbnails.CountOf(s))).ToList(), events,
+            segments.Select(s => new SegmentDto(s.Id, s.StartUtc, s.EndUtc, SegmentThumbnails.CountOf(s))).ToList(), eventDtos,
             previous is { } p ? RecordingDay.DateOf(p, zone) : null,
             next is { } n ? RecordingDay.DateOf(n, zone) : null,
             await thumbnails.IsEnabledAsync(ct) ? SegmentThumbnails.IntervalSeconds : 0));
+    }
+
+    /// <summary>
+    /// Gespeicherte KI-Rahmen eines Zeitraums (Pflichtenheft F15), je geprüftem Bild zusammengefasst und nach Zeit sortiert.
+    /// Höchstens <see cref="MaxDetectionWindow"/> auf einmal.
+    /// </summary>
+    private static async Task<IResult> Detections(Guid id, DateTimeOffset fromUtc, DateTimeOffset toUtc, LittleSisterDbContext db, CancellationToken ct)
+    {
+        if (toUtc <= fromUtc || toUtc - fromUtc > MaxDetectionWindow)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["toUtc"] = ["detectionWindowInvalid"] });
+        if (!await db.Cameras.AnyAsync(c => c.Id == id, ct))
+            return Results.NotFound();
+        var rows = await db.AiDetections.AsNoTracking()
+            .Where(d => d.CameraId == id && d.TimeUtc >= fromUtc && d.TimeUtc < toUtc)
+            .OrderBy(d => d.TimeUtc)
+            .ToListAsync(ct);
+        var frames = rows.GroupBy(d => d.TimeUtc)
+            .Select(g => new AiLiveFrame(g.Key, g.Select(d => new AiLiveBox(d.Label, d.Confidence, d.X, d.Y, d.Width, d.Height, d.Counts)).ToList()))
+            .ToList();
+        return Results.Ok(frames);
     }
 
     private static async Task<IResult> Playlist(Guid id, DateOnly date, HttpContext http, LittleSisterDbContext db, CancellationToken ct)

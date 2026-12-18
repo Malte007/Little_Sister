@@ -215,10 +215,12 @@ public class AiTests
     }
 
     private static (AiMotionSource Source, CameraStatusRegistry Statuses) Create(
-        FakePrefilter prefilter, FakeDetector detector, FakeFrames frames, AiLiveDetections? live = null)
+        FakePrefilter prefilter, FakeDetector detector, FakeFrames frames, AiLiveDetections? live = null, AiDetectionRecorder? recorder = null)
     {
         var statuses = new CameraStatusRegistry(TimeProvider.System);
-        return (new AiMotionSource(prefilter, detector, frames, statuses, live ?? new AiLiveDetections(), TimeProvider.System,
+        // Ohne Datenbank: der Rekorder sammelt nur, geschrieben wird hier nichts
+        recorder ??= new AiDetectionRecorder(null!, TimeProvider.System, NullLogger<AiDetectionRecorder>.Instance);
+        return (new AiMotionSource(prefilter, detector, frames, statuses, live ?? new AiLiveDetections(), recorder, TimeProvider.System,
             NullLogger<AiMotionSource>.Instance), statuses);
     }
 
@@ -274,7 +276,8 @@ public class AiTests
         var live = new AiLiveDetections();
         var received = new System.Collections.Concurrent.ConcurrentQueue<AiLiveFrame>();
         live.Detected += (_, frame) => received.Enqueue(frame);
-        var (source, _) = Create(prefilter, new FakeDetector(), frames, live);
+        var recorder = new AiDetectionRecorder(null!, TimeProvider.System, NullLogger<AiDetectionRecorder>.Instance);
+        var (source, _) = Create(prefilter, new FakeDetector(), frames, live, recorder);
         var camera = new Camera { MotionDetection = MotionDetection.Ai };
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using var e = source.WatchAsync(camera, cts.Token).GetAsyncEnumerator(cts.Token);
@@ -296,9 +299,10 @@ public class AiTests
         Assert.Equal("person", box.Label);
         Assert.True(box.Counts);
 
-        // Person im Bild, aber keine Bewegung: keine Aufnahme
+        // Person im Bild, aber keine Bewegung: keine Aufnahme und nichts für die Wiedergabe gespeichert
         await Task.Delay(1000);
         Assert.False(move.IsCompleted);
+        Assert.Equal(0, recorder.Pending);
 
         // Zuschauer weg: Bildquelle stoppt
         live.UnwatchAll("verbindung");
@@ -309,6 +313,30 @@ public class AiTests
         await cts.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => move);
     }
+
+    [Fact]
+    public async Task Bewegung_MitObjekt_SpeichertRahmenFuerDieWiedergabe()
+    {
+        var prefilter = new FakePrefilter();
+        var recorder = new AiDetectionRecorder(null!, TimeProvider.System, NullLogger<AiDetectionRecorder>.Instance);
+        var (source, _) = Create(prefilter, new FakeDetector(), new FakeFrames(), recorder: recorder);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await using var e = source.WatchAsync(new Camera { MotionDetection = MotionDetection.Ai }, cts.Token).GetAsyncEnumerator(cts.Token);
+
+        prefilter.States.Writer.TryWrite(false);
+        Assert.False(await NextAsync(e));
+        prefilter.States.Writer.TryWrite(true);
+        Assert.True(await NextAsync(e));
+        Assert.True(recorder.Pending > 0);
+        await cts.CancelAsync();
+    }
+
+    [Theory]
+    [InlineData(null, "person", "person")]
+    [InlineData("person", "person", "person")]
+    [InlineData("person", "car", "person,car")]
+    public void Ereignisobjekte_OhneDoppelte(string? before, string label, string expected) =>
+        Assert.Equal(expected, AiDetectionRecorder.MergeObjects(before, label));
 
     [Fact]
     public async Task StehendesObjekt_VerlaengertNichtEndlos()

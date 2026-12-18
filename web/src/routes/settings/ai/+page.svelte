@@ -1,9 +1,17 @@
 <script lang="ts">
-	// Seite „KI-Erkennung“: einschalten, Modell wählen bzw. laden, Hardware anzeigen (Pflichtenheft F01–F03, F17, F20)
+	// Seite „KI-Erkennung“: einschalten, Modell wählen bzw. laden, testen, Hardware anzeigen (Pflichtenheft F01–F03, F16, F17, F20)
 	import { onMount, untrack } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import { invalidateAll } from '$app/navigation';
-	import { api, ApiError, toApiError, type AiModel, type AiOverview } from '#lib/api.js';
+	import {
+		api,
+		ApiError,
+		toApiError,
+		type AiModel,
+		type AiOverview,
+		type AiTestResult
+	} from '#lib/api.js';
+	import AiBoxOverlay from '#lib/components/AiBoxOverlay.svelte';
 	import { formatBytes } from '#lib/format.js';
 	import { i18n, t, tError } from '#lib/i18n/index.svelte.js';
 	import type { PageProps } from './$types';
@@ -75,6 +83,33 @@
 		} catch (e) {
 			error = e instanceof ApiError ? tError(e.code) : t('errors.network');
 		}
+	}
+
+	// Testknopf (F16): aktuelles Bild einer Kamera prüfen
+	let testCamera = $state(untrack(() => data.cameras[0]?.id ?? ''));
+	let testing = $state(false);
+	let testResult = $state<AiTestResult>();
+	let testError = $state<string>();
+	let testAspect = $state(16 / 9);
+
+	async function runTest() {
+		if (!testCamera) return;
+		testing = true;
+		testError = undefined;
+		try {
+			testResult = await api<AiTestResult>(`/api/ai/test/${testCamera}`, { method: 'POST' });
+		} catch (e) {
+			testResult = undefined;
+			testError = e instanceof ApiError ? tError(e.code) : t('errors.network');
+		} finally {
+			testing = false;
+		}
+	}
+
+	function objectName(label: string): string {
+		const key = `objects.${label}`;
+		const name = t(key);
+		return name === key ? label : name;
 	}
 
 	// Eigenes Modell hochladen (unter „Erweitert“)
@@ -243,6 +278,59 @@
 	</section>
 
 	<section class="card">
+		<h2>{t('ai.testTitle')}</h2>
+		<p class="muted small">{t('ai.testHint')}</p>
+		{#if data.cameras.length === 0}
+			<p class="muted small">{t('ai.testNoCameras')}</p>
+		{:else}
+			<div class="test-row">
+				<select bind:value={testCamera} aria-label={t('playback.camera')}>
+					{#each data.cameras as camera (camera.id)}
+						<option value={camera.id}>{camera.name}</option>
+					{/each}
+				</select>
+				<button
+					onclick={runTest}
+					disabled={testing || overview.status.state !== 'Ready'}
+					title={overview.status.state !== 'Ready' ? t('ai.testNotReady') : undefined}
+				>
+					{testing ? t('ai.testRunning') : t('ai.testButton')}
+				</button>
+			</div>
+			{#if overview.status.state !== 'Ready'}
+				<p class="muted small">{t('ai.testNotReady')}</p>
+			{/if}
+			{#if testError}<p class="error small">{testError}</p>{/if}
+			{#if testResult}
+				<figure class="test-image">
+					<img
+						src={testResult.image}
+						alt={t('ai.testImageAlt')}
+						onload={(e) => {
+							const img = e.currentTarget as HTMLImageElement;
+							if (img.naturalWidth && img.naturalHeight)
+								testAspect = img.naturalWidth / img.naturalHeight;
+						}}
+					/>
+					<AiBoxOverlay boxes={testResult.boxes} aspect={testAspect} />
+				</figure>
+				<p class="small">
+					{testResult.boxes.length === 0
+						? t('ai.testNothing')
+						: t('ai.testFound', {
+								objects: testResult.boxes
+									.map((b) => `${objectName(b.label)} ${Math.round(b.confidence * 100)} %`)
+									.join(', ')
+							})}
+					<span class="muted"
+						>· {t('ai.testTime', { ms: Math.round(testResult.milliseconds) })}</span
+					>
+				</p>
+			{/if}
+		{/if}
+	</section>
+
+	<section class="card">
 		<h2>{t('ai.hardwareTitle')}</h2>
 		{#if overview.devices.length === 0}
 			<p class="muted small">{t('ai.noDevices')}</p>
@@ -380,6 +468,26 @@
 		margin: 1rem 0 0;
 		display: grid;
 		gap: 0.5rem;
+	}
+	.test-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+		align-items: center;
+		margin-top: 0.75rem;
+	}
+	.test-image {
+		position: relative;
+		margin: 1rem 0 0.5rem;
+		max-width: 48rem;
+		background: #000;
+		border-radius: 10px;
+		overflow: hidden;
+	}
+	.test-image img {
+		display: block;
+		width: 100%;
+		height: auto;
 	}
 	.group {
 		display: flex;

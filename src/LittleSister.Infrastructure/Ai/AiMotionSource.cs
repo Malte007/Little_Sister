@@ -17,7 +17,7 @@ namespace LittleSister.Infrastructure.Ai;
 /// </summary>
 public sealed class AiMotionSource(
     IMotionSource prefilter, IObjectDetector detector, IAiFrameSource frames, CameraStatusRegistry statuses,
-    AiLiveDetections live, TimeProvider time, ILogger<AiMotionSource> logger) : IMotionSource
+    AiLiveDetections live, AiDetectionRecorder recorder, TimeProvider time, ILogger<AiMotionSource> logger) : IMotionSource
 {
     /// <summary>So lange nach der letzten passenden Erkennung gilt das Objekt noch als da.</summary>
     public static readonly TimeSpan Hold = TimeSpan.FromSeconds(5);
@@ -33,12 +33,14 @@ public sealed class AiMotionSource(
     private IAiFrameSource Frames => frames;
     private CameraStatusRegistry Statuses => statuses;
     private AiLiveDetections Live => live;
+    private AiDetectionRecorder Recorder => recorder;
     private TimeProvider Time => time;
     private ILogger Logger => logger;
 
     private abstract record Signal;
     private sealed record MotionSignal(bool Active) : Signal;
-    private sealed record FrameSignal(RgbFrame Frame) : Signal;
+    /// <summary>Bild von ffmpeg; At = Ankunftszeit, damit gespeicherte Rahmen nicht um die Rechenzeit der KI zu spät liegen.</summary>
+    private sealed record FrameSignal(RgbFrame Frame, DateTimeOffset At) : Signal;
     private sealed record FramesEnded(int Generation, Exception? Error) : Signal;
     private sealed record PrefilterFailed(Exception Error) : Signal;
     private sealed record Tick : Signal;
@@ -131,7 +133,7 @@ public sealed class AiMotionSource(
                     break;
                 case FrameSignal f:
                     Interlocked.Exchange(ref framePending, 0);
-                    await DetectAsync(f.Frame);
+                    await DetectAsync(f.Frame, f.At);
                     break;
                 case FramesEnded e when e.Generation == generation:
                     framesTask = null;
@@ -172,7 +174,7 @@ public sealed class AiMotionSource(
         /// <summary>Während einer Bewegung und kurz danach darf ein Objekt auslösen bzw. die Aufnahme verlängern.</summary>
         private bool MotionWindow => motion || Now - motionEnded < Linger;
 
-        private async Task DetectAsync(RgbFrame frame)
+        private async Task DetectAsync(RgbFrame frame, DateTimeOffset at)
         {
             if (!owner.Detector.IsReady)
                 return;
@@ -180,8 +182,17 @@ public sealed class AiMotionSource(
             {
                 var detections = await owner.Detector.DetectAsync(frame, minConfidence, ct);
                 failed = false;
-                if (owner.Live.IsWatched(camera.Id))
-                    owner.Live.Publish(camera.Id, new AiLiveFrame(Now, trigger.Boxes(detections)));
+                var watched = owner.Live.IsWatched(camera.Id);
+                var relevant = MotionWindow || active;
+                if (watched || relevant)
+                {
+                    var checkedFrame = new AiLiveFrame(at, trigger.Boxes(detections));
+                    if (watched)
+                        owner.Live.Publish(camera.Id, checkedFrame);
+                    // Für die Wiedergabe nur speichern, wenn gerade aufgenommen werden kann (Bewegung oder Objekt), nicht fürs Live-Bild allein
+                    if (relevant)
+                        owner.Recorder.Add(camera.Id, checkedFrame);
+                }
                 if (MotionWindow && trigger.FirstMatch(detections) is { } match)
                 {
                     if (Now - lastMatch > Hold)
@@ -230,7 +241,7 @@ public sealed class AiMotionSource(
                         {
                             // Ist die KI noch mit dem letzten Bild beschäftigt, wird dieses verworfen
                             if (Interlocked.Exchange(ref framePending, 1) == 0)
-                                writer.TryWrite(new FrameSignal(frame));
+                                writer.TryWrite(new FrameSignal(frame, owner.Time.GetUtcNow()));
                         }
                     }
                     catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }

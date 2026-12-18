@@ -272,8 +272,8 @@ export interface RecordingDay {
 	toUtc: string;
 	/** Abspielbare Segmente in Playlist-Reihenfolge; thumbnails = Bilder im Bildstreifen */
 	segments: { id: number; startUtc: string; endUtc: string; thumbnails: number }[];
-	/** Ereignisse wie Bewegung; endUtc null = läuft noch */
-	events: { startUtc: string; endUtc: string | null; kind: string }[];
+	/** Ereignisse wie Bewegung; endUtc null = läuft noch; objects = von der KI erkannte, auslösende Objektarten */
+	events: { startUtc: string; endUtc: string | null; kind: string; objects: string[] }[];
 	previousDate: string | null;
 	nextDate: string | null;
 	/** Abstand der Vorschaubilder in Sekunden; 0 = vom Admin ausgeschaltet */
@@ -323,6 +323,13 @@ export interface AiLiveBox {
 }
 
 /** Ergebnis eines von der KI geprüften Bildes (leere Liste = nichts erkannt). */
+/** Ergebnis des Testknopfs (F16): Bild als data:-URL, Rahmen und Rechenzeit */
+export interface AiTestResult {
+	image: string;
+	boxes: AiLiveBox[];
+	milliseconds: number;
+}
+
 export interface AiLiveFrame {
 	timeUtc: string;
 	boxes: AiLiveBox[];
