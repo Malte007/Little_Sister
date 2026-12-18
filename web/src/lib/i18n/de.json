@@ -153,7 +153,18 @@
 		"aiLabelsInvalid": "Die Klassenliste ist ungültig (höchstens 1000 Einträge mit je 50 Zeichen).",
 		"aiOnnxRequired": "Bitte eine ONNX-Datei (.onnx) wählen.",
 		"invalidAiObjects": "Bitte mindestens eine gültige Objektart wählen.",
-		"invalidAiSensitivity": "Ungültige Empfindlichkeit."
+		"invalidAiSensitivity": "Ungültige Empfindlichkeit.",
+		"aiExternalMissing": "Adresse oder Modellname des KI-Servers fehlt.",
+		"aiExternalUnreachable": "Der KI-Server ist nicht erreichbar. Läuft er, und stimmen Adresse und Port?",
+		"aiExternalModelMissing": "Der KI-Server kennt dieses Modell nicht. Stimmt der Modellname?",
+		"aiExternalFailed": "Der KI-Server meldet einen Fehler. Details stehen im Protokoll.",
+		"aiExternalInvalid": "Der KI-Server antwortet nicht im erwarteten Format (Open Inference Protocol / KServe V2).",
+		"aiExternalUnsupported": "Das Modell auf dem KI-Server wird nicht unterstützt (erwartet: D-FINE/RT-DETR oder YOLOX).",
+		"aiExternalUrlInvalid": "Ungültige Adresse. Beispiel: http://192.168.0.10:8000",
+		"aiExternalUrlRequired": "Bitte die Adresse des KI-Servers angeben.",
+		"aiExternalModelRequired": "Bitte den Modellnamen auf dem KI-Server angeben.",
+		"aiExternalModelInvalid": "Der Modellname ist zu lang.",
+		"invalidAiEngine": "Unbekannte Auswahl, wo die KI rechnet."
 	},
 	"status": {
 		"Idle": "Aus",
@@ -442,7 +453,19 @@
 		"statusMs": " · etwa {ms} ms je Bild",
 		"gpuNoAccess": "Little Sister darf die Grafik ({node}) nicht öffnen. In Unraid beim Container unter „Zusätzliche Parameter“ hinten --group-add {group} ergänzen und anwenden.",
 		"gpuNoAccessUnknown": "Little Sister darf die Grafik ({node}) nicht öffnen. Der Container braucht die Gruppe des Geräts (--group-add, siehe Anleitung).",
-		"gpuMissing": "Keine Grafik sichtbar, die KI rechnet auf dem Prozessor. Für die Intel-Grafik in Docker beim Container das Gerät /dev/dri hinzufügen (siehe Anleitung)."
+		"gpuMissing": "Keine Grafik sichtbar, die KI rechnet auf dem Prozessor. Für die Intel-Grafik in Docker beim Container das Gerät /dev/dri hinzufügen (siehe Anleitung).",
+		"enableNeedsServer": "Trage zuerst unter „Erweitert“ den KI-Server ein.",
+		"statusReadyExternal": "Bereit auf dem KI-Server {name}",
+		"externalModelHint": "Die KI rechnet gerade auf einem KI-Server. Die Modelle hier gelten nur, wenn sie wieder in Little Sister rechnet (unter „Erweitert“).",
+		"engineTitle": "Wo rechnet die KI?",
+		"engineBuiltin": "In Little Sister (empfohlen)",
+		"engineExternal": "Auf einem KI-Server im Netzwerk",
+		"engineHint": "Ein KI-Server lohnt sich nur, wenn ein anderer Rechner deutlich mehr Rechenleistung hat, z. B. eine Grafikkarte. Unterstützt werden Server mit dem Open Inference Protocol (KServe V2), z. B. OpenVINO Model Server oder NVIDIA Triton.",
+		"externalUrl": "Adresse des KI-Servers",
+		"externalUrlPlaceholder": "http://192.168.0.10:8000",
+		"externalModel": "Modellname auf dem Server",
+		"externalModelPlaceholder": "yolox_s",
+		"externalSave": "Übernehmen"
 	},
 	"objects": {
 		"person": "Person",

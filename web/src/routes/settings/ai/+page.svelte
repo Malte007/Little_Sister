@@ -32,6 +32,15 @@
 	const installed = $derived(models.filter((m) => m.state === 'Installed'));
 	const selected = $derived(overview.settings.modelId);
 	const downloading = $derived(models.some((m) => m.download && !m.download.done));
+	const external = $derived(overview.settings.engine === 'External');
+	// Einschalten geht mit gewähltem Modell bzw. eingetragenem KI-Server
+	const canEnable = $derived(
+		external ? !!(overview.settings.externalUrl && overview.settings.externalModel) : !!selected
+	);
+
+	// KI-Server (unter „Erweitert“): Eingaben erst mit „Übernehmen“ speichern
+	let externalUrl = $state(untrack(() => data.overview.settings.externalUrl ?? ''));
+	let externalModel = $state(untrack(() => data.overview.settings.externalModel ?? ''));
 
 	// Status alle 3 s auffrischen (Laden des Modells, Zeit je Bild); Modelle nur während eines Downloads
 	onMount(() => {
@@ -58,7 +67,13 @@
 		} catch (e) {
 			error =
 				e instanceof ApiError
-					? tError(e.field('modelId') ?? e.field('device') ?? e.code)
+					? tError(
+							e.field('modelId') ??
+								e.field('device') ??
+								e.field('externalUrl') ??
+								e.field('externalModel') ??
+								e.code
+						)
 					: t('errors.network');
 		} finally {
 			busy = false;
@@ -152,6 +167,11 @@
 	/** Statuszeile in Klartext, z. B. „Bereit – läuft auf Intel-Grafik, ca. 20 ms je Bild“. */
 	const statusText = $derived.by(() => {
 		const s = overview.status;
+		if (s.state === 'Ready' && s.device === 'External')
+			return (
+				t('ai.statusReadyExternal', { name: s.deviceName ?? '' }) +
+				(s.averageMs ? t('ai.statusMs', { ms: Math.round(s.averageMs) }) : '')
+			);
 		if (s.state === 'Ready')
 			return (
 				t('ai.statusReady', {
@@ -193,13 +213,17 @@
 			<input
 				type="checkbox"
 				checked={overview.settings.enabled}
-				disabled={busy || (!overview.settings.enabled && !selected)}
+				disabled={busy || (!overview.settings.enabled && !canEnable)}
 				onchange={(e) => saveSettings({ enabled: e.currentTarget.checked })}
 			/>
 			<span>
 				<strong>{t('ai.enable')}</strong>
 				<span class="muted small">
-					{selected ? t('ai.enableHint') : t('ai.enableNeedsModel')}
+					{canEnable
+						? t('ai.enableHint')
+						: external
+							? t('ai.enableNeedsServer')
+							: t('ai.enableNeedsModel')}
 				</span>
 			</span>
 		</label>
@@ -219,6 +243,7 @@
 	<section class="card">
 		<h2>{t('ai.modelTitle')}</h2>
 		<p class="muted small">{t('ai.modelHint')}</p>
+		{#if external}<p class="warning small">{t('ai.externalModelHint')}</p>{/if}
 		<ul class="models">
 			{#each models as model, i (model.id)}
 				{@const state = model.state === 'Unknown' ? 'Offline' : model.state}
@@ -374,6 +399,72 @@
 						<option value="CPU">{t('ai.deviceCpu')}</option>
 					</select>
 				</div>
+
+				<h3>{t('ai.engineTitle')}</h3>
+				<p class="muted small">{t('ai.engineHint')}</p>
+				<div class="engines">
+					<label class="choose">
+						<input
+							type="radio"
+							name="engine"
+							checked={!external}
+							disabled={busy}
+							onchange={() => saveSettings({ engine: 'Builtin' })}
+						/>
+						<span>{t('ai.engineBuiltin')}</span>
+					</label>
+					<label class="choose">
+						<input
+							type="radio"
+							name="engine"
+							checked={external}
+							disabled={busy}
+							onchange={() =>
+								saveSettings({
+									engine: 'External',
+									externalUrl: externalUrl.trim() || null,
+									externalModel: externalModel.trim() || null
+								})}
+						/>
+						<span>{t('ai.engineExternal')}</span>
+					</label>
+				</div>
+				{#if external}
+					<form
+						class="external"
+						onsubmit={(e) => {
+							e.preventDefault();
+							saveSettings({
+								externalUrl: externalUrl.trim() || null,
+								externalModel: externalModel.trim() || null
+							});
+						}}
+					>
+						<div class="field">
+							<label for="external-url">{t('ai.externalUrl')}</label>
+							<input
+								id="external-url"
+								type="url"
+								bind:value={externalUrl}
+								placeholder={t('ai.externalUrlPlaceholder')}
+								maxlength="500"
+								required
+							/>
+						</div>
+						<div class="field">
+							<label for="external-model">{t('ai.externalModel')}</label>
+							<input
+								id="external-model"
+								bind:value={externalModel}
+								placeholder={t('ai.externalModelPlaceholder')}
+								maxlength="200"
+								spellcheck="false"
+								required
+							/>
+						</div>
+						<button type="submit" disabled={busy}>{t('ai.externalSave')}</button>
+					</form>
+				{/if}
 
 				<h3>{t('ai.uploadTitle')}</h3>
 				<p class="muted small">{t('ai.uploadHint')}</p>
@@ -560,6 +651,14 @@
 	}
 	details {
 		margin-top: 1.25rem;
+	}
+	.engines {
+		display: grid;
+		gap: 0.5rem;
+		margin-top: 0.75rem;
+	}
+	.external {
+		margin-top: 0.5rem;
 	}
 	summary {
 		cursor: pointer;

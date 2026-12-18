@@ -34,6 +34,9 @@ public sealed class LittleSisterDbContext(DbContextOptions<LittleSisterDbContext
             e.Property(s => s.MinFreeGb).HasDefaultValue(10.0);
             e.Property(s => s.AiModelId).HasMaxLength(100);
             e.Property(s => s.AiDevice).HasMaxLength(20);
+            e.Property(s => s.AiEngine).HasMaxLength(20);
+            e.Property(s => s.AiExternalUrl).HasMaxLength(500);
+            e.Property(s => s.AiExternalModel).HasMaxLength(200);
         });
 
         builder.Entity<Camera>(e =>

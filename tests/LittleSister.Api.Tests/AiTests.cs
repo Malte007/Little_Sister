@@ -163,4 +163,123 @@ public class AiTests
         var models = await admin.GetFromJsonAsync<JsonElement>("/api/ai/models");
         Assert.Contains(models.EnumerateArray(), m => m.GetProperty("id").GetString() == id && m.GetProperty("state").GetString() == "Installed");
     }
+
+    [Fact]
+    public async Task ExternerServer_BrauchtAdresseUndModell()
+    {
+        using var factory = new LittleSisterFactory();
+        var admin = await factory.CreateAdminClientAsync();
+
+        var missing = await admin.PutAsJsonAsync("/api/ai/settings", new { enabled = true, modelId = (string?)null, device = "Auto", engine = "External" });
+        var body = await missing.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+        Assert.Contains("aiExternalUrlRequired", body);
+        Assert.Contains("aiExternalModelRequired", body);
+        Assert.DoesNotContain("aiNoModel", body);
+
+        var invalid = await admin.PutAsJsonAsync("/api/ai/settings",
+            new { enabled = false, modelId = (string?)null, device = "Auto", engine = "Wolke", externalUrl = "ftp://x" });
+        body = await invalid.Content.ReadAsStringAsync();
+        Assert.Contains("invalidAiEngine", body);
+        Assert.Contains("aiExternalUrlInvalid", body);
+    }
+
+    [Fact]
+    public async Task ExternerServer_WirdBereit_UndMeldetAusfall()
+    {
+        using var server = FakeKServe.Start();
+        using var factory = new LittleSisterFactory();
+        var admin = await factory.CreateAdminClientAsync();
+
+        var saved = await admin.PutAsJsonAsync("/api/ai/settings", new
+        {
+            enabled = true, modelId = (string?)null, device = "Auto", engine = "External", externalUrl = server.Url, externalModel = "yolox_s",
+        });
+        Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
+        var status = await WaitSettledAsync(admin);
+        Assert.Equal("Ready", status.GetProperty("state").GetString());
+        Assert.Equal("External", status.GetProperty("device").GetString());
+        Assert.Equal("/v2/models/yolox_s", server.LastPath);
+        var settings = (await admin.GetFromJsonAsync<JsonElement>("/api/ai")).GetProperty("settings");
+        Assert.Equal("External", settings.GetProperty("engine").GetString());
+
+        // Falscher Modellname: Server antwortet 404
+        (await admin.PutAsJsonAsync("/api/ai/settings", new
+        {
+            enabled = true, modelId = (string?)null, device = "Auto", engine = "External", externalUrl = server.Url, externalModel = "gibtsnicht",
+        })).EnsureSuccessStatusCode();
+        status = await WaitSettledAsync(admin);
+        Assert.Equal("Unavailable", status.GetProperty("state").GetString());
+        Assert.Equal("aiExternalModelMissing", status.GetProperty("reason").GetString());
+    }
+
+    private static async Task<JsonElement> WaitSettledAsync(HttpClient admin)
+    {
+        JsonElement status = default;
+        for (var i = 0; i < 100; i++)
+        {
+            status = (await admin.GetFromJsonAsync<JsonElement>("/api/ai")).GetProperty("status");
+            // Kurz nach dem Speichern steht evtl. noch der alte Zustand: erst nach einem Abgleich zählt Ready/Unavailable
+            if (i > 2 && status.GetProperty("state").GetString() is "Ready" or "Unavailable")
+                break;
+            await Task.Delay(100);
+        }
+        return status;
+    }
+
+    /// <summary>Minimaler KI-Server auf localhost: kennt nur das Modell „yolox_s“ (YOLOX, 64 px).</summary>
+    private sealed class FakeKServe : IDisposable
+    {
+        private readonly HttpListener listener;
+        private readonly CancellationTokenSource stop = new();
+
+        public string Url { get; }
+        public string? LastPath { get; private set; }
+
+        private FakeKServe(HttpListener listener, string url)
+        {
+            this.listener = listener;
+            Url = url;
+            _ = Task.Run(LoopAsync);
+        }
+
+        public static FakeKServe Start()
+        {
+            // Freien Port suchen, dann HttpListener darauf starten
+            var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+            probe.Start();
+            var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            var url = $"http://127.0.0.1:{port}/";
+            var listener = new HttpListener();
+            listener.Prefixes.Add(url);
+            listener.Start();
+            return new FakeKServe(listener, url);
+        }
+
+        private async Task LoopAsync()
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                HttpListenerContext context;
+                try { context = await listener.GetContextAsync(); }
+                catch (Exception) { return; }
+                LastPath = context.Request.Url!.AbsolutePath;
+                var known = LastPath == "/v2/models/yolox_s";
+                context.Response.StatusCode = known ? 200 : 404;
+                var json = known
+                    ? """{"name":"yolox_s","inputs":[{"name":"images","datatype":"FP32","shape":[1,3,64,64]}],"outputs":[{"name":"output","datatype":"FP32","shape":[1,84,85]}]}"""
+                    : """{"error":"Model with requested name is not found"}""";
+                var bytes = System.Text.Encoding.UTF8.GetBytes(json);
+                await context.Response.OutputStream.WriteAsync(bytes);
+                context.Response.Close();
+            }
+        }
+
+        public void Dispose()
+        {
+            stop.Cancel();
+            listener.Close();
+        }
+    }
 }

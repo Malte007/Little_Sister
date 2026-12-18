@@ -77,6 +77,9 @@ public static class DependencyInjection
         services.AddSingleton<OpenVinoRuntime>();
         services.AddSingleton<AiModelStore>();
         services.AddSingleton<AiModelDownloads>();
+        // Externer KI-Server: IPv4 zuerst wie bei Downloads, je Bild höchstens 10 s
+        services.AddHttpClient(OpenVinoObjectDetector.ExternalClient, c => c.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { ConnectCallback = AiModelDownloads.ConnectPreferIPv4Async });
         services.AddSingleton<OpenVinoObjectDetector>();
         services.AddSingleton<IObjectDetector>(sp => sp.GetRequiredService<OpenVinoObjectDetector>());
         services.AddHostedService(sp => sp.GetRequiredService<OpenVinoObjectDetector>());

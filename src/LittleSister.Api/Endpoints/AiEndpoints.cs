@@ -50,7 +50,9 @@ internal static class AiEndpoints
         }
     }
 
-    internal sealed record AiSettingsDto(bool Enabled, string? ModelId, string Device);
+    /// <param name="Engine">"Builtin" (OpenVINO in Little Sister) oder "External" (KI-Server per KServe V2).</param>
+    internal sealed record AiSettingsDto(
+        bool Enabled, string? ModelId, string Device, string Engine = AiEngines.Builtin, string? ExternalUrl = null, string? ExternalModel = null);
 
     /// <param name="RuntimeAvailable">Sind die OpenVINO-Bibliotheken vorhanden?</param>
     /// <param name="Devices">Gefundene Hardware mit Klarnamen, z. B. CPU und GPU (Intel-Grafik).</param>
@@ -69,9 +71,12 @@ internal static class AiEndpoints
     {
         var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId) ?? new SystemSettings();
         var devices = runtime.Devices();
-        return new AiOverviewDto(new AiSettingsDto(settings.AiEnabled, settings.AiModelId, settings.AiDevice), detector.Status,
+        return new AiOverviewDto(ToDto(settings), detector.Status,
             runtime.TryGetCore(out _), devices, GpuAccess.Check());
     }
+
+    private static AiSettingsDto ToDto(SystemSettings s) =>
+        new(s.AiEnabled, s.AiModelId, s.AiDevice, s.AiEngine, s.AiExternalUrl, s.AiExternalModel);
 
     private static async Task<IResult> UpdateSettings(
         AiSettingsDto request, LittleSisterDbContext db, AiModelStore store, CameraChanges changes)
@@ -80,10 +85,27 @@ internal static class AiEndpoints
         var device = Devices.FirstOrDefault(d => d.Equals(request.Device, StringComparison.OrdinalIgnoreCase));
         if (device is null)
             errors["device"] = ["invalidAiDevice"];
+        var engine = AiEngines.All.FirstOrDefault(e => e.Equals(request.Engine, StringComparison.OrdinalIgnoreCase));
+        if (engine is null)
+            errors["engine"] = ["invalidAiEngine"];
         if (request.ModelId is not null && store.Get(request.ModelId) is null)
             errors["modelId"] = ["aiModelNotInstalled"];
+        var url = string.IsNullOrWhiteSpace(request.ExternalUrl) ? null : request.ExternalUrl.Trim();
+        var externalModel = string.IsNullOrWhiteSpace(request.ExternalModel) ? null : request.ExternalModel.Trim();
+        if (url is not null && (url.Length > 500 || KServeClient.ParseBaseUrl(url) is null))
+            errors["externalUrl"] = ["aiExternalUrlInvalid"];
+        if (externalModel is { Length: > 200 })
+            errors["externalModel"] = ["aiExternalModelInvalid"];
+        if (engine == AiEngines.External)
+        {
+            // Externer Server: Adresse und Modellname statt eigenem Modell
+            if (request.Enabled && url is null)
+                errors["externalUrl"] = ["aiExternalUrlRequired"];
+            if (request.Enabled && externalModel is null)
+                errors["externalModel"] = ["aiExternalModelRequired"];
+        }
         // Ohne Modell bleibt die KI aus (F02)
-        if (request.Enabled && request.ModelId is null)
+        else if (request.Enabled && request.ModelId is null)
             errors["modelId"] = ["aiNoModel"];
         if (errors.Count > 0)
             return Results.ValidationProblem(errors);
@@ -94,9 +116,12 @@ internal static class AiEndpoints
         settings.AiEnabled = request.Enabled;
         settings.AiModelId = request.ModelId;
         settings.AiDevice = device!;
+        settings.AiEngine = engine!;
+        settings.AiExternalUrl = url;
+        settings.AiExternalModel = externalModel;
         await db.SaveChangesAsync();
         changes.Notify();
-        return Results.Ok(new AiSettingsDto(settings.AiEnabled, settings.AiModelId, settings.AiDevice));
+        return Results.Ok(ToDto(settings));
     }
 
     /// <summary>Katalog und installierte Modelle; prüft dabei, ob die Download-Quellen erreichbar sind.</summary>
