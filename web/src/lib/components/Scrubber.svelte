@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Zeitleiste fürs Handy: feste Mittellinie, die Zeit darunter wird mit dem Finger verschoben.
 	// Loslassen springt an die Stelle unter der Linie, kurzes Antippen springt zur getippten Uhrzeit.
+	// Liegt dort keine Aufnahme, rastet sie nur ein, wenn die nächste Aufnahme nah ist (siehe snapPx).
 	import { i18n, t } from '#lib/i18n/index.svelte.js';
 	import { eventColor } from '#lib/live/ai-boxes.svelte.js';
 	import { ticks, zoneOffset, type Range } from '#lib/playback/timeline.js';
@@ -21,13 +22,17 @@
 		events: (Range & { objects: string[] })[];
 		position: number | null;
 		timeZone: string;
-		onseek: (wall: number) => void;
+		/** reach: so viele ms darf die nächste Aufnahme entfernt sein, damit dorthin gesprungen wird */
+		onseek: (wall: number, reach: number) => void;
 	} = $props();
 
 	/** Sichtbarer Ausschnitt: zwei Stunden über die ganze Breite */
 	const span = 2 * 3_600_000;
 	let width = $state(0);
 	const msPerPx = $derived(width > 0 ? span / width : 0);
+	/** Einrastweite in Pixeln: etwa eine Fingerbreite rechts der Mittellinie */
+	const snapPx = 24;
+	const reach = $derived(snapPx * msPerPx);
 
 	// Beim Ziehen gilt die gezogene Uhrzeit, sonst die Abspielposition
 	let drag = $state<{ x: number; base: number; moved: boolean } | null>(null);
@@ -73,14 +78,14 @@
 				);
 		drag = null;
 		dragTime = null;
-		if (target !== null) onseek(target);
+		if (target !== null) onseek(target, reach);
 	}
 
 	/** Pfeiltasten verschieben um eine Minute */
 	function key(e: KeyboardEvent) {
 		if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
 		e.preventDefault();
-		onseek(clamp(center + (e.key === 'ArrowLeft' ? -60_000 : 60_000)));
+		onseek(clamp(center + (e.key === 'ArrowLeft' ? -60_000 : 60_000)), reach);
 	}
 </script>
 

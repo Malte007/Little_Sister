@@ -22,6 +22,15 @@ export function nextRecording(maps: MapEntry[][], wall: number, skip = -1): numb
 }
 
 /**
+ * Ziel nach dem Loslassen der Zeitleiste: die Stelle selbst, wenn dort eine Aufnahme ist, sonst die nächste
+ * Aufnahme, sofern sie höchstens reach ms entfernt beginnt. null = in der Lücke stehen bleiben.
+ */
+export function snapTarget(maps: MapEntry[][], wall: number, reach: number): number | null {
+	const next = nextRecording(maps, wall);
+	return next !== null && next - wall <= reach ? next : null;
+}
+
+/**
  * Sprungziele der Bewegungsereignisse: dort, wo die Wiedergabe nach dem Sprung tatsächlich steht.
  * Ohne Vorlauf beginnt die Aufnahme erst Sekunden nach dem Ereignis; ein Sprung landet dann am Aufnahmebeginn.
  * Mit den Ereignisstarts selbst fände "vorheriges Ereignis" wieder dasselbe und käme nie weiter zurück.
