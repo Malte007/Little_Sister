@@ -32,7 +32,9 @@ internal static class AiEndpoints
 
     /// <param name="RuntimeAvailable">Sind die OpenVINO-Bibliotheken vorhanden?</param>
     /// <param name="Devices">Gefundene Hardware mit Klarnamen, z. B. CPU und GPU (Intel-Grafik).</param>
-    internal sealed record AiOverviewDto(AiSettingsDto Settings, AiStatus Status, bool RuntimeAvailable, IReadOnlyList<AiDeviceInfo> Devices);
+    /// <param name="Gpu">Zugriff auf die Grafik-Renderknoten, für Hinweise wie „--group-add 18 ergänzen“.</param>
+    internal sealed record AiOverviewDto(
+        AiSettingsDto Settings, AiStatus Status, bool RuntimeAvailable, IReadOnlyList<AiDeviceInfo> Devices, GpuAccess Gpu);
 
     /// <summary>Ein Eintrag der Modellauswahl.</summary>
     /// <param name="State">Installed, Available, Offline, Unknown (Pflichtenheft F02: Symbol, Text, Farbe).</param>
@@ -46,7 +48,7 @@ internal static class AiEndpoints
         var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId) ?? new SystemSettings();
         var devices = runtime.Devices();
         return new AiOverviewDto(new AiSettingsDto(settings.AiEnabled, settings.AiModelId, settings.AiDevice), detector.Status,
-            runtime.TryGetCore(out _), devices);
+            runtime.TryGetCore(out _), devices, GpuAccess.Check());
     }
 
     private static async Task<IResult> UpdateSettings(

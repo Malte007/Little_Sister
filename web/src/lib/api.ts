@@ -307,6 +307,8 @@ export interface AiOverview {
 	/** Sind die OpenVINO-Bibliotheken vorhanden? */
 	runtimeAvailable: boolean;
 	devices: { id: string; name: string }[];
+	/** Grafik-Renderknoten: node null = kein Gerät sichtbar; groupId für --group-add */
+	gpu: { node: string | null; accessible: boolean; groupId: number | null };
 }
 
 /** Eintrag der Modellauswahl; state zeigt, ob es installiert oder herunterladbar ist. */

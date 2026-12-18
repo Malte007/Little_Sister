@@ -371,7 +371,7 @@
 		"enable": "KI-Erkennung einschalten",
 		"enableHint": "Erst danach kannst du bei einer Kamera die Erkennungsart „KI-Erkennung“ nutzen. Bestehende Aufnahmen und Einstellungen bleiben unverändert.",
 		"enableNeedsModel": "Lade zuerst unten ein Modell herunter.",
-		"statusReady": "Bereit auf {device} ({name})",
+		"statusReady": "Bereit auf {device}: {name}",
 		"statusLoading": "Modell wird geladen …",
 		"statusOff": "Ausgeschaltet",
 		"statusUnavailable": "Nicht verfügbar: {reason}",
@@ -414,7 +414,10 @@
 		"upload": "Hochladen",
 		"licenseHint": "Modelle werden nicht mit Little Sister ausgeliefert. Beim Herunterladen gilt die Lizenz des Modells (die empfohlenen Modelle stehen unter Apache 2.0).",
 		"approxSize": "ca. {size} MB",
-		"statusMs": ", etwa {ms} ms je Bild"
+		"statusMs": " · etwa {ms} ms je Bild",
+		"gpuNoAccess": "Little Sister darf die Grafik ({node}) nicht öffnen. In Unraid beim Container unter „Zusätzliche Parameter“ hinten --group-add {group} ergänzen und anwenden.",
+		"gpuNoAccessUnknown": "Little Sister darf die Grafik ({node}) nicht öffnen. Der Container braucht die Gruppe des Geräts (--group-add, siehe Anleitung).",
+		"gpuMissing": "Keine Grafik sichtbar, die KI rechnet auf dem Prozessor. Für die Intel-Grafik in Docker beim Container das Gerät /dev/dri hinzufügen (siehe Anleitung)."
 	},
 	"objects": {
 		"person": "Person",

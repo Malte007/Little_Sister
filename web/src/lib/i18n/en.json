@@ -371,7 +371,7 @@
 		"enable": "Turn on AI detection",
 		"enableHint": "Afterwards you can choose the detection type “AI detection” for a camera. Existing recordings and settings stay unchanged.",
 		"enableNeedsModel": "Download a model below first.",
-		"statusReady": "Ready on {device} ({name})",
+		"statusReady": "Ready on {device}: {name}",
 		"statusLoading": "Loading model …",
 		"statusOff": "Turned off",
 		"statusUnavailable": "Unavailable: {reason}",
@@ -414,7 +414,10 @@
 		"upload": "Upload",
 		"licenseHint": "Models are not shipped with Little Sister. The model's license applies when downloading (the recommended models are Apache 2.0).",
 		"approxSize": "approx. {size} MB",
-		"statusMs": ", about {ms} ms per image"
+		"statusMs": " · about {ms} ms per image",
+		"gpuNoAccess": "Little Sister may not open the graphics device ({node}). In Unraid, append --group-add {group} to the container's “Extra Parameters” and apply.",
+		"gpuNoAccessUnknown": "Little Sister may not open the graphics device ({node}). The container needs the device's group (--group-add, see the guide).",
+		"gpuMissing": "No graphics device visible, the AI runs on the processor. For Intel graphics in Docker, add the device /dev/dri to the container (see the guide)."
 	},
 	"objects": {
 		"person": "Person",

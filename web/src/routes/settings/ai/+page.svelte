@@ -248,6 +248,16 @@
 				{/each}
 			</ul>
 		{/if}
+		{#if overview.gpu.node && !overview.gpu.accessible}
+			<!-- Ohne Terminal: die Gruppennummer für --group-add direkt nennen -->
+			<p class="warning small">
+				{overview.gpu.groupId !== null
+					? t('ai.gpuNoAccess', { node: overview.gpu.node, group: overview.gpu.groupId })
+					: t('ai.gpuNoAccessUnknown', { node: overview.gpu.node })}
+			</p>
+		{:else if !overview.gpu.node && !overview.devices.some((d) => d.id === 'GPU')}
+			<p class="muted small">{t('ai.gpuMissing')}</p>
+		{/if}
 
 		<details>
 			<summary>{t('ai.advanced')}</summary>
@@ -408,6 +418,12 @@
 		border-radius: 999px;
 		color: var(--accent);
 		background: color-mix(in srgb, var(--accent) 14%, transparent);
+	}
+	.warning {
+		padding: 0.6rem 0.9rem;
+		border-radius: 10px;
+		color: var(--motion);
+		background: color-mix(in srgb, var(--motion) 12%, transparent);
 	}
 	.devices li {
 		display: flex;
