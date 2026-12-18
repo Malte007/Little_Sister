@@ -15,7 +15,7 @@ Selbst gehosteter Dienst für Überwachungskameras: Kameras verwalten, live anse
 - **Kameras** per ONVIF-Suche oder RTSP-Adresse hinzufügen; Zugangsdaten verschlüsselt gespeichert; Konfiguration als JSON exportieren und importieren.
 - **Live-Ansicht** über go2rtc (WebRTC, MSE als Rückfall): Kachelraster mit Substream, Einzelansicht mit voller Auflösung, Ton, Drehung und Vollbild. Kamerastatus live per SignalR.
 - **Aufnahme** dauerhaft oder **bei Bewegung** (eigene Bilderkennung oder ONVIF-Ereignisse, Vor- und Nachlauf, Erkennungsbereiche). Ein ffmpeg-Prozess je Kamera, Segmente ohne Umwandlung, Neustart bei Ausfall.
-- **KI-Erkennung** (optional, ab Werk aus): Aufnahme nur, wenn Personen, Fahrzeuge oder Tiere im Bild sind. Läuft lokal auf dem Server (OpenVINO, Intel-Grafik oder CPU), keine Cloud.
+- **KI-Erkennung** (optional, ab Werk aus): nimmt nur auf, wenn wirklich eine Person, ein Fahrzeug oder ein Tier im Bild ist, nicht bei Schatten oder Regen. Läuft ganz auf dem eigenen Server, ohne Cloud.
 - **Ringspeicher** mit Kontingent je Kamera, maximaler Aufbewahrung und globaler Freispeichergrenze.
 - **Wiedergabe**: Zeitleiste je Tag mit Vorschaubildern und Bewegungsmarkern, 1×–8×, bis zu neun Kameras synchron, Export eines Zeitraums als MP4.
 - **Benutzer** mit Rollen Admin/Betrachter, Login per Cookie (Web) oder Token (Apps).
@@ -207,14 +207,45 @@ ONVIF-Meldungen holt Little Sister bevorzugt selbst ab (PullPoint). Kann die Kam
 
 ### KI-Erkennung (optional)
 
-Ab Werk aus; Dauer-, Bewegungs- und ONVIF-Aufnahme bleiben unverändert. Eingeschaltet gibt es je Kamera die zusätzliche Erkennungsart **KI-Erkennung**: Die Bilderkennung dient als Vorfilter, nur während einer Bewegung prüft ein Objekterkennungsmodell einige Bilder pro Sekunde und löst erst aus, wenn eine gewählte Objektart zu sehen ist. So lösen Schatten, Regen oder Blätter keine Aufnahme mehr aus. Alles läuft auf dem eigenen Server, es gehen keine Bilder ins Internet.
+Die normale Bewegungserkennung startet bei jeder Veränderung im Bild eine Aufnahme, also auch bei Schatten, Regen oder Blättern im Wind. Mit der KI-Erkennung schaut Little Sister bei einer Bewegung zusätzlich hin, **was** sich bewegt, und nimmt nur auf, wenn es eine Person, ein Fahrzeug oder ein Tier ist. So gibt es weniger überflüssige Aufnahmen.
 
-**Einrichten (einmalig, als Admin):**
+- Die KI ist ab Werk **ausgeschaltet**. Wer sie nicht nutzt, merkt nichts davon; alles andere funktioniert wie bisher.
+- Alles bleibt auf dem eigenen Server. Es gehen keine Bilder ins Internet, ein Konto ist nicht nötig.
+- Fällt die KI einmal aus, nimmt die Kamera wie bisher bei jeder Bewegung auf. Es geht nichts verloren.
 
-1. **Einstellungen → KI-Erkennung** öffnen.
-2. Unter **Modell** eine Größe wählen und **Herunterladen** klicken. Empfohlen ist **Ausgewogen** (D-FINE S). Ein Modell wird nicht mitgeliefert; das erste geladene wird automatisch ausgewählt.
-3. **KI-Erkennung einschalten**. Der Status zeigt dann z. B. „Bereit auf Grafik (GPU): Intel UHD Graphics 730 (iGPU) · etwa 76 ms je Bild“.
-4. Bei der Kamera unter **Kameras → Bearbeiten**: Aufnahme **Bei Bewegung**, Erkennungsart **KI-Erkennung**, Objektarten wählen, speichern.
+**Einrichten** (einmalig, als Admin):
+
+1. Im Menü **Einstellungen → KI-Erkennung** öffnen.
+2. Unter **Modell** den empfohlenen Eintrag **Ausgewogen** auswählen und **Herunterladen** klicken. Das Modell ist die Datei, mit der die KI Dinge erkennt; sie wird einmal geladen (rund 40 MB).
+3. **KI-Erkennung einschalten** klicken. Oben steht dann „Bereit“.
+4. Unter **Kameras** bei der gewünschten Kamera **Bearbeiten** wählen: Aufnahme **Bei Bewegung**, Erkennungsart **KI-Erkennung**, ankreuzen, was erkannt werden soll, und **Speichern**.
+
+Fertig. Im Live-Bild dieser Kamera erscheinen jetzt Rahmen um erkannte Personen, Fahrzeuge und Tiere.
+
+**Einstellungen je Kamera:**
+
+| Einstellung | Was sie bewirkt |
+| --- | --- |
+| Auslösen bei | Was eine Aufnahme starten soll: Personen, Fahrzeuge und/oder Tiere. Standard: Personen und Fahrzeuge. |
+| Empfindlichkeit | **Niedrig** nimmt nur bei ganz sicheren Treffern auf. **Hoch** nimmt auch bei unsicheren auf: verpasst weniger, löst aber öfter grundlos aus. Standard: **Mittel**. |
+
+Alles unter **Erweitert** kann auf dem Standard bleiben; was es bedeutet, steht unten in den Fragen.
+
+**Rahmen im Live-Bild:** Erkannte Objekte bekommen einen farbigen Rahmen mit Namen und einer Prozentzahl, wie sicher sich die KI ist: **grün** Personen, **orange** Fahrzeuge, **violett** Tiere. Ein **gestrichelter** Rahmen liegt außerhalb des Erkennungsbereichs und startet keine Aufnahme. In der Einzelansicht blendet der Knopf **Rahmen an/aus** sie aus und wieder ein.
+
+**Gut zu wissen:**
+
+- Die Aufnahme startet etwas später als bei reiner Bewegung, weil die KI erst hinsehen muss. Ein **Vorlauf** von ein paar Sekunden (in den Kamera-Einstellungen) sorgt dafür, dass der Anfang trotzdem drauf ist.
+- Ein geparktes Auto oder eine stillstehende Person hält die Aufnahme nicht endlos offen: Aufgenommen wird nur, solange sich etwas bewegt, und bis 10 Sekunden danach.
+- Zeigt die Kachel einer Kamera eine gelbe Warnung, ist die KI gerade nicht bereit (ausgeschaltet, kein Modell, Fehler). Die Kamera nimmt dann bei jeder Bewegung auf.
+- Die KI rechnet am schnellsten auf der Intel-Grafik im Prozessor. Bei Docker auf Unraid muss man ihr die Grafik einmal freigeben, siehe [Docker auf Unraid](#docker-auf-unraid). Ohne Freigabe läuft sie auf dem Prozessor, nur etwas langsamer.
+
+#### Fragen und Antworten zur KI
+
+<details>
+<summary>Welches Modell soll ich nehmen?</summary>
+
+**Ausgewogen** passt fast immer. Die größeren Modelle erkennen kleine oder weit entfernte Objekte besser, brauchen aber mehr Rechenzeit.
 
 | Modell | Größe | Zeit je Bild (i3-12100, Grafik / CPU) | Wofür |
 | --- | --- | --- | --- |
@@ -223,34 +254,66 @@ Ab Werk aus; Dauer-, Bewegungs- und ONVIF-Aufnahme bleiben unverändert. Eingesc
 | Genau (D-FINE M) | ca. 78 MB | 119 / 155 ms | kleine oder weit entfernte Objekte |
 | Sehr genau (D-FINE L) | ca. 125 MB | nicht gemessen | starke Server |
 
-Zustand in der Liste: **✓ Installiert** (grün), **⬇ Download verfügbar** (blau), **⊘ Offline** (rot, Download-Quelle nicht erreichbar). Die Modelle (Apache 2.0) kommen von Hugging Face und werden per Prüfsumme kontrolliert; sie liegen unter `<DataPath>/ai/models`.
+Die KI-Seite zeigt nach dem Einschalten, wie lange ein Bild auf dem eigenen Server dauert. Unter 100 ms ist gut.
 
-**Einstellungen je Kamera:**
+</details>
+
+<details>
+<summary>Was bedeuten die Zeichen in der Modellliste?</summary>
+
+**✓ Installiert** (grün): liegt auf dem Server. **⬇ Download verfügbar** (blau): kann per Klick geladen werden. **⊘ Offline** (rot): die Download-Quelle ist gerade nicht erreichbar; später noch einmal versuchen oder das Modell selbst hochladen (siehe unten).
+
+</details>
+
+<details>
+<summary>Wie genau entscheidet die KI, wann aufgenommen wird?</summary>
+
+Die normale Bewegungserkennung läuft als Vorfilter weiter. Nur während einer Bewegung prüft das Modell einige Bilder pro Sekunde (Standard 2) und löst aus, sobald eine gewählte Objektart sicher genug erkannt ist. Die Aufnahme endet 5 s nach der letzten passenden Erkennung plus Nachlauf. Ein Objekt verlängert sie nur während einer Bewegung und bis 10 s danach. Solange jemand das Live-Bild ansieht, prüft die KI diese Kamera auch ohne Bewegung (mindestens 5 Bilder/s), damit die Rahmen flüssig folgen; aufgenommen wird trotzdem nur bei Bewegung.
+
+</details>
+
+<details>
+<summary>Was bedeuten die Einstellungen unter „Erweitert“?</summary>
 
 | Einstellung | Standard | Bedeutung |
 | --- | --- | --- |
-| Auslösen bei | Personen, Fahrzeuge | Gruppen Personen, Fahrzeuge (Auto, Lkw, Bus, Motorrad, Fahrrad), Tiere (Katze, Hund, Vogel) |
-| Empfindlichkeit | Mittel | Niedrig = nur sehr sichere Treffer, Hoch = auch unsichere (übersieht weniger, mehr Fehlalarme) |
-| Erweitert → Einzelne / weitere Objektarten | – | einzelne Klassen an- oder abwählen, weitere per englischem Namen (z. B. `horse`) |
-| Erweitert → Bilder pro Sekunde | 2 (1–10) | wie oft während einer Bewegung geprüft wird |
-| Erweitert → Mindestüberlappung | 30 % | so viel des Objekts muss im Erkennungsbereich liegen (nur mit Erkennungsbereichen) |
-| Erweitert → Hauptstream für die KI | aus | höhere Auflösung für kleine Objekte, deutlich mehr Rechenzeit; Standard ist der Substream |
-| Erweitert → Vorprüfung | 50 | Empfindlichkeit der Bewegungserkennung, die die KI anstößt |
+| Einzelne / weitere Objektarten | – | einzelne Arten an- oder abwählen (z. B. nur Auto, kein Fahrrad), weitere per englischem Namen (z. B. `horse`). Die Gruppen: Fahrzeuge = Auto, Lkw, Bus, Motorrad, Fahrrad; Tiere = Katze, Hund, Vogel |
+| Bilder pro Sekunde | 2 (1–10) | wie oft während einer Bewegung geprüft wird; mehr = schnellere Reaktion, mehr Rechenzeit |
+| Mindestüberlappung | 30 % | so viel des Objekts muss im Erkennungsbereich liegen (nur mit Erkennungsbereichen) |
+| Hauptstream für die KI | aus | höhere Auflösung für kleine Objekte, deutlich mehr Rechenzeit; Standard ist der Substream |
+| Bewegungs-Vorprüfung | 50 | Empfindlichkeit der Bewegungserkennung, die die KI anstößt |
 
-**Rahmen im Live-Bild:** Bei Kameras mit KI-Erkennung zeigen Kachel und Einzelansicht die erkannten Objekte als Rahmen mit Objektart und Sicherheit (Personen grün, Fahrzeuge orange, Tiere violett; gestrichelt = außerhalb des Erkennungsbereichs, löst nicht aus). Solange ein Live-Bild offen ist, prüft die KI diese Kamera auch ohne Bewegung; aufgenommen wird trotzdem nur bei Bewegung. In der Einzelansicht blendet **Rahmen an/aus** sie aus, die Wahl merkt sich der Browser. Mehr **Bilder pro Sekunde** (Erweitert) lassen die Rahmen flüssiger folgen.
+Auf der KI-Seite gibt es außerdem **Erweitert → Recheneinheit**: **Automatisch** (Grafik, sonst CPU) oder fest GPU bzw. CPU.
 
-Die Aufnahme endet 5 s nach der letzten passenden Erkennung plus Nachlauf. Ein Objekt verlängert sie nur während einer Bewegung und bis 10 s danach; ein geparktes Auto hält die Aufnahme also nicht endlos offen. Weil erst geprüft wird, startet sie etwas später als bei reiner Bewegung; ein **Vorlauf** von einigen Sekunden sorgt dafür, dass der Anfang nicht fehlt. Ist die KI nicht verfügbar (ausgeschaltet, kein Modell, Fehler), nimmt die Kamera bei jeder Bewegung auf und die Kachel zeigt eine Warnung; nichts geht verloren.
+</details>
 
-**Hardware:**
+<details>
+<summary>Welche Hardware wird unterstützt?</summary>
 
 | Weg | Intel-Grafik (iGPU) | CPU |
 | --- | --- | --- |
-| Docker (Unraid) | ja, Gerät `/dev/dri` hinzufügen, siehe [Docker auf Unraid](#docker-auf-unraid); fehlt eine Berechtigung, nennt die KI-Seite die nötige Einstellung | ja, ohne weitere Schritte |
-| Ubuntu-Server (systemd) | ja: findet `install-ubuntu.sh` eine Intel-Grafik, fragt es, ob der OpenCL-Treiber (`intel-opencl-icd`, ca. 250 MB) installiert werden soll, und gibt dem Dienst nur Zugriff auf die Grafik-Renderknoten (Gruppe `render`). In einer VM muss die iGPU an die VM durchgereicht sein. | ja, ohne weitere Schritte |
+| Docker (Unraid) | ja, Gerät `/dev/dri` freigeben, siehe [Docker auf Unraid](#docker-auf-unraid); fehlt eine Berechtigung, nennt die KI-Seite die nötige Einstellung | ja, ohne weitere Schritte |
+| Ubuntu-Server | ja: findet das Installationsskript eine Intel-Grafik, fragt es, ob der Grafiktreiber für die KI (`intel-opencl-icd`, ca. 250 MB) installiert werden soll, und gibt dem Dienst nur Zugriff auf die Grafik. In einer VM muss die iGPU an die VM durchgereicht sein. | ja, ohne weitere Schritte |
 
-Unter **Erweitert → Recheneinheit** lässt sich statt **Automatisch** (Grafik, sonst CPU) fest GPU oder CPU wählen. AMD-Prozessoren laufen über die CPU; Nvidia- und AMD-Grafikkarten werden noch nicht unterstützt. OpenVINO liegt im Programmordner unter `openvino/` (Docker-Image und Release-Paket).
+AMD-Prozessoren laufen über die CPU. Nvidia- und AMD-Grafikkarten werden noch nicht unterstützt.
 
-**Eigenes Modell hochladen** (z. B. ohne Internet): unter **Erweitert → Eigenes Modell hochladen** eine `.onnx`-Datei wählen. Unterstützt werden die Modellfamilien D-FINE/RT-DETR und YOLOX; Little Sister erkennt die Familie selbst und prüft das Modell mit einem Testlauf. Die **Klassenliste** braucht man nur, wenn das Modell nicht die 80 Standard-Objektarten (COCO) kennt: dann eine Objektart pro Zeile, in der Reihenfolge, in der das Modell sie ausgibt. Für die Katalogmodelle die Datei unter ihrer Kennung hochladen (z. B. `dfine-s.onnx`), dann erscheint sie an ihrem Platz in der Liste.
+</details>
+
+<details>
+<summary>Welche Technik steckt dahinter?</summary>
+
+Die Erkennung läuft mit Intels [OpenVINO](https://github.com/openvinotoolkit/openvino) (Apache 2.0), das im Docker-Image und im Release-Paket im Programmordner unter `openvino/` liegt; das Docker-Image ist dadurch rund 380 MB größer. Die Modelle sind D-FINE (Apache 2.0), trainiert auf den 80 Objektarten des COCO-Datensatzes. Sie werden von Hugging Face geladen, per Prüfsumme kontrolliert und unter `<DataPath>/ai/models` abgelegt. Beim ersten Start auf der Grafik übersetzt OpenVINO das Modell einige Sekunden lang und merkt sich das Ergebnis für spätere Starts.
+
+</details>
+
+<details>
+<summary>Kann ich ein eigenes Modell verwenden, z. B. ohne Internet?</summary>
+
+Ja: auf der KI-Seite unter **Erweitert → Eigenes Modell hochladen** eine `.onnx`-Datei wählen. Unterstützt werden die Modellfamilien D-FINE/RT-DETR und YOLOX; Little Sister erkennt die Familie selbst und prüft das Modell mit einem Testlauf. Eine Katalogdatei unter ihrer Kennung hochladen (z. B. `dfine-s.onnx`), dann erscheint sie an ihrem Platz in der Liste.
+
+Die **Klassenliste** braucht man nur, wenn das Modell nicht die 80 Standard-Objektarten (COCO) kennt: dann eine Objektart pro Zeile, in der Reihenfolge, in der das Modell sie ausgibt.
+
+</details>
 
 ### Kamera-Konfiguration exportieren und importieren
 
