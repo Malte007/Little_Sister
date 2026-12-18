@@ -6,6 +6,10 @@
 	import { i18n, t } from '#lib/i18n/index.svelte.js';
 	import { tickStep, ticks, zoneOffset, type Range } from '#lib/playback/timeline.js';
 	import type { Thumbnail } from '#lib/playback/sync.js';
+	import { eventColor } from '#lib/live/ai-boxes.svelte.js';
+
+	/** Bewegung auf der Zeitleiste; objects = von der KI erkannte Objektarten (färben den Marker ein) */
+	type TimelineEvent = Range & { objects?: string[] };
 
 	let {
 		from,
@@ -22,7 +26,7 @@
 		from: number;
 		to: number;
 		/** Aufgenommene Bereiche und Bewegungen je Kamera; bei mehreren Kameras eine Spur je Kamera */
-		lanes: { label: string; ranges: Range[]; events?: Range[] }[];
+		lanes: { label: string; ranges: Range[]; events?: TimelineEvent[] }[];
 		/** Aktuelle Abspielposition (Uhrzeit) */
 		position: number | null;
 		/** Für den Export markierter Bereich */
@@ -181,6 +185,21 @@
 
 	// Vorschaubild: Ausschnitt aus dem Bildstreifen des Segments unter dem Mauszeiger
 	const preview = $derived(hover && thumbnail ? thumbnail(hover.lane, hover.time) : null);
+
+	/** Erkannte Objekte der Bewegung unter dem Mauszeiger, z. B. „ · Person, Auto“ */
+	const hoverObjects = $derived.by(() => {
+		if (!hover) return '';
+		const time = hover.time;
+		const ev = lanes[hover.lane]?.events?.find((e) => e.start <= time && time <= e.end);
+		if (!ev?.objects?.length) return '';
+		return ' · ' + ev.objects.map(objectName).join(', ');
+	});
+
+	function objectName(label: string): string {
+		const key = `objects.${label}`;
+		const name = t(key);
+		return name === key ? label : name;
+	}
 	// Seitenverhältnis eines Bildes je Streifen, bekannt nach dem Laden (gedrehte Kameras sind hochkant)
 	let aspects = $state<Record<string, number>>({});
 	const previewHeight = 90;
@@ -244,7 +263,7 @@
 				<span
 					>{lanes.length > 1 ? `${lanes[hover.lane].label} · ` : ''}{withSeconds.format(
 						hover.time
-					)}</span
+					)}{hoverObjects}</span
 				>
 			</div>
 		{/if}
@@ -285,10 +304,13 @@
 					{/each}
 					{#each lane.events ?? [] as ev (ev.start)}
 						{#if visible(ev.start, ev.end)}
+							<!-- Mit KI: Farbe der wichtigsten erkannten Objektart (Person grün, Fahrzeug orange, Tier violett) -->
 							<div
 								class="event"
+								class:ai={!!ev.objects?.length}
 								style:left="{Math.max(pct(ev.start), 0)}%"
 								style:right="{Math.max(100 - pct(ev.end), 0)}%"
+								style:background={ev.objects?.length ? eventColor(ev.objects) : undefined}
 							></div>
 						{/if}
 					{/each}
@@ -308,7 +330,9 @@
 			{#if hover !== null}
 				<div class="hover" style:left="{pct(hover.time)}%">
 					{#if !preview || failedThumbs[preview.src]}
-						<span class:right={hover.x > width - 80}>{withSeconds.format(hover.time)}</span>
+						<span class:right={hover.x > width - 80}
+							>{withSeconds.format(hover.time)}{hoverObjects}</span
+						>
 					{/if}
 				</div>
 			{/if}

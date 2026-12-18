@@ -2,13 +2,15 @@
 
 Selbst gehosteter Dienst für Überwachungskameras: Kameras verwalten, live ansehen, Aufnahmen in einem Ringspeicher ablegen und über eine Zeitleiste mit Bewegungsmarkern abspielen.
 
-| Live-Ansicht | Aufnahmen mit Zeitleiste |
+| Live-Ansicht mit KI-Rahmen | Einzelansicht |
 | --- | --- |
-| ![Live-Ansicht mit vier Kameras](docs/screenshots/live.png) | ![Synchrone Wiedergabe zweier Kameras mit Zeitleiste und Bewegungsmarkern](docs/screenshots/aufnahmen.png) |
-| **Kameras** | **Bewegungserkennung mit Erkennungsbereichen** |
-| ![Kameraliste mit Status und Speicher](docs/screenshots/kameras.png) | ![Kamera bearbeiten: Aufnahme bei Bewegung, Erkennungsbereiche](docs/screenshots/bewegung.png) |
+| ![Live-Ansicht mit vier Kameras und erkannten Personen](docs/screenshots/live.png) | ![Einzelansicht einer Kamera mit Rahmen um Personen und Fahrzeuge](docs/screenshots/live-einzel.png) |
+| **Aufnahmen mit Zeitleiste** | **Kameras** |
+| ![Synchrone Wiedergabe zweier Kameras mit Rahmen und grün markierten Personen-Ereignissen](docs/screenshots/aufnahmen.png) | ![Kameraliste mit Status, KI-Hinweis und Speicher](docs/screenshots/kameras.png) |
+| **KI-Erkennung mit Erkennungsbereichen** | **KI testen** |
+| ![Kamera bearbeiten: KI-Erkennung, Objektarten, Erkennungsbereiche](docs/screenshots/bewegung.png) | ![Testknopf auf der KI-Seite: aktuelles Bild mit erkannten Personen](docs/screenshots/ki-test.png) |
 
-<sub>Screenshots mit gezeichneten Demo-Testbildern.</sub>
+<sub>Screenshots mit einem öffentlichen Testvideo (Fußgänger), als vier Kameras eingespielt.</sub>
 
 ## Funktionen
 
@@ -272,6 +274,10 @@ Fertig. Im Live-Bild dieser Kamera erscheinen jetzt Rahmen um erkannte Personen,
 Alles unter **Erweitert** kann auf dem Standard bleiben; was es bedeutet, steht unten in den Fragen.
 
 **Rahmen im Live-Bild:** Erkannte Objekte bekommen einen farbigen Rahmen mit Namen und einer Prozentzahl, wie sicher sich die KI ist: **grün** Personen, **orange** Fahrzeuge, **violett** Tiere. Ein **gestrichelter** Rahmen liegt außerhalb des Erkennungsbereichs und startet keine Aufnahme. In der Einzelansicht blendet der Knopf **Rahmen an/aus** sie aus und wieder ein.
+
+**In den Aufnahmen:** Die Rahmen werden mitgespeichert und erscheinen auch beim Abspielen, bei mehreren Kameras in jedem Bild. Auf der Zeitleiste sind Bewegungen mit erkannten Objekten eingefärbt (grün Personen, orange Fahrzeuge, violett Tiere); beim Überfahren steht dabei, was erkannt wurde. Die Rahmen werden zusammen mit den Aufnahmen gelöscht.
+
+**Testen:** Auf der KI-Seite prüft **Bild prüfen** das aktuelle Bild einer Kamera und zeigt, was die KI darin findet und wie lange sie dafür braucht. So lässt sich vorab sehen, ob eine Kamera gut erkannt wird.
 
 **Gut zu wissen:**
 

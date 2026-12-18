@@ -306,6 +306,7 @@ internal static class CameraEndpoints
         db.Segments.RemoveRange(delete);
         await db.SaveChangesAsync(ct);
         await db.Events.Where(e => e.CameraId == id && e.EndUtc != null).ExecuteDeleteAsync(ct);
+        await db.AiDetections.Where(d => d.CameraId == id).ExecuteDeleteAsync(ct);
         foreach (var segment in delete)
             SegmentFileCleanup.Delete(segment, logger);
 

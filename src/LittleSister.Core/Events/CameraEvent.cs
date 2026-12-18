@@ -16,4 +16,7 @@ public sealed class CameraEvent
 
     /// <summary>Ende; null, solange das Ereignis noch andauert.</summary>
     public DateTimeOffset? EndUtc { get; set; }
+
+    /// <summary>Von der KI während des Ereignisses erkannte, auslösende Objektarten, kommagetrennt (z. B. „person,car“); null ohne KI.</summary>
+    public string? Objects { get; set; }
 }

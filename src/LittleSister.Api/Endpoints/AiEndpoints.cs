@@ -26,6 +26,28 @@ internal static class AiEndpoints
         group.MapPost("/models/upload", Upload).DisableAntiforgery()
             .WithMetadata(new RequestSizeLimitAttribute(MaxUploadBytes), new RequestFormLimitsAttribute { MultipartBodyLengthLimit = MaxUploadBytes });
         group.MapDelete("/models/{id}", DeleteModel);
+        group.MapPost("/test/{cameraId:guid}", Test);
+    }
+
+    /// <summary>Ergebnis des Testknopfs; Image als data:-URL, damit Bild und Rahmen sicher zusammenpassen.</summary>
+    internal sealed record AiTestDto(string Image, IReadOnlyList<AiLiveBox> Boxes, double Milliseconds);
+
+    /// <summary>Testknopf (F16): aktuelles Bild einer Kamera prüfen, auch wenn sie (noch) nicht auf KI-Erkennung steht.</summary>
+    private static async Task<IResult> Test(Guid cameraId, LittleSisterDbContext db, AiCameraTest test, ILoggerFactory loggers, CancellationToken ct)
+    {
+        var camera = await db.Cameras.AsNoTracking().FirstOrDefaultAsync(c => c.Id == cameraId, ct);
+        if (camera is null)
+            return Results.NotFound();
+        try
+        {
+            var result = await test.RunAsync(camera, ct);
+            return Results.Ok(new AiTestDto($"data:image/jpeg;base64,{Convert.ToBase64String(result.Jpeg)}", result.Boxes, Math.Round(result.Milliseconds, 1)));
+        }
+        catch (AiTestException ex)
+        {
+            loggers.CreateLogger(typeof(AiEndpoints)).LogWarning("KI-Test für {Camera} fehlgeschlagen: {Error}", camera.Name, ex.Message);
+            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: ex.Code);
+        }
     }
 
     internal sealed record AiSettingsDto(bool Enabled, string? ModelId, string Device);

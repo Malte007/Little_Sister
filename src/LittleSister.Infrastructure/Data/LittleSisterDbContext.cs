@@ -18,6 +18,7 @@ public sealed class LittleSisterDbContext(DbContextOptions<LittleSisterDbContext
     public DbSet<Camera> Cameras => Set<Camera>();
     public DbSet<Segment> Segments => Set<Segment>();
     public DbSet<CameraEvent> Events => Set<CameraEvent>();
+    public DbSet<AiDetection> AiDetections => Set<AiDetection>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -71,7 +72,17 @@ public sealed class LittleSisterDbContext(DbContextOptions<LittleSisterDbContext
         {
             e.ToTable("Events");
             e.Property(x => x.Kind).HasMaxLength(50);
+            e.Property(x => x.Objects).HasMaxLength(500);
             e.HasIndex(x => new { x.CameraId, x.StartUtc });
+            e.HasOne<Camera>().WithMany().HasForeignKey(x => x.CameraId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AiDetection>(e =>
+        {
+            e.ToTable("AiDetections");
+            e.Property(x => x.Label).HasMaxLength(50);
+            // Wiedergabe und Ringspeicher suchen je Kamera nach Zeit
+            e.HasIndex(x => new { x.CameraId, x.TimeUtc });
             e.HasOne<Camera>().WithMany().HasForeignKey(x => x.CameraId).OnDelete(DeleteBehavior.Cascade);
         });
     }
