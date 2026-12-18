@@ -338,8 +338,11 @@
 		"codecUnsupported": "Dieser Browser kann {codec} nicht abspielen.",
 		"fullscreen": "Vollbild",
 		"fullscreenHint": "Doppelklick für Vollbild",
-		"boxesOn": "Rahmen an",
-		"boxesOff": "Rahmen aus"
+		"controls": "Live-Steuerung",
+		"boxes": "KI-Rahmen",
+		"boxesHint": "Erkannte Objekte im Bild einrahmen",
+		"hdShort": "HD",
+		"exitFullscreen": "Vollbild beenden"
 	},
 	"playback": {
 		"title": "Aufnahmen",

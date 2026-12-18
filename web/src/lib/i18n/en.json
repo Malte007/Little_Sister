@@ -338,8 +338,11 @@
 		"codecUnsupported": "This browser cannot play {codec}.",
 		"fullscreen": "Fullscreen",
 		"fullscreenHint": "Double-click for fullscreen",
-		"boxesOn": "Boxes on",
-		"boxesOff": "Boxes off"
+		"controls": "Live controls",
+		"boxes": "AI boxes",
+		"boxesHint": "Draw boxes around detected objects",
+		"hdShort": "HD",
+		"exitFullscreen": "Exit fullscreen"
 	},
 	"playback": {
 		"title": "Recordings",
