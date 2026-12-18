@@ -106,7 +106,8 @@ internal static class AiEndpoints
 
     /// <summary>Eigenes Modell (.onnx) hochladen, z. B. ohne Internet; Name optional, Klassenliste optional (eine je Zeile).</summary>
     private static async Task<IResult> Upload(
-        IFormFile file, [FromForm] string? name, [FromForm] string? labels, AiModelStore store, ILoggerFactory loggers, CancellationToken ct)
+        IFormFile file, [FromForm] string? name, [FromForm] string? labels, AiModelStore store, LittleSisterDbContext db,
+        CameraChanges changes, ILoggerFactory loggers, CancellationToken ct)
     {
         if (file.Length == 0 || !file.FileName.EndsWith(".onnx", StringComparison.OrdinalIgnoreCase))
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["file"] = ["aiOnnxRequired"] });
@@ -121,6 +122,14 @@ internal static class AiEndpoints
         {
             await using var stream = file.OpenReadStream();
             var info = await store.InstallAsync(id, display[..Math.Min(display.Length, 100)], stream, "upload", null, labelList, ct);
+            // Wie beim Download: ist noch kein (gültiges) Modell gewählt, gleich dieses nehmen
+            var settings = await db.SystemSettings.FindAsync([SystemSettings.SingletonId], ct);
+            if (settings is not null && store.Get(settings.AiModelId) is null)
+            {
+                settings.AiModelId = info.Id;
+                await db.SaveChangesAsync(ct);
+                changes.Notify();
+            }
             return Results.Ok(info);
         }
         catch (AiModelException ex)

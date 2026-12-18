@@ -143,6 +143,9 @@ public class AiTests
         var model = await upload.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Yolox", model.GetProperty("family").GetString());
         var id = model.GetProperty("id").GetString();
+        // Erstes Modell wird gleich ausgewählt
+        var overview = await admin.GetFromJsonAsync<JsonElement>("/api/ai");
+        Assert.Equal(id, overview.GetProperty("settings").GetProperty("modelId").GetString());
 
         (await admin.PutAsJsonAsync("/api/ai/settings", new { enabled = true, modelId = id, device = "Auto" })).EnsureSuccessStatusCode();
         JsonElement status = default;

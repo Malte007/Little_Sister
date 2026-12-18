@@ -37,6 +37,9 @@
 		>
 		{#if isAdmin}
 			<a href="/users" class:active={page.url.pathname.startsWith('/users')}>{t('nav.users')}</a>
+			<a href="/settings/ai" class:active={page.url.pathname.startsWith('/settings')}
+				>{t('nav.settings')}</a
+			>
 		{/if}
 	</nav>
 	<div class="right">
