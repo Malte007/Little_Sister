@@ -24,6 +24,9 @@
 	let fullscreen = $state(false);
 	const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled;
 
+	// Am Handy ist die Leiste unter dem Bild einklappbar und startet immer eingeklappt
+	let toolsOpen = $state(false);
+
 	function toggleFullscreen() {
 		if (document.fullscreenElement) document.exitFullscreen();
 		else stage?.requestFullscreen();
@@ -63,34 +66,47 @@
 			tabindex="-1"
 			ondblclick={(e) => e.stopPropagation()}
 		>
-			<ToggleButton
-				pressed={audio}
-				icon={audio ? 'soundOn' : 'soundOff'}
-				label={audio ? t('live.audioOn') : t('live.audioOff')}
-				onclick={() => (audio = !audio)}
-			/>
-			{#if hasAiBoxes(camera)}
+			<!-- Nur am Handy sichtbar: klappt die übrigen Knöpfe auf und zu -->
+			<button
+				type="button"
+				class="tool more"
+				aria-expanded={toolsOpen}
+				aria-controls="live-tools"
+				onclick={() => (toolsOpen = !toolsOpen)}
+			>
+				<Icon name="sliders" />{t('live.controls')}
+				<span class="chevron" class:up={toolsOpen}><Icon name="chevronDown" size={18} /></span>
+			</button>
+			<div class="extra" class:open={toolsOpen} id="live-tools">
 				<ToggleButton
-					pressed={aiBoxes.visible}
-					icon="boxes"
-					label={t('live.boxes')}
-					title={t('live.boxesHint')}
-					onclick={() => setAiBoxesVisible(!aiBoxes.visible)}
+					pressed={audio}
+					icon={audio ? 'soundOn' : 'soundOff'}
+					label={audio ? t('live.audioOn') : t('live.audioOff')}
+					onclick={() => (audio = !audio)}
 				/>
-			{/if}
-			{#if hasSub}
-				<ToggleButton
-					pressed={hd}
-					icon="hd"
-					label={t('live.hdShort')}
-					title={hd ? t('live.hd') : t('live.sd')}
-					onclick={() => (hd = !hd)}
-				/>
-			{/if}
-			<span class="divider" aria-hidden="true"></span>
-			<a class="button tool" href="/recordings?cameras={camera.id}">
-				<Icon name="clock" />{t('nav.recordings')}
-			</a>
+				{#if hasAiBoxes(camera)}
+					<ToggleButton
+						pressed={aiBoxes.visible}
+						icon="boxes"
+						label={t('live.boxes')}
+						title={t('live.boxesHint')}
+						onclick={() => setAiBoxesVisible(!aiBoxes.visible)}
+					/>
+				{/if}
+				{#if hasSub}
+					<ToggleButton
+						pressed={hd}
+						icon="hd"
+						label={t('live.hdShort')}
+						title={hd ? t('live.hd') : t('live.sd')}
+						onclick={() => (hd = !hd)}
+					/>
+				{/if}
+				<span class="divider" aria-hidden="true"></span>
+				<a class="button tool" href="/recordings?cameras={camera.id}">
+					<Icon name="clock" />{t('nav.recordings')}
+				</a>
+			</div>
 			{#if canFullscreen}
 				<button
 					type="button"
@@ -191,6 +207,21 @@
 		.stage:not(.fullscreen) .divider {
 			display: none;
 		}
+		.stage:not(.fullscreen) .more {
+			display: inline-flex;
+			flex: 1;
+			justify-content: flex-start;
+		}
+		.stage:not(.fullscreen) .extra {
+			display: none;
+			order: 3;
+			flex-basis: 100%;
+			flex-wrap: wrap;
+			gap: 0.5rem;
+		}
+		.stage:not(.fullscreen) .extra.open {
+			display: flex;
+		}
 		.stage:not(.fullscreen) .toolbar {
 			order: 2;
 			position: static;
@@ -206,6 +237,20 @@
 			--border: revert;
 			--bg-input: revert;
 		}
+	}
+	/* Auf großen Bildschirmen stehen alle Knöpfe in einer Reihe, der Klapp-Knopf fehlt */
+	.extra {
+		display: contents;
+	}
+	.more {
+		display: none;
+	}
+	.chevron {
+		display: inline-flex;
+		transition: rotate 0.2s var(--ease);
+	}
+	.chevron.up {
+		rotate: 180deg;
 	}
 	.divider {
 		flex: none;

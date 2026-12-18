@@ -11,7 +11,9 @@
 		fullscreenExit: 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5',
 		play: 'M7 4l13 8-13 8z',
 		pause: 'M6 5h4v14H6zM14 5h4v14h-4z',
-		close: 'M6 6l12 12M18 6L6 18'
+		close: 'M6 6l12 12M18 6L6 18',
+		chevronDown: 'M6 9l6 6 6-6',
+		sliders: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'
 	} as const;
 
 	export type IconName = keyof typeof paths;
