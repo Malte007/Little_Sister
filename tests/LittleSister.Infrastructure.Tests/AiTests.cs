@@ -210,10 +210,12 @@ public class AiTests
         }
     }
 
-    private static (AiMotionSource Source, CameraStatusRegistry Statuses) Create(FakePrefilter prefilter, FakeDetector detector, FakeFrames frames)
+    private static (AiMotionSource Source, CameraStatusRegistry Statuses) Create(
+        FakePrefilter prefilter, FakeDetector detector, FakeFrames frames, AiLiveDetections? live = null)
     {
         var statuses = new CameraStatusRegistry(TimeProvider.System);
-        return (new AiMotionSource(prefilter, detector, frames, statuses, TimeProvider.System, NullLogger<AiMotionSource>.Instance), statuses);
+        return (new AiMotionSource(prefilter, detector, frames, statuses, live ?? new AiLiveDetections(), TimeProvider.System,
+            NullLogger<AiMotionSource>.Instance), statuses);
     }
 
     private static async Task<bool> NextAsync(IAsyncEnumerator<bool> e, int seconds = 3)
@@ -238,15 +240,18 @@ public class AiTests
         prefilter.States.Writer.TryWrite(false);
         Assert.False(await NextAsync(e));
 
-        // Bewegung ohne Objekt: Bildquelle startet, aber keine Aufnahme
+        // Bewegung ohne Objekt: Bildquelle startet, aber keine Aufnahme (die Quelle arbeitet nur, solange jemand liest)
         prefilter.States.Writer.TryWrite(true);
+        var pending = e.MoveNextAsync().AsTask();
         await Task.Delay(500);
         Assert.Equal(1, frames.Started);
-        Assert.False(statuses.Get(camera.Id).Motion);
+        Assert.False(pending.IsCompleted);
 
         // Person erscheint → Bewegung
         detector.Label = "person";
-        Assert.True(await NextAsync(e));
+        Assert.Same(pending, await Task.WhenAny(pending, Task.Delay(3000)));
+        Assert.True(await pending);
+        Assert.True(e.Current);
         Assert.Equal("person", statuses.Get(camera.Id).AiObject);
 
         // Person weg, Bewegung vorbei → Ende nach Haltezeit
@@ -255,6 +260,67 @@ public class AiTests
         var watch = Stopwatch.StartNew();
         Assert.False(await NextAsync(e, 10));
         Assert.InRange(watch.Elapsed.TotalSeconds, 4, 8);
+    }
+
+    [Fact]
+    public async Task LiveBild_PrueftOhneBewegung_MeldetRahmen_LoestAberNichtAus()
+    {
+        var prefilter = new FakePrefilter();
+        var frames = new FakeFrames();
+        var live = new AiLiveDetections();
+        var received = new System.Collections.Concurrent.ConcurrentQueue<AiLiveFrame>();
+        live.Detected += (_, frame) => received.Enqueue(frame);
+        var (source, _) = Create(prefilter, new FakeDetector(), frames, live);
+        var camera = new Camera { MotionDetection = MotionDetection.Ai };
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await using var e = source.WatchAsync(camera, cts.Token).GetAsyncEnumerator(cts.Token);
+
+        prefilter.States.Writer.TryWrite(false);
+        Assert.False(await NextAsync(e));
+        // Ohne Bewegung bleibt die Bildquelle aus, bis jemand zuschaut
+        var move = e.MoveNextAsync().AsTask();
+        await Task.Delay(300);
+        Assert.Equal(0, frames.Started);
+
+        live.Watch("verbindung", camera.Id);
+        await Task.Delay(800);
+        Assert.Equal(1, frames.Started);
+        Assert.True(received.TryPeek(out var first));
+        var box = Assert.Single(first.Boxes);
+        Assert.Equal("person", box.Label);
+        Assert.True(box.Counts);
+
+        // Person im Bild, aber keine Bewegung: keine Aufnahme
+        await Task.Delay(1000);
+        Assert.False(move.IsCompleted);
+
+        // Zuschauer weg: Bildquelle stoppt
+        live.UnwatchAll("verbindung");
+        await Task.Delay(1500);
+        var count = received.Count;
+        await Task.Delay(500);
+        Assert.Equal(count, received.Count);
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => move);
+    }
+
+    [Fact]
+    public async Task StehendesObjekt_VerlaengertNichtEndlos()
+    {
+        var prefilter = new FakePrefilter();
+        var (source, _) = Create(prefilter, new FakeDetector(), new FakeFrames());
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using var e = source.WatchAsync(new Camera { MotionDetection = MotionDetection.Ai }, cts.Token).GetAsyncEnumerator(cts.Token);
+        prefilter.States.Writer.TryWrite(false);
+        Assert.False(await NextAsync(e));
+        prefilter.States.Writer.TryWrite(true);
+        Assert.True(await NextAsync(e));
+
+        // Bewegung endet, das Objekt (z. B. geparktes Auto) bleibt: Ende nach Nachlauf der Bewegung (10 s) plus Haltezeit (5 s)
+        prefilter.States.Writer.TryWrite(false);
+        var watch = Stopwatch.StartNew();
+        Assert.False(await NextAsync(e, 20));
+        Assert.InRange(watch.Elapsed.TotalSeconds, 12, 18);
     }
 
     [Fact]

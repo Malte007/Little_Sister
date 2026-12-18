@@ -237,7 +237,9 @@ Zustand in der Liste: **✓ Installiert** (grün), **⬇ Download verfügbar** (
 | Erweitert → Hauptstream für die KI | aus | höhere Auflösung für kleine Objekte, deutlich mehr Rechenzeit; Standard ist der Substream |
 | Erweitert → Vorprüfung | 50 | Empfindlichkeit der Bewegungserkennung, die die KI anstößt |
 
-Die Aufnahme endet 5 s nach der letzten passenden Erkennung plus Nachlauf. Weil erst geprüft wird, startet sie etwas später als bei reiner Bewegung; ein **Vorlauf** von einigen Sekunden sorgt dafür, dass der Anfang nicht fehlt. Ist die KI nicht verfügbar (ausgeschaltet, kein Modell, Fehler), nimmt die Kamera bei jeder Bewegung auf und die Kachel zeigt eine Warnung; nichts geht verloren.
+**Rahmen im Live-Bild:** Bei Kameras mit KI-Erkennung zeigen Kachel und Einzelansicht die erkannten Objekte als Rahmen mit Objektart und Sicherheit (Personen grün, Fahrzeuge orange, Tiere violett; gestrichelt = außerhalb des Erkennungsbereichs, löst nicht aus). Solange ein Live-Bild offen ist, prüft die KI diese Kamera auch ohne Bewegung; aufgenommen wird trotzdem nur bei Bewegung. In der Einzelansicht blendet **Rahmen an/aus** sie aus, die Wahl merkt sich der Browser. Mehr **Bilder pro Sekunde** (Erweitert) lassen die Rahmen flüssiger folgen.
+
+Die Aufnahme endet 5 s nach der letzten passenden Erkennung plus Nachlauf. Ein Objekt verlängert sie nur während einer Bewegung und bis 10 s danach; ein geparktes Auto hält die Aufnahme also nicht endlos offen. Weil erst geprüft wird, startet sie etwas später als bei reiner Bewegung; ein **Vorlauf** von einigen Sekunden sorgt dafür, dass der Anfang nicht fehlt. Ist die KI nicht verfügbar (ausgeschaltet, kein Modell, Fehler), nimmt die Kamera bei jeder Bewegung auf und die Kachel zeigt eine Warnung; nichts geht verloren.
 
 **Hardware:**
 

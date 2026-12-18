@@ -311,6 +311,23 @@ export interface AiOverview {
 	gpu: { node: string | null; accessible: boolean; groupId: number | null };
 }
 
+/** Rahmen der KI im Live-Bild, relativ zum Bild (0–1); counts = würde eine Aufnahme auslösen. */
+export interface AiLiveBox {
+	label: string;
+	confidence: number;
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	counts: boolean;
+}
+
+/** Ergebnis eines von der KI geprüften Bildes (leere Liste = nichts erkannt). */
+export interface AiLiveFrame {
+	timeUtc: string;
+	boxes: AiLiveBox[];
+}
+
 /** Eintrag der Modellauswahl; state zeigt, ob es installiert oder herunterladbar ist. */
 export interface AiModel {
 	id: string;

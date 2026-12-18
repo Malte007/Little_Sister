@@ -24,6 +24,12 @@ public sealed class AiTrigger
         detections.Where(d => objects.Contains(d.Label)).OrderByDescending(d => d.Confidence)
             .FirstOrDefault(d => Overlap(d, zones) >= minOverlap);
 
+    /// <summary>Rahmen der gewählten Objektarten für das Live-Bild, mit der Angabe, ob sie auslösen würden.</summary>
+    public IReadOnlyList<AiLiveBox> Boxes(IEnumerable<Detection> detections) =>
+        detections.Where(d => objects.Contains(d.Label))
+            .Select(d => new AiLiveBox(d.Label, d.Confidence, d.X, d.Y, d.Width, d.Height, Overlap(d, zones) >= minOverlap))
+            .ToList();
+
     /// <summary>Anteil (0–1) der Rahmenfläche, der in aktiven Feldern des Rasters liegt; ohne Bereiche 1.</summary>
     public static float Overlap(Detection d, string? zones)
     {

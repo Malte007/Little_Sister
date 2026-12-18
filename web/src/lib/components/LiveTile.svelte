@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Kachel im Live-Raster: Bild, Name und Aufnahmezustand; Klick öffnet die Einzelansicht
 	import type { Camera } from '#lib/api.js';
+	import { hasAiBoxes } from '#lib/live/ai-boxes.svelte.js';
 	import { statusOf } from '#lib/live/status.svelte.js';
 	import LiveVideo from './LiveVideo.svelte';
 	import StatusPill from './StatusPill.svelte';
@@ -10,7 +11,12 @@
 </script>
 
 <a class="tile card" href="/live/{camera.id}">
-	<LiveVideo cameraId={camera.id} rotation={camera.rotation} onlyWhenVisible />
+	<LiveVideo
+		cameraId={camera.id}
+		rotation={camera.rotation}
+		ai={hasAiBoxes(camera)}
+		onlyWhenVisible
+	/>
 	<div class="caption">
 		<strong>{camera.name}</strong>
 		<StatusPill state={camera.recordingEnabled ? status.state : 'Idle'} motion={status.motion} />

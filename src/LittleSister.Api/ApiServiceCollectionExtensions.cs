@@ -77,6 +77,7 @@ internal static class ApiServiceCollectionExtensions
         // Kamerastatus live an die Oberfläche
         services.AddSignalR();
         services.AddHostedService<StatusBroadcaster>();
+        services.AddHostedService<AiLiveBroadcaster>();
         return services;
     }
 }
