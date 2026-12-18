@@ -37,6 +37,21 @@ public sealed class Camera
     /// <summary>Erkennungsbereiche für die Bilderkennung (siehe <see cref="Cameras.MotionZones"/>); null = ganzes Bild.</summary>
     public string? MotionZones { get; set; }
 
+    /// <summary>KI-Erkennung: Objektarten (COCO-Namen, kommagetrennt), die eine Aufnahme auslösen.</summary>
+    public string AiObjects { get; set; } = AiDefaults.Objects;
+
+    /// <summary>KI-Erkennung: Mindestsicherheit als Stufe (niedrig/mittel/hoch).</summary>
+    public AiSensitivity AiSensitivity { get; set; } = AiSensitivity.Medium;
+
+    /// <summary>KI-Erkennung: geprüfte Bilder pro Sekunde während einer Bewegung.</summary>
+    public int AiFramesPerSecond { get; set; } = AiDefaults.FramesPerSecond;
+
+    /// <summary>KI-Erkennung: Mindestanteil (Prozent) des Rahmens, der im Erkennungsbereich liegen muss.</summary>
+    public int AiMinOverlapPercent { get; set; } = AiDefaults.MinOverlapPercent;
+
+    /// <summary>KI-Erkennung: Hauptstream statt Substream prüfen (erkennt Kleines besser, kostet mehr).</summary>
+    public bool AiUseMainStream { get; set; }
+
     /// <summary>Bei Bewegung: so viele Sekunden vor dem Ereignis aufheben.</summary>
     public int PreRollSeconds { get; set; } = 10;
 
@@ -76,4 +91,41 @@ public enum MotionDetection
     Video,
     /// <summary>Die Kamera meldet Bewegung per ONVIF-Ereignis.</summary>
     Onvif,
+    /// <summary>Bilderkennung als Vorfilter, danach prüft die KI, ob ein gewähltes Objekt im Bild ist.</summary>
+    Ai,
+}
+
+/// <summary>Stufen der Mindestsicherheit für die KI-Erkennung.</summary>
+public enum AiSensitivity
+{
+    /// <summary>Nur sehr sichere Erkennungen (70 %): wenige Fehlalarme.</summary>
+    Low,
+    /// <summary>Ausgewogen (50 %).</summary>
+    Medium,
+    /// <summary>Auch unsichere Erkennungen (35 %): verpasst weniger, mehr Fehlalarme.</summary>
+    High,
+}
+
+/// <summary>Startwerte und Grenzen der KI-Einstellungen je Kamera (Pflichtenheft F05–F08).</summary>
+public static class AiDefaults
+{
+    /// <summary>Personen und Fahrzeuge.</summary>
+    public const string Objects = "person,car,truck,bus,motorcycle,bicycle";
+    public const int FramesPerSecond = 2, MinFramesPerSecond = 1, MaxFramesPerSecond = 10;
+
+    /// <summary>Mindestens so viele Bilder pro Sekunde, solange jemand das Live-Bild ansieht (Rahmen folgen flüssiger).</summary>
+    public const int LiveFramesPerSecond = 5;
+    public const int MinOverlapPercent = 30;
+
+    /// <summary>Mindestsicherheit (0–1) je Stufe.</summary>
+    public static float MinConfidence(AiSensitivity sensitivity) => sensitivity switch
+    {
+        AiSensitivity.Low => 0.70f,
+        AiSensitivity.High => 0.35f,
+        _ => 0.50f,
+    };
+
+    /// <summary>Zerlegt die gespeicherte Liste in einzelne Objektarten.</summary>
+    public static IReadOnlyList<string> ParseObjects(string? objects) =>
+        (objects ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
 }

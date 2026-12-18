@@ -9,6 +9,7 @@ using LittleSister.Infrastructure;
 using LittleSister.Infrastructure.Live;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LittleSister.Api.Tests;
 
@@ -202,6 +203,47 @@ public class LiveTests
         var (receivedId, receivedStatus) = await received.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(cameraId, receivedId);
         Assert.Equal("Idle", receivedStatus.GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task KiRahmen_NurAnZuschauer_UndAbmeldenBeimTrennen()
+    {
+        using var factory = new LittleSisterFactory();
+        await factory.CreateAdminClientAsync();
+        var token = await factory.LoginTokenAsync();
+        var live = factory.Services.GetRequiredService<LittleSister.Infrastructure.Ai.AiLiveDetections>();
+        var cameraId = Guid.NewGuid();
+
+        var received = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hub = new HubConnectionBuilder()
+            .WithUrl(new Uri(factory.Server.BaseAddress, "/api/hubs/status"), o =>
+            {
+                o.HttpMessageHandlerFactory = _ => factory.Server.CreateHandler();
+                o.Transports = HttpTransportType.LongPolling;
+                o.AccessTokenProvider = () => Task.FromResult<string?>(token);
+            })
+            .Build();
+        hub.On<Guid, JsonElement>("detections", (id, frame) =>
+        {
+            if (id == cameraId)
+                received.TrySetResult(frame);
+        });
+        await hub.StartAsync();
+        await hub.InvokeAsync("WatchAi", cameraId);
+        Assert.True(live.IsWatched(cameraId));
+
+        live.Publish(cameraId, new LittleSister.Infrastructure.Ai.AiLiveFrame(DateTimeOffset.UtcNow,
+            [new LittleSister.Infrastructure.Ai.AiLiveBox("person", 0.87f, 0.1f, 0.2f, 0.3f, 0.4f, true)]));
+        var frame = await received.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var box = frame.GetProperty("boxes")[0];
+        Assert.Equal("person", box.GetProperty("label").GetString());
+        Assert.True(box.GetProperty("counts").GetBoolean());
+
+        // Verbindung weg: Kamera gilt nicht mehr als angesehen
+        await hub.DisposeAsync();
+        for (var i = 0; i < 50 && live.IsWatched(cameraId); i++)
+            await Task.Delay(100);
+        Assert.False(live.IsWatched(cameraId));
     }
 
     [Fact]

@@ -109,7 +109,7 @@ public sealed class RetentionService(
         if (deleted > 0)
             logger.LogInformation("Ringspeicher: {Count} Segment(e) gelöscht", deleted);
 
-        // 4) Ereignisse ohne Aufnahme mehr dazu: deutlich älter als die älteste Aufnahme, oder älter als die maximale Aufbewahrung.
+        // 4) Ereignisse und KI-Rahmen ohne Aufnahme mehr dazu: deutlich älter als die älteste Aufnahme, oder älter als die maximale Aufbewahrung.
         //    Der Abstand schützt Ereignisse, deren Aufnahme erst kurz nach dem Ende der Bewegung begann.
         foreach (var camera in await db.Cameras.AsNoTracking().ToListAsync(ct))
         {
@@ -120,6 +120,8 @@ public sealed class RetentionService(
                 continue;
             var before = oldest is { } o && cutoff is { } c ? (o > c ? o : c) : (oldest ?? cutoff)!.Value;
             await db.Events.Where(e => e.CameraId == camera.Id && e.EndUtc != null && e.EndUtc < before).ExecuteDeleteAsync(ct);
+            // KI-Rahmen gehören zu den Aufnahmen und verschwinden mit ihnen (Pflichtenheft F14)
+            await db.AiDetections.Where(d => d.CameraId == camera.Id && d.TimeUtc < before).ExecuteDeleteAsync(ct);
         }
         return deleted;
     }

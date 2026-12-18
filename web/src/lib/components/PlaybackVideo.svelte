@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Spielt die Aufnahmen eines Tages per HLS ab (hls.js, auf Apple-Geräten ohne MSE nativ).
 	// Eine Drehung steht als Markierung in den Dateien; der Browser dreht beim Abspielen selbst.
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type Hls from 'hls.js';
@@ -14,7 +14,9 @@
 		playing = false,
 		ontime,
 		onended,
-		onblocked
+		onblocked,
+		aspect = $bindable(),
+		children
 	}: {
 		/** Adresse der Playlist */
 		src: string;
@@ -30,6 +32,10 @@
 		onended?: () => void;
 		/** Der Browser hat das Abspielen verweigert (z. B. Autoplay-Sperre) */
 		onblocked?: () => void;
+		/** Seitenverhältnis des Videos, wie der Browser es anzeigt (für Rahmen darüber) */
+		aspect?: number;
+		/** Darüber gelegte Inhalte, z. B. KI-Rahmen */
+		children?: Snippet;
 	} = $props();
 
 	let video: HTMLVideoElement;
@@ -146,6 +152,12 @@
 		onseeking={() => (waiting = true)}
 		onseeked={() => (waiting = false)}
 		onloadeddata={() => (waiting = false)}
+		onloadedmetadata={() => {
+			if (video.videoWidth && video.videoHeight) aspect = video.videoWidth / video.videoHeight;
+		}}
+		onresize={() => {
+			if (video.videoWidth && video.videoHeight) aspect = video.videoWidth / video.videoHeight;
+		}}
 		onplaying={() => (waiting = false)}
 		oncanplay={() => {
 			waiting = false;
@@ -157,6 +169,7 @@
 		}}
 		onended={() => onended?.()}
 	></video>
+	{#if !idle && !failed}{@render children?.()}{/if}
 	{#if idle}
 		<div class="overlay dim" transition:fade={{ duration: 200 }}>
 			<span class="note">{t('playback.noRecordingNow')}</span>

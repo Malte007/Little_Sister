@@ -49,6 +49,12 @@
 			motionDetection: 'Video',
 			motionSensitivity: 50,
 			motionZones: null,
+			// KI-Startwerte wie im Backend: Personen und Fahrzeuge, mittel, 2 Bilder/s, 30 %
+			aiObjects: ['person', 'car', 'truck', 'bus', 'motorcycle', 'bicycle'],
+			aiSensitivity: 'Medium',
+			aiFramesPerSecond: 2,
+			aiMinOverlapPercent: 30,
+			aiUseMainStream: false,
 			quotaGb: 200,
 			maxRetentionDays: null,
 			rotation: 0

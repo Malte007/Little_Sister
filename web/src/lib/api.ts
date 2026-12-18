@@ -113,8 +113,11 @@ export type CameraState = 'Idle' | 'Standby' | 'Connecting' | 'Recording' | 'Err
 /** Off = keine Aufnahme, Continuous = rund um die Uhr, Motion = nur bei Bewegung */
 export type RecordingMode = 'Off' | 'Continuous' | 'Motion';
 
-/** Video = Little Sister erkennt Bewegung im Bild, Onvif = die Kamera meldet sie */
-export type MotionDetection = 'Video' | 'Onvif';
+/** Video = Little Sister erkennt Bewegung im Bild, Onvif = die Kamera meldet sie, Ai = Bild plus KI-Objekterkennung */
+export type MotionDetection = 'Video' | 'Onvif' | 'Ai';
+
+/** Mindestsicherheit der KI: Low = 70 %, Medium = 50 %, High = 35 % */
+export type AiSensitivity = 'Low' | 'Medium' | 'High';
 
 export interface CameraStatus {
 	state: CameraState;
@@ -128,6 +131,10 @@ export interface CameraStatus {
 	/** Läuft gerade eine Bewegung? */
 	motion: boolean;
 	lastMotionUtc: string | null;
+	/** KI-Erkennung nicht verfügbar (es zählt jede Bewegung), z. B. "aiNoModel" */
+	aiError: string | null;
+	/** Objektart, die gerade die Aufnahme auslöst, z. B. "person" */
+	aiObject: string | null;
 }
 
 /** Ob die Live-Ansicht bereitsteht; error z. B. "go2rtcMissing". */
@@ -156,6 +163,15 @@ export interface Camera {
 	motionSensitivity: number;
 	/** Erkennungsbereiche: 16×12 Felder '0'/'1', zeilenweise; null = ganzes Bild */
 	motionZones: string | null;
+	/** KI: auslösende Objektarten (COCO-Namen) */
+	aiObjects: string[];
+	aiSensitivity: AiSensitivity;
+	/** KI: geprüfte Bilder pro Sekunde während einer Bewegung (1–10) */
+	aiFramesPerSecond: number;
+	/** KI: Mindestanteil des Rahmens im Erkennungsbereich in Prozent (1–100) */
+	aiMinOverlapPercent: number;
+	/** KI: Hauptstream statt Substream prüfen */
+	aiUseMainStream: boolean;
 	quotaGb: number;
 	maxRetentionDays: number | null;
 	/** Drehung im Uhrzeigersinn: 0, 90, 180 oder 270 */
@@ -186,6 +202,15 @@ export interface CameraInput {
 	motionDetection: MotionDetection;
 	motionSensitivity: number;
 	motionZones: string | null;
+	/** KI: auslösende Objektarten (COCO-Namen) */
+	aiObjects: string[];
+	aiSensitivity: AiSensitivity;
+	/** KI: geprüfte Bilder pro Sekunde während einer Bewegung (1–10) */
+	aiFramesPerSecond: number;
+	/** KI: Mindestanteil des Rahmens im Erkennungsbereich in Prozent (1–100) */
+	aiMinOverlapPercent: number;
+	/** KI: Hauptstream statt Substream prüfen */
+	aiUseMainStream: boolean;
 	quotaGb: number;
 	maxRetentionDays: number | null;
 	rotation: number;
@@ -247,10 +272,86 @@ export interface RecordingDay {
 	toUtc: string;
 	/** Abspielbare Segmente in Playlist-Reihenfolge; thumbnails = Bilder im Bildstreifen */
 	segments: { id: number; startUtc: string; endUtc: string; thumbnails: number }[];
-	/** Ereignisse wie Bewegung; endUtc null = läuft noch */
-	events: { startUtc: string; endUtc: string | null; kind: string }[];
+	/** Ereignisse wie Bewegung; endUtc null = läuft noch; objects = von der KI erkannte, auslösende Objektarten */
+	events: { startUtc: string; endUtc: string | null; kind: string; objects: string[] }[];
 	previousDate: string | null;
 	nextDate: string | null;
 	/** Abstand der Vorschaubilder in Sekunden; 0 = vom Admin ausgeschaltet */
 	thumbnailSeconds: number;
+}
+
+/** Zustand der KI: Off, Loading, Ready oder Unavailable (Grund in reason). */
+export interface AiStatus {
+	state: 'Off' | 'Loading' | 'Ready' | 'Unavailable';
+	reason: string | null;
+	modelId: string | null;
+	modelName: string | null;
+	/** Genutzte Hardware: "GPU" (Intel-Grafik), "CPU" oder "External" (KI-Server, deviceName = Adresse) */
+	device: string | null;
+	deviceName: string | null;
+	/** Grund, warum die Grafik nicht genutzt wird, z. B. "gpuFailed" */
+	fallbackReason: string | null;
+	averageMs: number | null;
+}
+
+export interface AiSettings {
+	enabled: boolean;
+	modelId: string | null;
+	/** "Auto", "GPU" oder "CPU" */
+	device: string;
+	/** Wo die KI rechnet: "Builtin" (in Little Sister) oder "External" (KI-Server, KServe V2) */
+	engine: 'Builtin' | 'External';
+	externalUrl: string | null;
+	externalModel: string | null;
+}
+
+export interface AiOverview {
+	settings: AiSettings;
+	status: AiStatus;
+	/** Sind die OpenVINO-Bibliotheken vorhanden? */
+	runtimeAvailable: boolean;
+	devices: { id: string; name: string }[];
+	/** Grafik-Renderknoten: node null = kein Gerät sichtbar; groupId für --group-add */
+	gpu: { node: string | null; accessible: boolean; groupId: number | null };
+}
+
+/** Rahmen der KI im Live-Bild, relativ zum Bild (0–1); counts = würde eine Aufnahme auslösen. */
+export interface AiLiveBox {
+	label: string;
+	confidence: number;
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	counts: boolean;
+}
+
+/** Ergebnis eines von der KI geprüften Bildes (leere Liste = nichts erkannt). */
+/** Ergebnis des Testknopfs (F16): Bild als data:-URL, Rahmen und Rechenzeit */
+export interface AiTestResult {
+	image: string;
+	boxes: AiLiveBox[];
+	milliseconds: number;
+}
+
+export interface AiLiveFrame {
+	timeUtc: string;
+	boxes: AiLiveBox[];
+}
+
+/** Eintrag der Modellauswahl; state zeigt, ob es installiert oder herunterladbar ist. */
+export interface AiModel {
+	id: string;
+	name: string;
+	state: 'Installed' | 'Available' | 'Offline' | 'Unknown';
+	/** fast, balanced, accurate, veryAccurate; null = eigenes Modell */
+	size: string | null;
+	recommended: boolean;
+	family: string | null;
+	approxMegabytes: number | null;
+	sizeBytes: number | null;
+	license: string | null;
+	homepage: string | null;
+	source: string | null;
+	download: { received: number; total: number | null; done: boolean; error: string | null } | null;
 }

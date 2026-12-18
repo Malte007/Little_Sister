@@ -6,6 +6,9 @@
 	import { goto, invalidate } from '$app/navigation';
 	import PlaybackVideo from '#lib/components/PlaybackVideo.svelte';
 	import Timeline from '#lib/components/Timeline.svelte';
+	import AiBoxOverlay from '#lib/components/AiBoxOverlay.svelte';
+	import { aiBoxes, hasAiBoxes, setAiBoxesVisible } from '#lib/live/ai-boxes.svelte.js';
+	import { PlaybackDetections } from '#lib/playback/detections.svelte.js';
 	import { i18n, t } from '#lib/i18n/index.svelte.js';
 	import {
 		buildMap,
@@ -40,7 +43,8 @@
 		days.map((d) =>
 			d.events.map((e) => ({
 				start: Date.parse(e.startUtc),
-				end: e.endUtc ? Date.parse(e.endUtc) : Date.now()
+				end: e.endUtc ? Date.parse(e.endUtc) : Date.now(),
+				objects: e.objects ?? []
 			}))
 		)
 	);
@@ -76,6 +80,24 @@
 	const rows = $derived(Math.ceil(cams.length / columns));
 
 	const players: Record<string, ReturnType<typeof PlaybackVideo> | undefined> = $state({});
+
+	// KI-Rahmen (F15): je Kamera die gespeicherten Erkennungen, Seitenverhältnis des angezeigten Videos
+	const detections = new Map<string, PlaybackDetections>();
+	function detectionsOf(id: string): PlaybackDetections {
+		let d = detections.get(id);
+		if (!d) detections.set(id, (d = new PlaybackDetections(id)));
+		return d;
+	}
+	const aspects: Record<string, number> = $state({});
+	/** Der Browser dreht das Video selbst und meldet die gedrehte Größe; die Rahmen brauchen die ungedrehte */
+	function sourceAspect(id: string, rotation: number): number {
+		const shown = aspects[id] ?? 16 / 9;
+		return rotation === 90 || rotation === 270 ? 1 / shown : shown;
+	}
+	// Knopf „Rahmen an/aus“ nur bei Kameras mit KI-Erkennung oder gespeicherten KI-Ereignissen
+	const showBoxToggle = $derived(
+		cams.some(hasAiBoxes) || days.some((d) => d.events.some((e) => e.objects?.length))
+	);
 	let playing = $state(true);
 	let rate = $state(1);
 	let audioCamera = $state<string | null>(null);
@@ -356,7 +378,16 @@
 							ontime={(m) => onTime(cam.id, m)}
 							onended={() => ended(cam.id)}
 							onblocked={() => (playing = false)}
-						/>
+							bind:aspect={aspects[cam.id]}
+						>
+							{#if aiBoxes.visible && position !== null}
+								<AiBoxOverlay
+									boxes={detectionsOf(cam.id).at(position)}
+									aspect={sourceAspect(cam.id, cam.rotation)}
+									rotation={cam.rotation}
+								/>
+							{/if}
+						</PlaybackVideo>
 					{/key}
 				{:else}
 					<div class="empty">
@@ -378,6 +409,15 @@
 					<button class:active={rate === r} onclick={() => (rate = r)}>{r}×</button>
 				{/each}
 			</div>
+			{#if showBoxToggle}
+				<button
+					class="secondary boxes"
+					aria-pressed={aiBoxes.visible}
+					onclick={() => setAiBoxesVisible(!aiBoxes.visible)}
+				>
+					{aiBoxes.visible ? t('live.boxesOn') : t('live.boxesOff')}
+				</button>
+			{/if}
 			{#if eventStarts.length > 0}
 				<div class="segmented events" role="group" aria-label={t('playback.motion')}>
 					{#each [-1, 1] as const as dir (dir)}

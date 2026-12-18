@@ -3,6 +3,7 @@
 	import LiveVideo from '#lib/components/LiveVideo.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { aiBoxes, hasAiBoxes, setAiBoxesVisible } from '#lib/live/ai-boxes.svelte.js';
 	import { statusOf } from '#lib/live/status.svelte.js';
 	import type { PageProps } from './$types';
 
@@ -42,6 +43,15 @@
 				<button class:active={hd} onclick={() => (hd = true)}>{t('live.hd')}</button>
 			</div>
 		{/if}
+		{#if hasAiBoxes(camera)}
+			<button
+				class="secondary"
+				onclick={() => setAiBoxesVisible(!aiBoxes.visible)}
+				aria-pressed={aiBoxes.visible}
+			>
+				{aiBoxes.visible ? t('live.boxesOn') : t('live.boxesOff')}
+			</button>
+		{/if}
 		<button class="secondary" onclick={() => (audio = !audio)} aria-pressed={audio}>
 			{audio ? t('live.audioOn') : t('live.audioOff')}
 		</button>
@@ -63,7 +73,13 @@
 	>
 		<!-- Neu aufbauen, wenn die Auflösung wechselt -->
 		{#key hd}
-			<LiveVideo cameraId={camera.id} hd={hasSub && hd} {audio} rotation={camera.rotation} />
+			<LiveVideo
+				cameraId={camera.id}
+				hd={hasSub && hd}
+				{audio}
+				rotation={camera.rotation}
+				ai={hasAiBoxes(camera)}
+			/>
 		{/key}
 	</div>
 {:else}

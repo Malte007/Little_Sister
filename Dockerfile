@@ -25,14 +25,23 @@ RUN dotnet publish src/LittleSister.Api/LittleSister.Api.csproj \
 # 3) go2rtc für die Live-Ansicht (MIT-Lizenz); Version hier und in der CI gemeinsam anheben
 FROM alexxit/go2rtc:1.9.14 AS go2rtc
 
-# 4) Schlankes Laufzeit-Image mit ffmpeg für die Aufnahme und go2rtc für die Live-Ansicht
+# 4) OpenVINO für die optionale KI-Erkennung (Apache 2.0); Version in scripts/fetch-openvino.sh
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS openvino
+COPY scripts/fetch-openvino.sh /fetch-openvino.sh
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends unzip \
+    && bash /fetch-openvino.sh /openvino
+
+# 5) Schlankes Laufzeit-Image mit ffmpeg für die Aufnahme, go2rtc für die Live-Ansicht
+#    und dem OpenCL-Treiber, damit die KI die Intel-Grafik nutzen kann (/dev/dri durchreichen)
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
+    && apt-get install -y --no-install-recommends ffmpeg intel-opencl-icd \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=go2rtc /usr/local/bin/go2rtc /usr/local/bin/go2rtc
 WORKDIR /app
 COPY --from=backend /app ./
+COPY --from=openvino /openvino ./openvino
 COPY --from=web /src/web/build ./wwwroot
 COPY LICENSE THIRD-PARTY-NOTICES ./
 

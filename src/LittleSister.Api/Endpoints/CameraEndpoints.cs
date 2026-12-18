@@ -34,7 +34,9 @@ internal static class CameraEndpoints
     /// <summary>Eingaben beim Anlegen/Ändern. Passwort null beim Ändern = unverändert lassen.</summary>
     /// <param name="RecordingEnabled">Ältere Form: nur ohne <paramref name="RecordingMode"/> ausgewertet (an = Dauerhaft).</param>
     /// <param name="RecordingMode">"Off", "Continuous" oder "Motion".</param>
-    /// <param name="MotionDetection">"Video" (Standard) oder "Onvif".</param>
+    /// <param name="MotionDetection">"Video" (Standard), "Onvif" oder "Ai" (KI-Erkennung mit Bilderkennung als Vorfilter).</param>
+    /// <param name="AiObjects">KI: auslösende Objektarten (COCO-Namen); null = Personen und Fahrzeuge.</param>
+    /// <param name="AiSensitivity">KI: "Low", "Medium" (Standard) oder "High".</param>
     /// <param name="MotionZones">Erkennungsbereiche als 16×12-Raster aus '0'/'1'; null = ganzes Bild.</param>
     internal sealed record CameraRequest(
         string Name,
@@ -54,7 +56,12 @@ internal static class CameraEndpoints
         int PostRollSeconds = 30,
         string? MotionDetection = null,
         int MotionSensitivity = 50,
-        string? MotionZones = null)
+        string? MotionZones = null,
+        IReadOnlyList<string>? AiObjects = null,
+        string? AiSensitivity = null,
+        int AiFramesPerSecond = AiDefaults.FramesPerSecond,
+        int AiMinOverlapPercent = AiDefaults.MinOverlapPercent,
+        bool AiUseMainStream = false)
     {
         /// <summary>Gewählter Modus; null bei unbekanntem Wert.</summary>
         public RecordingMode? Mode => RecordingMode is null
@@ -67,6 +74,15 @@ internal static class CameraEndpoints
             ? Core.Cameras.MotionDetection.Video
             : Enum.GetValues<MotionDetection>().Cast<MotionDetection?>()
                 .FirstOrDefault(m => m.ToString()!.Equals(MotionDetection, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>Gewählte KI-Stufe; null bei unbekanntem Wert.</summary>
+        public AiSensitivity? AiLevel => AiSensitivity is null
+            ? Core.Cameras.AiSensitivity.Medium
+            : Enum.GetValues<AiSensitivity>().Cast<AiSensitivity?>()
+                .FirstOrDefault(m => m.ToString()!.Equals(AiSensitivity, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>Objektarten als gespeicherte Liste.</summary>
+        public string AiObjectList => AiObjects is null ? AiDefaults.Objects : string.Join(',', AiObjects.Select(o => o.Trim()).Where(o => o.Length > 0).Distinct());
     }
 
     /// <summary>Exportdatei mit Kamera-Konfigurationen; ohne Aufnahmen und Ereignisse, Passwörter nur auf Wunsch (Klartext).</summary>
@@ -78,19 +94,22 @@ internal static class CameraEndpoints
     internal sealed record ImportedCamera(Guid Id, string Name, bool NeedsPassword);
 
     internal const string ExportFormat = "little-sister-cameras";
-    internal const int ExportVersion = 1;
+    /// <summary>Version 2: mit KI-Einstellungen je Kamera; Version 1 wird weiter gelesen (Startwerte).</summary>
+    internal const int ExportVersion = 2;
 
     internal sealed record StorageUsage(long UsedBytes, int SegmentCount, DateTimeOffset? OldestUtc, DateTimeOffset? NewestUtc, double? EstimatedDays);
 
     /// <param name="Events">Verbindung zur Bewegungserkennung: None, Connecting, Connected, Error.</param>
     /// <param name="Motion">Läuft gerade eine Bewegung?</param>
+    /// <param name="AiError">KI-Erkennung nicht verfügbar (Rückfall: jede Bewegung zählt), z. B. "aiNoModel".</param>
+    /// <param name="AiObject">Objektart, die gerade die Aufnahme auslöst.</param>
     internal sealed record CameraStatusDto(
         string State, DateTimeOffset SinceUtc, string? LastError, int Restarts, DateTimeOffset? LastSegmentUtc,
-        string Events, string? EventError, bool Motion, DateTimeOffset? LastMotionUtc)
+        string Events, string? EventError, bool Motion, DateTimeOffset? LastMotionUtc, string? AiError, string? AiObject)
     {
         public static CameraStatusDto From(CameraStatus s) => new(
             s.State.ToString(), s.SinceUtc, s.LastError, s.Restarts, s.LastSegmentUtc,
-            s.Events.ToString(), s.EventError, s.Motion, s.LastMotionUtc);
+            s.Events.ToString(), s.EventError, s.Motion, s.LastMotionUtc, s.AiError, s.AiObject);
     }
 
     /// <summary>Kamera für die Oberfläche; das Passwort wird nie ausgeliefert, nur ob eines gesetzt ist.</summary>
@@ -98,7 +117,8 @@ internal static class CameraEndpoints
         Guid Id, string Name, string MainStreamUrl, string? SubStreamUrl, string? Username, bool HasPassword,
         string? OnvifAddress, string? Manufacturer, string? Model, bool RecordingEnabled, double QuotaGb, int? MaxRetentionDays,
         int Rotation, string RecordingMode, int PreRollSeconds, int PostRollSeconds, string MotionDetection, int MotionSensitivity,
-        string? MotionZones, CameraStatusDto Status, StorageUsage Storage);
+        string? MotionZones, IReadOnlyList<string> AiObjects, string AiSensitivity, int AiFramesPerSecond, int AiMinOverlapPercent,
+        bool AiUseMainStream, CameraStatusDto Status, StorageUsage Storage);
 
     internal sealed record TestStreamRequest(string Url, string? Username, string? Password, Guid? CameraId);
 
@@ -206,7 +226,8 @@ internal static class CameraEndpoints
         var file = new CameraExportFile(ExportFormat, ExportVersion, time.GetUtcNow(), [.. cameras.Select(c => new CameraRequest(
             c.Name, c.MainStreamUrl, c.SubStreamUrl, c.Username, includePasswords == true ? credentials.Unprotect(c.ProtectedPassword) : null, c.OnvifAddress, c.Manufacturer, c.Model,
             c.RecordingEnabled, c.QuotaGb, c.MaxRetentionDays, c.Rotation, c.RecordingMode.ToString(), c.PreRollSeconds,
-            c.PostRollSeconds, c.MotionDetection.ToString(), c.MotionSensitivity, c.MotionZones))]);
+            c.PostRollSeconds, c.MotionDetection.ToString(), c.MotionSensitivity, c.MotionZones, AiDefaults.ParseObjects(c.AiObjects),
+            c.AiSensitivity.ToString(), c.AiFramesPerSecond, c.AiMinOverlapPercent, c.AiUseMainStream))]);
         return Results.Ok(file);
     }
 
@@ -285,6 +306,7 @@ internal static class CameraEndpoints
         db.Segments.RemoveRange(delete);
         await db.SaveChangesAsync(ct);
         await db.Events.Where(e => e.CameraId == id && e.EndUtc != null).ExecuteDeleteAsync(ct);
+        await db.AiDetections.Where(d => d.CameraId == id).ExecuteDeleteAsync(ct);
         foreach (var segment in delete)
             SegmentFileCleanup.Delete(segment, logger);
 
@@ -357,7 +379,10 @@ internal static class CameraEndpoints
         };
         var errors = CameraValidator.Validate(normalized.Name, main, sub, r.QuotaGb, r.MaxRetentionDays, r.Rotation,
             r.Mode ?? RecordingMode.Off, normalized.OnvifAddress, r.PreRollSeconds, r.PostRollSeconds,
-            r.Detection ?? MotionDetection.Video, r.MotionSensitivity, normalized.MotionZones);
+            r.Detection ?? MotionDetection.Video, r.MotionSensitivity, normalized.MotionZones,
+            normalized.AiObjectList, r.AiFramesPerSecond, r.AiMinOverlapPercent);
+        if (r.AiLevel is null)
+            errors["aiSensitivity"] = ["invalidAiSensitivity"];
         if (r.Mode is null)
             errors["recordingMode"] = ["invalidRecordingMode"];
         if (r.Detection is null)
@@ -382,6 +407,11 @@ internal static class CameraEndpoints
         camera.MotionDetection = r.Detection!.Value;
         camera.MotionSensitivity = r.MotionSensitivity;
         camera.MotionZones = r.MotionZones;
+        camera.AiObjects = r.AiObjectList;
+        camera.AiSensitivity = r.AiLevel!.Value;
+        camera.AiFramesPerSecond = r.AiFramesPerSecond;
+        camera.AiMinOverlapPercent = r.AiMinOverlapPercent;
+        camera.AiUseMainStream = r.AiUseMainStream;
         camera.QuotaGb = r.QuotaGb;
         camera.MaxRetentionDays = r.MaxRetentionDays;
         camera.Rotation = r.Rotation;
@@ -394,6 +424,7 @@ internal static class CameraEndpoints
             c.Id, c.Name, c.MainStreamUrl, c.SubStreamUrl, c.Username, c.ProtectedPassword is not null,
             c.OnvifAddress, c.Manufacturer, c.Model, c.RecordingEnabled, c.QuotaGb, c.MaxRetentionDays, c.Rotation,
             c.RecordingMode.ToString(), c.PreRollSeconds, c.PostRollSeconds, c.MotionDetection.ToString(), c.MotionSensitivity, c.MotionZones,
+            AiDefaults.ParseObjects(c.AiObjects), c.AiSensitivity.ToString(), c.AiFramesPerSecond, c.AiMinOverlapPercent, c.AiUseMainStream,
             CameraStatusDto.From(c.RecordingEnabled ? s : s with { State = CameraState.Idle }),
             usage is null ? new StorageUsage(0, 0, null, null, null) : usage with
             {

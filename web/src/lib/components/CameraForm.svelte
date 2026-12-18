@@ -1,10 +1,12 @@
 <script lang="ts">
 	// Formular für Kameradaten, genutzt beim Anlegen und Bearbeiten
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import {
 		api,
 		ApiError,
+		type AiOverview,
+		type AiSensitivity,
 		type CameraInput,
 		type MotionDetection,
 		type RecordingMode,
@@ -37,12 +39,65 @@
 		onvifAddress: start.onvifAddress ?? '',
 		preRollSeconds: String(start.preRollSeconds),
 		postRollSeconds: String(start.postRollSeconds),
+		aiFramesPerSecond: String(start.aiFramesPerSecond),
+		aiMinOverlapPercent: String(start.aiMinOverlapPercent),
 		quotaGb: String(start.quotaGb),
 		maxRetentionDays: start.maxRetentionDays?.toString() ?? ''
 	});
 
 	// Erweiterter Modus: Erkennung nur in markierten Bereichen
 	let zonesEnabled = $state(start.motionZones !== null);
+
+	// KI-Erkennung: Gruppen für die einfache Auswahl, Einzelklassen unter „Erweitert“ (Pflichtenheft F05)
+	const aiGroups: Record<string, string[]> = {
+		persons: ['person'],
+		vehicles: ['car', 'truck', 'bus', 'motorcycle', 'bicycle'],
+		animals: ['cat', 'dog', 'bird']
+	};
+	const aiSensitivities: AiSensitivity[] = ['Low', 'Medium', 'High'];
+	const groupClasses = Object.values(aiGroups).flat();
+	// Objektarten außerhalb der Gruppen (frei eingegeben, kommagetrennt)
+	let aiExtra = $state(
+		untrack(() => form.aiObjects.filter((o) => !groupClasses.includes(o)).join(', '))
+	);
+
+	function groupState(group: string): 'all' | 'some' | 'none' {
+		const classes = aiGroups[group];
+		const count = classes.filter((c) => form.aiObjects.includes(c)).length;
+		return count === classes.length ? 'all' : count > 0 ? 'some' : 'none';
+	}
+
+	function toggleGroup(group: string, on: boolean) {
+		const classes = aiGroups[group];
+		form.aiObjects = on
+			? [...new Set([...form.aiObjects, ...classes])]
+			: form.aiObjects.filter((o) => !classes.includes(o));
+	}
+
+	function toggleClass(name: string, on: boolean) {
+		form.aiObjects = on
+			? [...new Set([...form.aiObjects, name])]
+			: form.aiObjects.filter((o) => o !== name);
+	}
+
+	/** Gewählte Gruppen-Klassen plus frei eingegebene Objektarten. */
+	function aiObjectList(): string[] {
+		const extra = aiExtra
+			.split(',')
+			.map((o) => o.trim().toLowerCase())
+			.filter(Boolean);
+		return [...new Set([...form.aiObjects.filter((o) => groupClasses.includes(o)), ...extra])];
+	}
+
+	// Ist die KI global eingeschaltet? Sonst ist die Option nur ein Hinweis mit Link zur KI-Seite
+	let aiEnabled = $state<boolean>();
+	onMount(async () => {
+		try {
+			aiEnabled = (await api<AiOverview>('/api/ai')).settings.enabled;
+		} catch {
+			aiEnabled = undefined;
+		}
+	});
 
 	let errors = $state<Record<string, string>>({});
 	let error = $state<string>();
@@ -61,6 +116,9 @@
 			onvifAddress: form.onvifAddress.trim() || null,
 			preRollSeconds: Number(form.preRollSeconds || 0),
 			postRollSeconds: Number(form.postRollSeconds || 0),
+			aiObjects: aiObjectList(),
+			aiFramesPerSecond: Number(form.aiFramesPerSecond),
+			aiMinOverlapPercent: Number(form.aiMinOverlapPercent),
 			motionZones: zonesEnabled ? form.motionZones : null,
 			quotaGb: Number(form.quotaGb),
 			maxRetentionDays: form.maxRetentionDays ? Number(form.maxRetentionDays) : null
@@ -132,7 +190,7 @@
 	);
 
 	const modes: RecordingMode[] = ['Continuous', 'Motion', 'Off'];
-	const detections: MotionDetection[] = ['Video', 'Onvif'];
+	const detections: MotionDetection[] = ['Video', 'Ai', 'Onvif'];
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
@@ -270,6 +328,122 @@
 					</label>
 				{/each}
 			</fieldset>
+			{#if form.motionDetection === 'Ai'}
+				{#if aiEnabled === false}
+					<p class="notice small">
+						{t('cameras.aiDisabled')} <a href="/settings/ai">{t('cameras.aiSettingsLink')}</a>
+					</p>
+				{/if}
+				<div class="ai" class:dimmed={aiEnabled === false}>
+					<fieldset class="modes">
+						<legend>{t('cameras.aiObjects')}</legend>
+						<div class="groups">
+							{#each Object.keys(aiGroups) as group (group)}
+								<label class="check">
+									<input
+										type="checkbox"
+										checked={groupState(group) === 'all'}
+										indeterminate={groupState(group) === 'some'}
+										onchange={(e) => toggleGroup(group, e.currentTarget.checked)}
+									/>
+									{t(`cameras.aiGroup.${group}`)}
+								</label>
+							{/each}
+						</div>
+						{#if errors.aiObjects}<p class="error small">{errors.aiObjects}</p>{/if}
+					</fieldset>
+					<div class="field">
+						<label for="ai-sensitivity">{t('cameras.aiSensitivity')}</label>
+						<select id="ai-sensitivity" bind:value={form.aiSensitivity}>
+							{#each aiSensitivities as level (level)}
+								<option value={level}>{t(`cameras.aiLevel.${level}`)}</option>
+							{/each}
+						</select>
+						<p class="muted small">{t('cameras.aiSensitivityHint')}</p>
+					</div>
+					<details class="advanced">
+						<summary>{t('cameras.aiAdvanced')}</summary>
+						<div class="field">
+							<span class="label">{t('cameras.aiClasses')}</span>
+							<div class="groups">
+								{#each groupClasses as name (name)}
+									<label class="check">
+										<input
+											type="checkbox"
+											checked={form.aiObjects.includes(name)}
+											onchange={(e) => toggleClass(name, e.currentTarget.checked)}
+										/>
+										{t(`objects.${name}`)}
+									</label>
+								{/each}
+							</div>
+						</div>
+						<Field
+							label={t('cameras.aiExtra')}
+							bind:value={aiExtra}
+							hint={t('cameras.aiExtraHint')}
+							spellcheck="false"
+						/>
+						<div class="row">
+							<div class="field">
+								<label for="ai-fps">
+									{t('cameras.aiFps')}: <strong>{form.aiFramesPerSecond}</strong>
+								</label>
+								<input
+									id="ai-fps"
+									type="range"
+									min="1"
+									max="10"
+									step="1"
+									bind:value={form.aiFramesPerSecond}
+								/>
+								<p class="muted small">{t('cameras.aiFpsHint')}</p>
+								{#if errors.aiFramesPerSecond}<p class="error small">
+										{errors.aiFramesPerSecond}
+									</p>{/if}
+							</div>
+							<div class="field">
+								<label for="ai-overlap">
+									{t('cameras.aiOverlap')}: <strong>{form.aiMinOverlapPercent} %</strong>
+								</label>
+								<input
+									id="ai-overlap"
+									type="range"
+									min="1"
+									max="100"
+									step="1"
+									bind:value={form.aiMinOverlapPercent}
+								/>
+								<p class="muted small">{t('cameras.aiOverlapHint')}</p>
+								{#if errors.aiMinOverlapPercent}<p class="error small">
+										{errors.aiMinOverlapPercent}
+									</p>{/if}
+							</div>
+						</div>
+						<label class="toggle" class:selected={form.aiUseMainStream}>
+							<input type="checkbox" bind:checked={form.aiUseMainStream} />
+							<span>
+								<strong>{t('cameras.aiMainStream')}</strong>
+								<span class="muted small">{t('cameras.aiMainStreamHint')}</span>
+							</span>
+						</label>
+						<div class="field">
+							<label for="prefilter">
+								{t('cameras.aiPrefilter')}: <strong>{form.motionSensitivity}</strong>
+							</label>
+							<input
+								id="prefilter"
+								type="range"
+								min="1"
+								max="100"
+								step="1"
+								bind:value={form.motionSensitivity}
+							/>
+							<p class="muted small">{t('cameras.aiPrefilterHint')}</p>
+						</div>
+					</details>
+				</div>
+			{/if}
 			{#if form.motionDetection === 'Video'}
 				<div class="field">
 					<label for="sensitivity">
@@ -286,11 +460,17 @@
 					<p class="muted small">{t('cameras.sensitivityHint')}</p>
 					{#if errors.motionSensitivity}<p class="error small">{errors.motionSensitivity}</p>{/if}
 				</div>
+			{/if}
+			{#if form.motionDetection !== 'Onvif'}
 				<label class="toggle" class:selected={zonesEnabled}>
 					<input type="checkbox" bind:checked={zonesEnabled} />
 					<span>
 						<strong>{t('cameras.zones')}</strong>
-						<span class="muted small">{t('cameras.zonesHint')}</span>
+						<span class="muted small"
+							>{form.motionDetection === 'Ai'
+								? t('cameras.aiZonesHint')
+								: t('cameras.zonesHint')}</span
+						>
 					</span>
 				</label>
 				{#if zonesEnabled}
@@ -331,6 +511,9 @@
 					error={errors.postRollSeconds}
 				/>
 			</div>
+			{#if form.motionDetection === 'Ai' && Number(form.preRollSeconds || 0) === 0}
+				<p class="notice small">{t('cameras.aiPreRollHint')}</p>
+			{/if}
 		</div>
 	{/if}
 
@@ -423,5 +606,40 @@
 	.toggle span {
 		display: flex;
 		flex-direction: column;
+	}
+	.groups {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem 1.25rem;
+	}
+	.check {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		font-weight: 400;
+		cursor: pointer;
+	}
+	.label {
+		display: block;
+		font-weight: 600;
+		margin-bottom: 0.5rem;
+	}
+	.notice {
+		padding: 0.6rem 0.9rem;
+		border-radius: 10px;
+		margin: 0 0 1.25rem;
+		color: var(--motion);
+		background: color-mix(in srgb, var(--motion) 12%, transparent);
+	}
+	.dimmed {
+		opacity: 0.55;
+	}
+	.advanced {
+		margin-bottom: 1.25rem;
+	}
+	.advanced summary {
+		cursor: pointer;
+		font-weight: 600;
+		margin-bottom: 1rem;
 	}
 </style>

@@ -30,6 +30,8 @@ public enum EventState
 
 /// <param name="EventError">Fehlercode der Ereignisverbindung, z. B. "onvifUnauthorized".</param>
 /// <param name="Motion">Meldet die Kamera gerade Bewegung?</param>
+/// <param name="AiError">KI-Erkennung: Grund, warum gerade jede Bewegung zählt (Rückfall), z. B. "aiNoModel"; null = in Ordnung.</param>
+/// <param name="AiObject">KI-Erkennung: Objektart, die gerade die Aufnahme auslöst.</param>
 public sealed record CameraStatus(
     CameraState State,
     DateTimeOffset SinceUtc,
@@ -39,7 +41,9 @@ public sealed record CameraStatus(
     EventState Events = EventState.None,
     string? EventError = null,
     bool Motion = false,
-    DateTimeOffset? LastMotionUtc = null);
+    DateTimeOffset? LastMotionUtc = null,
+    string? AiError = null,
+    string? AiObject = null);
 
 /// <summary>Aktueller Zustand aller Kameras im Speicher (wird nicht persistiert).</summary>
 public sealed class CameraStatusRegistry(TimeProvider time)

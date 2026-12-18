@@ -7,27 +7,29 @@ namespace LittleSister.Infrastructure.Recording;
 /// Zwischenspeicher für den Vorlauf: Neue Segmente bleiben im Pufferordner, bis klar ist, ob eine Bewegung sie braucht.
 /// Segmente um eine Bewegung herum werden übernommen, alle anderen gelöscht, sobald sie älter als der Vorlauf sind.
 /// </summary>
-internal sealed class PreRollBuffer(Func<string, TimeSpan, Task<Segment?>> commit, TimeSpan preRoll, TimeSpan postRoll)
+internal sealed class PreRollBuffer(Func<string, TimeSpan, DateTimeOffset?, Task<Segment?>> commit, TimeSpan preRoll, TimeSpan postRoll)
 {
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<(string File, DateTimeOffset Start, DateTimeOffset End, TimeSpan Duration)> pending = [];
 
     /// <summary>Nimmt ein fertiges Segment auf.</summary>
+    /// <param name="actualStart">Tatsächlicher Beginn (vom Ende her gerechnet); null = aus dem Dateinamen.</param>
     /// <returns>Das übernommene Segment, oder null, wenn es (vorerst) nur im Puffer liegt.</returns>
-    public async Task<Segment?> AddAsync(string file, TimeSpan duration, MotionState motion, DateTimeOffset nowUtc)
+    public async Task<Segment?> AddAsync(string file, TimeSpan duration, MotionState motion, DateTimeOffset nowUtc, DateTimeOffset? actualStart = null)
     {
-        if (!SegmentFiles.TryParseStart(file, out var start))
+        if (!SegmentFiles.TryParseStart(file, out var named))
         {
             TryDelete(file);
             return null;
         }
+        var start = SegmentIndexer.Plausible(actualStart, named);
 
         await gate.WaitAsync();
         try
         {
             Segment? result = null;
             if (Keep(motion, start, start + duration, preRoll, postRoll))
-                result = await commit(file, duration);
+                result = await commit(file, duration, start);
             else
                 pending.Add((file, start, start + duration, duration));
             Prune(nowUtc);
@@ -48,7 +50,7 @@ internal sealed class PreRollBuffer(Func<string, TimeSpan, Task<Segment?>> commi
             foreach (var item in pending.Where(p => Keep(motion, p.Start, p.End, preRoll, postRoll)).ToList())
             {
                 pending.Remove(item);
-                await commit(item.File, item.Duration);
+                await commit(item.File, item.Duration, item.Start);
             }
             Prune(nowUtc);
         }
