@@ -177,13 +177,6 @@ Auf manchen Servern darf nur eine bestimmte Gruppe die Grafik benutzen. Der Hinw
 </details>
 
 <details>
-<summary>Welche Version bekomme ich, und wie teste ich eine Vorabversion?</summary>
-
-`:latest` ist immer die neueste fertige Version. Eine bestimmte Version bekommt man mit ihrer Nummer, z. B. `ghcr.io/malte007/little_sister:1.0.3`. Die Nummer steht dabei **ohne „v“**: Version `v1.1.0-beta.1` heißt `ghcr.io/malte007/little_sister:1.1.0-beta.1`. Vorabversionen (Beta) gibt es nur unter ihrer Nummer; `latest` bleibt davon unberührt. Zum Testen die Nummer im Feld **Repository** eintragen, zurück geht es mit `latest`. Das Image ist mit KI-Unterstützung rund 380 MB größer als ohne.
-
-</details>
-
-<details>
 <summary>Anderer Docker-Server statt Unraid?</summary>
 
 Die Datei `docker-compose.yml` im Repository enthält dieselben Einstellungen. Mit ihr lässt sich Little Sister auf jedem Docker-Server per Docker Compose starten (oder in Portainer als Stack einfügen).
