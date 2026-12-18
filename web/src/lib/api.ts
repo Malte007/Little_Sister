@@ -176,6 +176,10 @@ export interface Camera {
 	maxRetentionDays: number | null;
 	/** Drehung im Uhrzeigersinn: 0, 90, 180 oder 270 */
 	rotation: number;
+	/** Startansicht: Gruppe (null = ohne), Kachelgröße, ausgeblendet */
+	groupId: string | null;
+	tileSize: 'Normal' | 'Large';
+	hiddenOnHome: boolean;
 	status: CameraStatus;
 	storage: {
 		usedBytes: number;

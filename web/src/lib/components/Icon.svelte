@@ -25,7 +25,17 @@
 		camera:
 			'M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM16 10l6-3v10l-6-3',
 		logout: 'M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3M14 8l4 4-4 4M18 12H8',
-		sliders: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'
+		sliders: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
+		grip: 'M9 5.5h.01M15 5.5h.01M9 12h.01M15 12h.01M9 18.5h.01M15 18.5h.01',
+		eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9a3 3 0 1 1 0 6a3 3 0 0 1 0-6z',
+		eyeOff:
+			'M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c6.4 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 6.6A17 17 0 0 0 2 12s3.6 6 10 6a9.6 9.6 0 0 0 4.4-1M9.9 9.9a3 3 0 0 0 4.2 4.2',
+		plus: 'M12 5v14M5 12h14',
+		trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+		expand: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7',
+		shrink: 'M20 4l-6 6M14 5v5h5M4 20l6-6M10 19v-5H5',
+		up: 'M6 15l6-6 6 6',
+		down: 'M6 9l6 6 6-6'
 	} as const;
 
 	export type IconName = keyof typeof paths;
@@ -43,7 +53,7 @@
 	viewBox="0 0 24 24"
 	fill={filled.has(name) ? 'currentColor' : 'none'}
 	stroke={filled.has(name) ? 'none' : 'currentColor'}
-	stroke-width="2"
+	stroke-width={name === 'grip' ? 3.4 : 2}
 	stroke-linecap="round"
 	stroke-linejoin="round"
 	aria-hidden="true"

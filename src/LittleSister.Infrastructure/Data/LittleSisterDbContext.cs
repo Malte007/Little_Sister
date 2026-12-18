@@ -16,6 +16,7 @@ public sealed class LittleSisterDbContext(DbContextOptions<LittleSisterDbContext
 {
     public DbSet<SystemSettings> SystemSettings => Set<SystemSettings>();
     public DbSet<Camera> Cameras => Set<Camera>();
+    public DbSet<CameraGroup> CameraGroups => Set<CameraGroup>();
     public DbSet<Segment> Segments => Set<Segment>();
     public DbSet<CameraEvent> Events => Set<CameraEvent>();
     public DbSet<AiDetection> AiDetections => Set<AiDetection>();
@@ -57,6 +58,15 @@ public sealed class LittleSisterDbContext(DbContextOptions<LittleSisterDbContext
             e.Property(c => c.MotionZones).HasMaxLength(MotionZones.Cells);
             e.Property(c => c.AiObjects).HasMaxLength(2000);
             e.Property(c => c.AiSensitivity).HasConversion<string>().HasMaxLength(20);
+            e.Property(c => c.TileSize).HasConversion<string>().HasMaxLength(20);
+            // Gruppe gelöscht: Kamera bleibt, nur eben ohne Gruppe
+            e.HasOne<CameraGroup>().WithMany().HasForeignKey(c => c.GroupId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<CameraGroup>(e =>
+        {
+            e.ToTable("CameraGroups");
+            e.Property(g => g.Name).HasMaxLength(CameraGroup.MaxNameLength);
         });
 
         builder.Entity<Segment>(e =>

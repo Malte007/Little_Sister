@@ -25,7 +25,8 @@
 
 <style>
 	.tile {
-		display: block;
+		display: flex;
+		flex-direction: column;
 		padding: 0;
 		overflow: hidden;
 		color: inherit;
@@ -39,6 +40,8 @@
 		border-color: var(--accent);
 	}
 	.caption {
+		/* Große Kachel in der Startansicht: Name bleibt unten */
+		margin-top: auto;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;

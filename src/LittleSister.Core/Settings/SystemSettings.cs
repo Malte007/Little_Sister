@@ -41,6 +41,9 @@ public sealed class SystemSettings
     /// <summary>Modellname auf dem KI-Server.</summary>
     public string? AiExternalModel { get; set; }
 
+    /// <summary>Spalten der Startansicht: 0 = automatisch, sonst 2, 3 oder 4 (siehe Cameras.HomeColumns).</summary>
+    public int HomeColumns { get; set; }
+
     /// <summary>Zeitpunkt, zu dem die Ersteinrichtung abgeschlossen wurde.</summary>
     public DateTimeOffset SetupCompletedAtUtc { get; set; }
 }

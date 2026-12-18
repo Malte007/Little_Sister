@@ -44,6 +44,7 @@ api.MapStorageEndpoints();
 api.MapLiveEndpoints();
 api.MapRecordingEndpoints();
 api.MapAiEndpoints();
+api.MapLayoutEndpoints();
 
 // Unbekannte API-Pfade liefern 404 statt der Oberfläche
 api.MapFallback(() => Results.NotFound());
