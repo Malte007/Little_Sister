@@ -31,6 +31,7 @@
 		maxCameras,
 		nextRecording,
 		settleJump,
+		snapTarget,
 		thumbnailAt
 	} from '#lib/playback/sync.js';
 	import type { PageProps } from './$types';
@@ -110,6 +111,10 @@
 	let position = $state<number | null>(null);
 	/** Index der Kamera, die gerade die Uhrzeit vorgibt */
 	let leader = -1;
+	/** Steht der Zeiger bewusst in einer Lücke? Dann läuft nichts, bis wieder gesprungen oder abgespielt wird. */
+	let parked = false;
+	/** Lief die Wiedergabe vor dem Halt in der Lücke? Dann geht es nach dem nächsten Sprung weiter. */
+	let resumeAfterGap = false;
 	// Neuaufbau der Player, z. B. wenn heute neue Aufnahmen dazukommen
 	let reload = $state(0);
 
@@ -128,6 +133,7 @@
 					: from;
 			position = leaderAt(maps, wanted) >= 0 ? wanted : nextRecording(maps, wanted);
 			leader = position === null ? -1 : leaderAt(maps, position);
+			parked = false;
 		});
 	});
 
@@ -159,7 +165,7 @@
 
 	function onTime(id: string, media: number) {
 		const i = cams.findIndex((c) => c.id === id);
-		if (i < 0 || (leader >= 0 && i !== leader)) return;
+		if (parked || i < 0 || (leader >= 0 && i !== leader)) return;
 		const wall = toWall(maps[i], media);
 		if (wall === null) return;
 		// Springt die führende Kamera über eine Lücke, prüfen, ob andere Kameras dazwischen aufnehmen
@@ -170,9 +176,43 @@
 		sync(false);
 	}
 
-	function seekWall(wall: number) {
-		position = wall;
+	/**
+	 * Springt zur Uhrzeit. Liegt dort keine Aufnahme, geht es zur nächsten, sofern sie höchstens reach ms
+	 * entfernt ist (Standard: beliebig weit); sonst bleibt der Zeiger in der Lücke stehen und alles pausiert.
+	 */
+	function seekWall(wall: number, reach = Infinity) {
+		const target = snapTarget(maps, wall, reach);
+		position = target ?? wall;
+		if (target === null) {
+			if (!parked) resumeAfterGap = playing;
+			parked = true;
+			playing = false;
+			cams.forEach((c) => players[c.id]?.follow(null, 0));
+			return;
+		}
+		leaveGap();
 		sync(true);
+	}
+
+	/** Aus der Lücke heraus: Wiedergabe wieder aufnehmen, wenn sie vorher lief */
+	function leaveGap() {
+		if (!parked) return;
+		parked = false;
+		if (resumeAfterGap) playing = true;
+	}
+
+	/** Abspielen/Pause; in einer Lücke geht es bei der nächsten Aufnahme los */
+	function togglePlay() {
+		if (parked && !playing && position !== null) {
+			const next = nextRecording(maps, position);
+			if (next === null) return;
+			parked = false;
+			position = next;
+			playing = true;
+			sync(true);
+			return;
+		}
+		playing = !playing;
 	}
 
 	// Heute wächst die Aufnahme weiter: Zeitleiste jede Minute auffrischen
@@ -301,9 +341,10 @@
 			: undefined
 	);
 
-	/** Um ms vor- oder zurückspringen, innerhalb des Tages */
+	/** Um ms vor- oder zurückspringen, innerhalb des Tages; zurück in eine Lücke bleibt dort stehen */
 	function skip(ms: number) {
-		if (position !== null) seekWall(Math.min(Math.max(position + ms, from), to));
+		if (position !== null)
+			seekWall(Math.min(Math.max(position + ms, from), to), ms < 0 ? 0 : Infinity);
 	}
 	const rates = [1, 2, 4, 8];
 	const cycleRate = () => (rate = rates[(rates.indexOf(rate) + 1) % rates.length]);
@@ -333,7 +374,7 @@
 		const target = e.target as HTMLElement;
 		if (e.key !== ' ' || ['INPUT', 'SELECT', 'BUTTON', 'TEXTAREA'].includes(target.tagName)) return;
 		e.preventDefault();
-		playing = !playing;
+		togglePlay();
 	}
 </script>
 
@@ -501,7 +542,7 @@
 					type="button"
 					class="play"
 					aria-label={playing ? t('playback.pause') : t('playback.play')}
-					onclick={() => (playing = !playing)}
+					onclick={togglePlay}
 				>
 					<Icon name={playing ? 'pause' : 'play'} size={24} />
 					<span class="only-desktop">{playing ? t('playback.pause') : t('playback.play')}</span>
