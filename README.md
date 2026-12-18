@@ -98,50 +98,97 @@ Das Skript liegt ab der nächsten Version im Programmordner; bei älteren Instal
 
 ### Docker auf Unraid
 
-Das Image wird bei jedem Versions-Tag von GitHub gebaut: `ghcr.io/malte007/little_sister:latest` (neueste Version) bzw. `…:1.0.3` (genau diese Version). Die Versionsnummer im Image steht **ohne „v“**: Tag `v1.1.0-beta.1` → `ghcr.io/malte007/little_sister:1.1.0-beta.1`. Vorabversionen (Tag auf einem Commit, der noch nicht auf `main` liegt, z. B. aus `develop`) gibt es nur unter ihrer Versionsnummer; `latest` bleibt dann unverändert. Das Image enthält OpenVINO und den Intel-OpenCL-Treiber für die KI-Erkennung (rund 380 MB mehr als ohne KI).
+Little Sister gibt es als fertigen Container. Die Einrichtung läuft komplett über die Unraid-Oberfläche und dauert etwa zehn Minuten.
 
-**1. Ordner vorbereiten (wichtig!).** Der Container läuft als `nobody:users` (Benutzer 99, Gruppe 100) und darf nur in Ordner schreiben, die diesem Benutzer gehören. Legt Unraid einen fehlenden Ordner erst beim Start des Containers an, gehört er `root`; dann schlägt die Einrichtung fehl und es gibt keine Aufnahmen. Deshalb **vor dem ersten Start**:
+**Schritt 1: Zwei Ordner anlegen.** Little Sister braucht einen Ordner für die Aufnahmen und einen für seine eigenen Daten. Beide müssen **vor dem ersten Start** angelegt werden, sonst darf Little Sister dort nicht schreiben.
 
-1. **Aufnahmen:** Unter **Shares → Share hinzufügen** (Add Share) einen Share anlegen, z. B. `aufnahmen`, bei **Primärer Speicher** das Array bzw. den Pool für die Aufnahmen wählen und keinen Cache mit Mover verwenden (sonst verschiebt der Mover die Aufnahmen ständig). Neue Shares gehören automatisch `nobody:users`.
-2. **Daten:** Ordner `little-sister` im Share `appdata` mit dem Datei-Manager anlegen und `nobody` übergeben. Der Datei-Manager ist das Ordnersymbol oben rechts (sonst unter **Apps** das Plugin *Dynamix File Manager* installieren): `appdata` öffnen → **Neuer Ordner** `little-sister` → beim neuen Ordner **Besitzer ändern** auf Benutzer `nobody`, Gruppe `users` → **Rechte ändern**: Besitzer und Gruppe Lesen/Schreiben, andere keine.
+1. **Aufnahmen:** **Shares → Share hinzufügen** öffnen, als Name z. B. `aufnahmen` eingeben, bei **Primärer Speicher** das Array wählen und **Share hinzufügen** klicken.
+2. **Daten:** Oben rechts das Ordnersymbol (Datei-Manager) öffnen, in den Ordner `appdata` gehen und einen **neuen Ordner** `little-sister` anlegen. Beim neuen Ordner **Besitzer ändern** wählen: Benutzer `nobody`, Gruppe `users`.
 
-Lief der Container schon einmal ohne diese Schritte, den Ordner `appdata/little-sister` genauso auf `nobody:users` umstellen (im Datei-Manager mit Unterordnern) und den Container neu starten.
+**Schritt 2: Container anlegen.** **Docker → Container hinzufügen** öffnen und oben rechts **Erweiterte Ansicht** einschalten. Diese Felder ausfüllen:
 
-**2. Container anlegen.** In Unraid **Docker → Container hinzufügen** (Add Container), Vorlage leer lassen, oben rechts **Erweiterte Ansicht** einschalten und eintragen:
-
-| Feld | Wert |
+| Feld | Eintragen |
 | --- | --- |
 | Name | `little-sister` |
 | Repository | `ghcr.io/malte007/little_sister:latest` |
 | Netzwerktyp | `Host` |
 | WebUI | `http://[IP]:8080/` |
-| Zusätzliche Parameter (Extra Parameters) | `--user 99:100 --security-opt no-new-privileges --cap-drop ALL` |
+| Zusätzliche Parameter | `--user 99:100 --security-opt no-new-privileges --cap-drop ALL` |
 
-Dann über **Weiteren Pfad, Port, Variable … hinzufügen** (Add another Path, Port, Variable…) zwei Pfade und eine Variable anlegen:
+Dann unten dreimal **Weiteren Pfad, Port, Variable … hinzufügen** klicken und eintragen:
 
-| Typ | Container-Pfad / Schlüssel | Wert auf Unraid |
+| Konfigurationstyp | Container-Pfad bzw. Schlüssel | Wert |
 | --- | --- | --- |
 | Pfad | `/data` | `/mnt/user/appdata/little-sister` |
-| Pfad | `/recordings` | der Aufnahme-Share aus Schritt 1, z. B. `/mnt/user/aufnahmen` |
+| Pfad | `/recordings` | `/mnt/user/aufnahmen` (der Share aus Schritt 1) |
 | Variable | `TZ` | `Europe/Berlin` |
 
-Warum so:
+Die Werte einfach so übernehmen. Was sie bedeuten, steht unten in den Fragen.
 
-- **Host-Netzwerk**, damit die ONVIF-Kamerasuche (Multicast) und WebRTC ohne weitere Einstellungen funktionieren. Little Sister belegt damit direkt die Ports **8080** (Oberfläche), **8555 TCP/UDP** (WebRTC) und **1984** (go2rtc, nur intern).
-- **`--user 99:100`** lässt den Container als Unraid-Standardbenutzer `nobody:users` laufen, dem auch die Shares gehören. Beide Ordner müssen deshalb `nobody:users` gehören (Schritt 1).
-- **`--security-opt no-new-privileges --cap-drop ALL`** härtet den Container: Little Sister braucht weder root noch Linux-Capabilities, und kein Programm im Container kann sich per setuid mehr Rechte holen.
+**Schritt 3 (nur für die KI-Erkennung): Intel-Grafik freigeben.** Wer die [KI-Erkennung](#ki-erkennung-optional) nutzen möchte und eine Intel-Grafik im Server hat, klickt noch einmal **Weiteren Pfad, Port, Variable … hinzufügen** und trägt ein: Konfigurationstyp **Gerät**, Wert `/dev/dri`. Ohne diesen Schritt rechnet die KI auf dem Prozessor, nur langsamer.
 
-**Optional: Intel-Grafik für die KI-Erkennung.** Nur nötig, wenn die KI die Intel-Grafik (iGPU) nutzen soll; ohne diesen Schritt rechnet sie auf der CPU.
+**Schritt 4: Starten.** **Anwenden** klicken. Unraid lädt Little Sister herunter und startet es. Danach im Docker-Reiter beim Container auf **WebUI** klicken und den Einrichtungsassistenten durchgehen. Den vorgeschlagenen Aufnahmeordner `/recordings` stehen lassen.
 
-1. Im Container (Bearbeiten, **Erweiterte Ansicht**) über **Weiteren Pfad, Port, Variable, Label oder Gerät hinzufügen** einen Eintrag anlegen: **Konfigurationstyp** `Gerät` (Device), **Wert** `/dev/dri`. **Anwenden**.
-2. In Little Sister **Einstellungen → KI-Erkennung** öffnen. Unter **Hardware** steht jetzt „Grafik (GPU)“ mit Gerätename (z. B. Intel UHD Graphics 730). Fertig.
-3. Steht dort stattdessen der gelbe Hinweis „Little Sister darf die Grafik … nicht öffnen … `--group-add 18` ergänzen“: genau diesen Text mit der dort genannten Zahl im Container im Feld **Zusätzliche Parameter** (Extra Parameters) hinten anhängen, z. B. `--user 99:100 --security-opt no-new-privileges --cap-drop ALL --group-add 18`, und **Anwenden**. Grund: Der Container läuft als `nobody` und darf das Gerät sonst nicht öffnen; die Gruppe gibt ihm genau dieses Recht, mehr nicht. Auf vielen Unraid-Servern darf jeder auf die Grafik zugreifen, dann erscheint der Hinweis nicht.
+**Aktualisieren:** **Docker → Nach Updates suchen** klicken und beim Container **Update anwenden**. Einstellungen und Aufnahmen bleiben erhalten.
 
-**3. Starten und einrichten.** **Anwenden** (Apply) klicken; Unraid lädt das Image und startet den Container. Danach im Docker-Reiter beim Container **WebUI** öffnen (oder `http://<unraid-ip>:8080`) und den Assistenten durchklicken. Als Aufnahmeordner `/recordings` stehen lassen.
+#### Fragen und Antworten zu Docker
 
-**4. Aktualisieren.** Nach einer neuen Version auf Unraid **Docker → Nach Updates suchen** (Check for Updates) und beim Container **Update anwenden**. Datenbank-Migrationen laufen beim Start, vorher wird die Datenbank nach `/data/backups` gesichert.
+<details>
+<summary>Die Einrichtung meldet einen Fehler beim Aufnahmeordner, oder es gibt keine Aufnahmen</summary>
 
-Andere Docker-Hosts: Die `docker-compose.yml` im Repository enthält dieselben Einstellungen; im Ordner mit der Datei `docker compose up -d` ausführen.
+Meist gehört einer der beiden Ordner nicht dem Benutzer `nobody`. Das passiert, wenn der Container gestartet wurde, bevor die Ordner angelegt waren. Dann legt Unraid sie selbst an, aber mit dem Besitzer `root`. Abhilfe: im Datei-Manager beim Ordner `appdata/little-sister` (und ggf. beim Aufnahme-Share) **Besitzer ändern** auf `nobody` / `users`, dabei die Unterordner einschließen, und den Container neu starten. Wer möchte, stellt unter **Rechte ändern** zusätzlich ein, dass nur Besitzer und Gruppe lesen und schreiben dürfen.
+
+</details>
+
+<details>
+<summary>Ich finde den Datei-Manager nicht</summary>
+
+Ältere Unraid-Versionen haben ihn nicht eingebaut. Dann unter **Apps** das Plugin *Dynamix File Manager* installieren.
+
+</details>
+
+<details>
+<summary>Warum kein Cache für den Aufnahme-Share?</summary>
+
+Liegt der Share auf dem Cache, verschiebt der Mover die Aufnahmen regelmäßig aufs Array, während Little Sister weiter hineinschreibt. Das kostet unnötig Platz und Plattenaktivität. Deshalb als **Primärer Speicher** direkt das Array (oder einen eigenen Pool) wählen und keinen Mover einstellen.
+
+</details>
+
+<details>
+<summary>Warum Netzwerktyp „Host“?</summary>
+
+Damit die Kamerasuche (ONVIF, per Multicast) und das schnelle Live-Bild (WebRTC) ohne weitere Einstellungen funktionieren. Little Sister belegt damit direkt diese Ports auf dem Server: **8080** (Oberfläche), **8555 TCP/UDP** (Live-Bild) und **1984** (intern). Ist einer davon schon belegt, siehe [Port nachträglich ändern](#port-nachträglich-ändern).
+
+</details>
+
+<details>
+<summary>Was bedeuten die zusätzlichen Parameter?</summary>
+
+- `--user 99:100` lässt den Container als Unraid-Standardbenutzer `nobody` (Gruppe `users`) laufen statt als `root`. Diesem Benutzer gehören auch die Shares, deshalb müssen die Ordner aus Schritt 1 ihm gehören.
+- `--security-opt no-new-privileges --cap-drop ALL` nehmen dem Container alle Sonderrechte. Little Sister braucht keine, und ein Fehler im Container kann so nicht auf den Server übergreifen.
+
+</details>
+
+<details>
+<summary>Die KI-Seite zeigt „Little Sister darf die Grafik … nicht öffnen“</summary>
+
+Auf manchen Servern darf nur eine bestimmte Gruppe die Grafik benutzen. Der Hinweis auf der Seite nennt dann einen Text wie `--group-add 18`. Diesen Text (mit der dort genannten Zahl) im Container unter **Bearbeiten** im Feld **Zusätzliche Parameter** hinten anhängen, z. B. `--user 99:100 --security-opt no-new-privileges --cap-drop ALL --group-add 18`, und **Anwenden**. Das gibt dem Container genau das Recht auf die Grafik, mehr nicht. Bei vielen Unraid-Servern erscheint der Hinweis gar nicht.
+
+</details>
+
+<details>
+<summary>Welche Version bekomme ich, und wie teste ich eine Vorabversion?</summary>
+
+`:latest` ist immer die neueste fertige Version. Eine bestimmte Version bekommt man mit ihrer Nummer, z. B. `ghcr.io/malte007/little_sister:1.0.3`. Die Nummer steht dabei **ohne „v“**: Version `v1.1.0-beta.1` heißt `ghcr.io/malte007/little_sister:1.1.0-beta.1`. Vorabversionen (Beta) gibt es nur unter ihrer Nummer; `latest` bleibt davon unberührt. Zum Testen die Nummer im Feld **Repository** eintragen, zurück geht es mit `latest`. Das Image ist mit KI-Unterstützung rund 380 MB größer als ohne.
+
+</details>
+
+<details>
+<summary>Anderer Docker-Server statt Unraid?</summary>
+
+Die Datei `docker-compose.yml` im Repository enthält dieselben Einstellungen. Mit ihr lässt sich Little Sister auf jedem Docker-Server per Docker Compose starten (oder in Portainer als Stack einfügen).
+
+</details>
 
 ### Port nachträglich ändern
 
