@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Container version="2">
+  <Name>little-sister</Name>
+  <Repository>ghcr.io/malte007/little_sister:latest</Repository>
+  <Registry>https://github.com/Malte007/Little_Sister/pkgs/container/little_sister</Registry>
+  <!-- Host network: required for ONVIF camera discovery (UDP multicast) and WebRTC live view without extra setup -->
+  <Network>host</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Malte007/Little_Sister/issues</Support>
+  <Project>https://github.com/Malte007/Little_Sister</Project>
+  <ReadMe>https://github.com/Malte007/Little_Sister#readme</ReadMe>
+  <Overview>Little Sister is a self-hosted NVR (network video recorder) for IP cameras. Add cameras via ONVIF discovery or RTSP URL, watch them live via WebRTC, record continuously or on motion into a ring buffer, and play recordings back on a timeline with thumbnails, motion markers and MP4 export. Optional local AI object detection (persons, vehicles, animals) runs on the Intel iGPU or the CPU and only records when something relevant is in the picture. No cloud, no account.
+
+IMPORTANT: Before the first start, create the appdata folder (default /mnt/user/appdata/little-sister) and set its owner to nobody:users, e.g. with the built-in file manager. The container runs as nobody (99:100) and cannot write to folders owned by root. The same applies to the recordings share.
+
+The container uses host networking and occupies ports 8080 (web UI), 8555 TCP/UDP (WebRTC) and 1984 (internal, localhost only). They can be changed under "Show more settings".</Overview>
+  <Category>Security: HomeAutomation: MediaServer:Video</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/Malte007/Little_Sister/main/templates/little-sister.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/Malte007/Little_Sister/main/web/static/icon-512.png</Icon>
+  <!-- Run as Unraid's nobody:users and drop all privileges; Little Sister needs none -->
+  <ExtraParams>--user 99:100 --security-opt no-new-privileges --cap-drop ALL</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires>The appdata folder and the recordings share must be owned by nobody:users before the first start. For hardware-accelerated AI detection an Intel GPU (/dev/dri) is recommended; without it detection runs on the CPU.</Requires>
+  <ExtraSearchTerms>nvr cctv camera surveillance onvif rtsp webrtc go2rtc recorder ai object detection</ExtraSearchTerms>
+  <License>AGPL-3.0-only</License>
+  <MinVer>6.12.0</MinVer>
+  <Screenshot>https://raw.githubusercontent.com/Malte007/Little_Sister/main/docs/screenshots/live.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/Malte007/Little_Sister/main/docs/screenshots/live-einzel.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/Malte007/Little_Sister/main/docs/screenshots/aufnahmen.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/Malte007/Little_Sister/main/docs/screenshots/kameras.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/Malte007/Little_Sister/main/docs/screenshots/bewegung.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/Malte007/Little_Sister/main/docs/screenshots/anordnen.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/Malte007/Little_Sister/main/docs/screenshots/handy.png</Screenshot>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/little-sister" Mode="rw" Description="Database, keys and settings. Must be owned by nobody:users before the first start." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/little-sister</Config>
+  <Config Name="Recordings" Target="/recordings" Default="/mnt/user/recordings" Mode="rw" Description="Video recordings (ring buffer). Use a share on the array or a dedicated pool without mover. Must be owned by nobody:users. Keep /recordings as recording folder in the setup wizard." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/recordings</Config>
+  <Config Name="Time zone" Target="TZ" Default="Europe/Berlin" Description="Time zone in Continent/City format, e.g. Europe/Berlin, Europe/London, America/New_York. Used as default during the initial setup." Type="Variable" Display="always" Required="false" Mask="false">Europe/Berlin</Config>
+  <Config Name="Intel GPU" Target="/dev/dri" Default="" Mode="" Description="Optional: enter /dev/dri to run the AI detection on the Intel iGPU. Leave empty to use the CPU. If the AI page reports missing access, add the shown --group-add value to Extra Parameters." Type="Device" Display="always" Required="false" Mask="false"/>
+  <Config Name="Web UI port" Target="ASPNETCORE_HTTP_PORTS" Default="8080" Description="Port of the web UI. If you change it, also change the WebUI field to the new port." Type="Variable" Display="advanced" Required="false" Mask="false">8080</Config>
+  <Config Name="WebRTC port" Target="LittleSister__Live__WebRtcPort" Default="8555" Description="TCP/UDP port for the WebRTC live view. Change only if another go2rtc or Frigate already uses 8555." Type="Variable" Display="advanced" Required="false" Mask="false">8555</Config>
+  <Config Name="go2rtc API port" Target="LittleSister__Live__ApiPort" Default="1984" Description="Internal go2rtc API port (localhost only). Change only if another go2rtc already uses 1984." Type="Variable" Display="advanced" Required="false" Mask="false">1984</Config>
+</Container>
