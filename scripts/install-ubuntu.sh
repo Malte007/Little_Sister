@@ -238,6 +238,30 @@ if [[ -n "$MOUNT_POINT" && "$MOUNT_POINT" != "/" ]]; then
   MOUNT_AFTER=" $(systemd-escape -p --suffix=mount "$MOUNT_POINT")"
   echo "Dienst wartet auf die Einhängung $MOUNT_POINT"
 fi
+# Intel-Grafik für die KI-Erkennung: Nur wenn eine vorhanden ist und der OpenCL-Treiber installiert ist (bzw. nach
+# Rückfrage installiert wird), darf der Dienst die Grafik-Renderknoten öffnen; sonst bleiben ihm alle Geräte verborgen.
+DEVICES="PrivateDevices=yes"
+INTEL_GPU=""
+for node in /sys/class/drm/renderD*; do
+  [[ -e "$node" ]] || continue
+  driver="$(basename "$(readlink -f "$node/device/driver")")"
+  [[ "$driver" == i915 || "$driver" == xe ]] && INTEL_GPU=yes
+done
+if [[ -n "$INTEL_GPU" ]]; then
+  if ! dpkg -s intel-opencl-icd >/dev/null 2>&1 \
+    && ask "Intel-Grafik gefunden. Für die KI-Erkennung nutzen? (installiert intel-opencl-icd, ca. 250 MB)"; then
+    sudo apt-get install -y intel-opencl-icd
+  fi
+  if dpkg -s intel-opencl-icd >/dev/null 2>&1; then
+    DEVICES="PrivateDevices=no
+DevicePolicy=closed
+DeviceAllow=char-drm rw"
+    getent group render >/dev/null && DEVICES+="
+SupplementaryGroups=render"
+    echo "KI-Erkennung darf die Intel-Grafik nutzen"
+  fi
+fi
+
 sudo tee /etc/systemd/system/little-sister.service >/dev/null <<EOF
 [Unit]
 Description=Little Sister (Kameras, Aufnahme, Live-Ansicht)
@@ -259,14 +283,14 @@ TimeoutStopSec=30
 # ProtectSystem=full statt strict, damit der Aufnahmeordner später in der Oberfläche frei geändert werden kann
 # (/srv, /mnt, /media, /var bleiben beschreibbar, soweit die Dateirechte es erlauben).
 # MemoryDenyWriteExecute fehlt bewusst: verträgt sich nicht mit dem JIT von .NET.
-# PrivateDevices: für eine spätere GPU-Beschleunigung wieder lockern.
+# Geräte: keine, außer der Intel-Grafik für die KI-Erkennung (DevicePolicy=closed erlaubt nur /dev/null usw. und die Renderknoten).
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
 ProtectSystem=full
 ProtectHome=yes
 PrivateTmp=yes
-PrivateDevices=yes
+$DEVICES
 ProtectProc=invisible
 ProtectClock=yes
 ProtectHostname=yes

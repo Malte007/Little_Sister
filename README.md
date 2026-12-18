@@ -15,6 +15,7 @@ Selbst gehosteter Dienst für Überwachungskameras: Kameras verwalten, live anse
 - **Kameras** per ONVIF-Suche oder RTSP-Adresse hinzufügen; Zugangsdaten verschlüsselt gespeichert; Konfiguration als JSON exportieren und importieren.
 - **Live-Ansicht** über go2rtc (WebRTC, MSE als Rückfall): Kachelraster mit Substream, Einzelansicht mit voller Auflösung, Ton, Drehung und Vollbild. Kamerastatus live per SignalR.
 - **Aufnahme** dauerhaft oder **bei Bewegung** (eigene Bilderkennung oder ONVIF-Ereignisse, Vor- und Nachlauf, Erkennungsbereiche). Ein ffmpeg-Prozess je Kamera, Segmente ohne Umwandlung, Neustart bei Ausfall.
+- **KI-Erkennung** (optional, ab Werk aus): Aufnahme nur, wenn Personen, Fahrzeuge oder Tiere im Bild sind. Läuft lokal auf dem Server (OpenVINO, Intel-Grafik oder CPU), keine Cloud.
 - **Ringspeicher** mit Kontingent je Kamera, maximaler Aufbewahrung und globaler Freispeichergrenze.
 - **Wiedergabe**: Zeitleiste je Tag mit Vorschaubildern und Bewegungsmarkern, 1×–8×, bis zu neun Kameras synchron, Export eines Zeitraums als MP4.
 - **Benutzer** mit Rollen Admin/Betrachter, Login per Cookie (Web) oder Token (Apps).
@@ -55,11 +56,11 @@ Das Skript fragt einmal nach dem Port (Enter = 8080).
 | Was | Wo |
 | --- | --- |
 | Programm | `/opt/little-sister/app` |
-| Datenbank, Schlüssel, Sicherungen | `/var/lib/little-sister` |
+| Datenbank, Schlüssel, Sicherungen, KI-Modelle | `/var/lib/little-sister` |
 | Einstellungen | `/etc/little-sister/little-sister.env` |
 | Protokoll | `journalctl -u little-sister -f` |
 
-Der Dienst läuft mit systemd-Härtung: eigener Benutzer ohne Sonderrechte, Systemordner nur lesbar, kein Zugriff auf `/home`, eigenes `/tmp`. Ein Aufnahmeordner unter `/home` funktioniert deshalb nicht; `/srv`, `/mnt`, `/media` und `/var` gehen. Der Datenordner ist nur für den Dienstbenutzer lesbar. Wie streng der Dienst abgeschottet ist, zeigt `systemd-analyze security little-sister`.
+Der Dienst läuft mit systemd-Härtung: eigener Benutzer ohne Sonderrechte, Systemordner nur lesbar, kein Zugriff auf `/home`, eigenes `/tmp`, keine Geräte außer ggf. der Intel-Grafik für die KI-Erkennung. Ein Aufnahmeordner unter `/home` funktioniert deshalb nicht; `/srv`, `/mnt`, `/media` und `/var` gehen. Der Datenordner ist nur für den Dienstbenutzer lesbar. Wie streng der Dienst abgeschottet ist, zeigt `systemd-analyze security little-sister`.
 
 <details>
 <summary>Sonderfälle: privates Repository, bestimmte Version, aus dem Quellcode bauen</summary>
@@ -97,7 +98,7 @@ Das Skript liegt ab der nächsten Version im Programmordner; bei älteren Instal
 
 ### Docker auf Unraid
 
-Das Image wird bei jedem Versions-Tag von GitHub gebaut: `ghcr.io/malte007/little_sister:latest` (neueste Version) bzw. `…:0.9.0` (genau diese Version).
+Das Image wird bei jedem Versions-Tag von GitHub gebaut: `ghcr.io/malte007/little_sister:latest` (neueste Version) bzw. `…:0.9.0` (genau diese Version). Vorabversionen (Tag auf einem Commit, der noch nicht auf `main` liegt, z. B. aus `develop`) gibt es nur unter ihrer Versionsnummer, z. B. `…:1.1.0-test`; `latest` bleibt dann unverändert. Das Image enthält OpenVINO und den Intel-OpenCL-Treiber für die KI-Erkennung (rund 380 MB mehr als ohne KI).
 
 **1. Ordner anlegen und `nobody` übergeben (wichtig!).** Der Container läuft als `nobody:users` (Benutzer 99, Gruppe 100) und darf nur in Ordner schreiben, die diesem Benutzer gehören. Fehlt ein Ordner, legt Unraid ihn beim Start des Containers als `root` an; dann kann Little Sister dort nichts schreiben (Einrichtung schlägt fehl, keine Aufnahmen). Deshalb die Ordner **vor dem ersten Start** im Unraid-Terminal (**>_** oben rechts, bash) anlegen und übergeben. Das gilt auch, wenn der Container schon einmal ohne diese Schritte lief:
 
@@ -160,7 +161,7 @@ Warum so:
 
 2. Im Container (Bearbeiten, **Erweiterte Ansicht**) über **Weiteren Pfad, Port, Variable, Label oder Gerät hinzufügen** einen Eintrag anlegen: **Konfigurationstyp** `Gerät` (Device), **Wert** `/dev/dri`.
 3. Nur wenn nicht jeder zugreifen darf (z. B. `crw-rw----`): im Feld **Zusätzliche Parameter** (Extra Parameters) hinten ` --group-add <GID>` anhängen, mit der Zahl aus Schritt 1, z. B. `--user 99:100 --security-opt no-new-privileges --cap-drop ALL --group-add 18`. Grund: Der Container läuft als `nobody` und darf das Gerät sonst nicht öffnen; die Gruppe gibt ihm genau dieses Recht, mehr nicht.
-4. **Anwenden**. Auf der KI-Seite steht danach „Intel-Grafik“ mit Gerätename; steht dort „CPU“ mit Grund, fehlt Schritt 2 oder 3.
+4. **Anwenden**. Unter **Einstellungen → KI-Erkennung** steht danach im Abschnitt **Hardware** „Grafik (GPU)“ mit Gerätename (z. B. Intel UHD Graphics 730). Fehlt sie dort oder steht beim Status „Läuft auf dem Prozessor, weil …“, fehlt Schritt 2 oder 3.
 
 **3. Starten und einrichten.** **Anwenden** (Apply) klicken; Unraid lädt das Image und startet den Container. Danach im Docker-Reiter beim Container **WebUI** öffnen (oder `http://<unraid-ip>:8080`) und den Assistenten durchklicken. Als Aufnahmeordner `/recordings` stehen lassen.
 
@@ -232,12 +233,48 @@ ONVIF-Meldungen holt Little Sister bevorzugt selbst ab (PullPoint). Kann die Kam
 
 ### KI-Erkennung (optional)
 
-Ab Werk aus; Dauer-, Bewegungs- und ONVIF-Aufnahme bleiben unverändert. Ist sie eingeschaltet, gibt es je Kamera die zusätzliche Erkennungsart **KI-Erkennung**: Die Bilderkennung dient als Vorfilter, nur während einer Bewegung prüft ein Objekterkennungsmodell 2 Bilder/s (einstellbar 1–10) und löst erst aus, wenn eine gewählte Objektart (Standard: Personen und Fahrzeuge) mit genug Überlappung im Erkennungsbereich liegt. Die Aufnahme endet 5 s nach der letzten passenden Erkennung plus Nachlauf. Ist die KI nicht verfügbar (kein Modell, Fehler), nimmt die Kamera bei jeder Bewegung auf und zeigt eine Warnung.
+Ab Werk aus; Dauer-, Bewegungs- und ONVIF-Aufnahme bleiben unverändert. Eingeschaltet gibt es je Kamera die zusätzliche Erkennungsart **KI-Erkennung**: Die Bilderkennung dient als Vorfilter, nur während einer Bewegung prüft ein Objekterkennungsmodell einige Bilder pro Sekunde und löst erst aus, wenn eine gewählte Objektart zu sehen ist. So lösen Schatten, Regen oder Blätter keine Aufnahme mehr aus. Alles läuft auf dem eigenen Server, es gehen keine Bilder ins Internet.
 
-- **Modell:** Es wird keins mitgeliefert. Bei der Einrichtung wählt der Admin eines aus der Liste (D-FINE N/S/M/L, Apache 2.0, Download per Klick mit Prüfsumme) oder lädt eine `.onnx`-Datei hoch (Modellfamilien D-FINE/RT-DETR und YOLOX werden automatisch erkannt). Modelle liegen unter `<DataPath>/ai/models`.
-- **Hardware:** OpenVINO wird mitgeliefert (`openvino/` im Programmordner). Automatisch wird die Intel-Grafik genutzt, sonst die CPU (auch AMD-Prozessoren). Nvidia- und AMD-Grafikkarten werden noch nicht unterstützt. Für die Grafik muss der Container `/dev/dri` sehen und in der Gruppe des Geräts sein (unten); auf Ubuntu ohne Docker zusätzlich `sudo apt install intel-opencl-icd` und den Dienstbenutzer in die Gruppe `render` aufnehmen.
-- **Docker/Unraid:** Gerät `/dev/dri` durchreichen und ggf. `--group-add <GID>`, Schritt für Schritt unter „Docker auf Unraid“.
-- Die Oberfläche dafür folgt; bis dahin lässt sich die KI über `/api/ai` einrichten.
+**Einrichten (einmalig, als Admin):**
+
+1. **Einstellungen → KI-Erkennung** öffnen.
+2. Unter **Modell** eine Größe wählen und **Herunterladen** klicken. Empfohlen ist **Ausgewogen** (D-FINE S). Ein Modell wird nicht mitgeliefert; das erste geladene wird automatisch ausgewählt.
+3. **KI-Erkennung einschalten**. Der Status zeigt dann z. B. „Bereit auf Grafik (GPU) (Intel UHD Graphics 730), etwa 65 ms je Bild“.
+4. Bei der Kamera unter **Kameras → Bearbeiten**: Aufnahme **Bei Bewegung**, Erkennungsart **KI-Erkennung**, Objektarten wählen, speichern.
+
+| Modell | Größe | Zeit je Bild (i3-12100, Grafik / CPU) | Wofür |
+| --- | --- | --- | --- |
+| Schnell (D-FINE N) | ca. 15 MB | 25 / 22 ms | schwache Server, viele Kameras |
+| **Ausgewogen (D-FINE S)** | ca. 41 MB | 66 / 79 ms | empfohlen |
+| Genau (D-FINE M) | ca. 78 MB | 119 / 155 ms | kleine oder weit entfernte Objekte |
+| Sehr genau (D-FINE L) | ca. 125 MB | nicht gemessen | starke Server |
+
+Zustand in der Liste: **✓ Installiert** (grün), **⬇ Download verfügbar** (blau), **⊘ Offline** (rot, Download-Quelle nicht erreichbar). Die Modelle (Apache 2.0) kommen von Hugging Face und werden per Prüfsumme kontrolliert; sie liegen unter `<DataPath>/ai/models`.
+
+**Einstellungen je Kamera:**
+
+| Einstellung | Standard | Bedeutung |
+| --- | --- | --- |
+| Auslösen bei | Personen, Fahrzeuge | Gruppen Personen, Fahrzeuge (Auto, Lkw, Bus, Motorrad, Fahrrad), Tiere (Katze, Hund, Vogel) |
+| Empfindlichkeit | Mittel | Niedrig = nur sehr sichere Treffer, Hoch = auch unsichere (übersieht weniger, mehr Fehlalarme) |
+| Erweitert → Einzelne / weitere Objektarten | – | einzelne Klassen an- oder abwählen, weitere per englischem Namen (z. B. `horse`) |
+| Erweitert → Bilder pro Sekunde | 2 (1–10) | wie oft während einer Bewegung geprüft wird |
+| Erweitert → Mindestüberlappung | 30 % | so viel des Objekts muss im Erkennungsbereich liegen (nur mit Erkennungsbereichen) |
+| Erweitert → Hauptstream für die KI | aus | höhere Auflösung für kleine Objekte, deutlich mehr Rechenzeit; Standard ist der Substream |
+| Erweitert → Vorprüfung | 50 | Empfindlichkeit der Bewegungserkennung, die die KI anstößt |
+
+Die Aufnahme endet 5 s nach der letzten passenden Erkennung plus Nachlauf. Weil erst geprüft wird, startet sie etwas später als bei reiner Bewegung; ein **Vorlauf** von einigen Sekunden sorgt dafür, dass der Anfang nicht fehlt. Ist die KI nicht verfügbar (ausgeschaltet, kein Modell, Fehler), nimmt die Kamera bei jeder Bewegung auf und die Kachel zeigt eine Warnung; nichts geht verloren.
+
+**Hardware:**
+
+| Weg | Intel-Grafik (iGPU) | CPU |
+| --- | --- | --- |
+| Docker (Unraid) | ja, Gerät `/dev/dri` durchreichen, siehe [Docker auf Unraid](#docker-auf-unraid) | ja, ohne weitere Schritte |
+| Ubuntu-Server (systemd) | ja: findet `install-ubuntu.sh` eine Intel-Grafik, fragt es, ob der OpenCL-Treiber (`intel-opencl-icd`, ca. 250 MB) installiert werden soll, und gibt dem Dienst nur Zugriff auf die Grafik-Renderknoten (Gruppe `render`). In einer VM muss die iGPU an die VM durchgereicht sein. | ja, ohne weitere Schritte |
+
+Unter **Erweitert → Recheneinheit** lässt sich statt **Automatisch** (Grafik, sonst CPU) fest GPU oder CPU wählen. AMD-Prozessoren laufen über die CPU; Nvidia- und AMD-Grafikkarten werden noch nicht unterstützt. OpenVINO liegt im Programmordner unter `openvino/` (Docker-Image und Release-Paket).
+
+**Eigenes Modell hochladen** (z. B. ohne Internet): unter **Erweitert → Eigenes Modell hochladen** eine `.onnx`-Datei wählen. Unterstützt werden die Modellfamilien D-FINE/RT-DETR und YOLOX; Little Sister erkennt die Familie selbst und prüft das Modell mit einem Testlauf. Die **Klassenliste** braucht man nur, wenn das Modell nicht die 80 Standard-Objektarten (COCO) kennt: dann eine Objektart pro Zeile, in der Reihenfolge, in der das Modell sie ausgibt. Für die Katalogmodelle die Datei unter ihrer Kennung hochladen (z. B. `dfine-s.onnx`), dann erscheint sie an ihrem Platz in der Liste.
 
 ### Kamera-Konfiguration exportieren und importieren
 
@@ -295,6 +332,8 @@ Einstellungen per Umgebungsvariable (doppelter Unterstrich trennt Ebenen): auf d
 | `LittleSister__Live__WebRtcPort` | `8555` | WebRTC-Port (TCP und UDP) |
 | `LittleSister__Live__WebRtcCandidates__0` | leer | zusätzliche WebRTC-Adresse bei NAT, z. B. `192.168.1.10:8555` |
 | `LittleSister__Events__CallbackUrl` | automatisch | Adresse für ONVIF-Meldungen der Kameras, z. B. `http://192.168.1.10:8080` |
+| `LittleSister__Ai__OpenVinoPath` | `<Programm>/openvino` | Ordner mit den OpenVINO-Bibliotheken |
+| `LittleSister__Ai__DataPath` | `<DataPath>/ai` | KI-Modelle und Übersetzungs-Cache |
 
 
 ## Lizenz

@@ -117,7 +117,7 @@ echo "  - Einstellungen $(dirname "$ENV_FILE")"
 echo "  - Dienstbenutzer $SERVICE_USER"
 echo "Wird gefragt:"
 [[ -x "$GO2RTC_BIN" ]] && echo "  - go2rtc ($GO2RTC_BIN)"
-sudo test -d "$DATA_DIR" && echo "  - Datenbank, Schlüssel, Sicherungen ($DATA_DIR)"
+sudo test -d "$DATA_DIR" && echo "  - Datenbank, Schlüssel, Sicherungen, KI-Modelle ($DATA_DIR)"
 for root in "${ROOTS[@]}"; do echo "  - Aufnahmen ($root)"; done
 echo
 ask "Fortfahren?" || { echo "Abgebrochen, nichts geändert."; exit 1; }
