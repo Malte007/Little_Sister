@@ -52,13 +52,13 @@ public sealed class CameraRecorder(
         statuses.Update(camera.Id, s => s with { State = CameraState.Idle });
     }
 
-    private Task<Segment?> CommitAsync(string file, TimeSpan duration) =>
-        indexer.CommitAsync(recordingsRoot, camera.Id, file, duration, CancellationToken.None);
+    private Task<Segment?> CommitAsync(string file, TimeSpan duration, DateTimeOffset? start) =>
+        indexer.CommitAsync(recordingsRoot, camera.Id, file, duration, CancellationToken.None, start);
 
     /// <summary>ffmpeg dauerhaft laufen lassen und nach Abbrüchen neu starten.</summary>
     /// <param name="announce">Als "nimmt auf" melden, sobald ffmpeg schreibt (nicht beim Zwischenspeicher).</param>
     private async Task RunContinuouslyAsync(
-        string directory, int segmentSeconds, Func<string, TimeSpan, Task<Segment?>> onSegment, CancellationToken ct,
+        string directory, int segmentSeconds, Func<string, TimeSpan, DateTimeOffset?, Task<Segment?>> onSegment, CancellationToken ct,
         bool announce = true)
     {
         var attempt = 0;
@@ -142,9 +142,9 @@ public sealed class CameraRecorder(
             }
         }, CancellationToken.None);
 
-        await RunContinuouslyAsync(bufferDirectory, BufferSegmentSeconds(camera.PreRollSeconds), async (file, duration) =>
+        await RunContinuouslyAsync(bufferDirectory, BufferSegmentSeconds(camera.PreRollSeconds), async (file, duration, start) =>
         {
-            var segment = await buffer.AddAsync(file, duration, motion.Snapshot(camera.Id).State, time.GetUtcNow());
+            var segment = await buffer.AddAsync(file, duration, motion.Snapshot(camera.Id).State, time.GetUtcNow(), start);
             if (segment is null)
                 statuses.Update(camera.Id, s => s with { State = CameraState.Standby, LastError = null });
             return segment;
@@ -236,7 +236,7 @@ public sealed class CameraRecorder(
     private sealed record RunResult(int ExitCode, string? LastError, int SegmentsWritten);
 
     private async Task<RunResult> RunFfmpegOnceAsync(
-        string directory, int segmentSeconds, Func<string, TimeSpan, Task<Segment?>> onSegment, CancellationToken ct,
+        string directory, int segmentSeconds, Func<string, TimeSpan, DateTimeOffset?, Task<Segment?>> onSegment, CancellationToken ct,
         bool announce = false)
     {
         var psi = new ProcessStartInfo(options.FfmpegPath)
@@ -319,7 +319,11 @@ public sealed class CameraRecorder(
             {
                 var file = Path.Combine(directory, Path.GetFileName(parts[0]));
                 segments++;
-                var segment = await onSegment(file, TimeSpan.FromSeconds(to - from));
+                // Beginn vom Ende her rechnen: ffmpeg meldet das Segment, sobald es fertig ist. Der Dateiname ist nur
+                // auf die Sekunde genau, beim ersten Segment sogar um die Dauer des Verbindungsaufbaus zu spät
+                // (die beim Prüfen des Streams gepufferten Bilder liegen davor). So passt die Zeit zu den KI-Rahmen.
+                var duration = TimeSpan.FromSeconds(to - from);
+                var segment = await onSegment(file, duration, time.GetUtcNow() - duration);
                 if (segment is null)
                     continue;
                 // Erst mit dem ersten übernommenen Segment gilt die Kamera als aufnehmend

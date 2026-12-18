@@ -11,10 +11,13 @@ public sealed class SegmentIndexer(IServiceScopeFactory scopes, SegmentThumbnail
 {
     /// <summary>Übernimmt ein fertig geschriebenes Segment aus dem Eingangsordner.</summary>
     /// <param name="duration">Länge laut ffmpeg; null = aus Dateizeit schätzen (z. B. nach einem Absturz).</param>
-    public async Task<Segment?> CommitAsync(string root, Guid cameraId, string incomingFile, TimeSpan? duration, CancellationToken ct)
+    /// <param name="actualStart">Tatsächlicher Beginn (Meldezeit minus Länge); null = Zeit aus dem Dateinamen.</param>
+    public async Task<Segment?> CommitAsync(
+        string root, Guid cameraId, string incomingFile, TimeSpan? duration, CancellationToken ct, DateTimeOffset? actualStart = null)
     {
-        if (!File.Exists(incomingFile) || !SegmentFiles.TryParseStart(incomingFile, out var start))
+        if (!File.Exists(incomingFile) || !SegmentFiles.TryParseStart(incomingFile, out var named))
             return null;
+        var start = Plausible(actualStart, named);
 
         var info = new FileInfo(incomingFile);
         if (info.Length == 0)
@@ -27,7 +30,8 @@ public sealed class SegmentIndexer(IServiceScopeFactory scopes, SegmentThumbnail
         if (end <= start)
             end = start.AddSeconds(1);
 
-        var relative = SegmentFiles.FinalRelativePath(cameraId, start);
+        // Ablagename bleibt der eindeutige Name von ffmpeg; nur die Zeiten in der Datenbank sind genauer
+        var relative = SegmentFiles.FinalRelativePath(cameraId, named);
         var target = Path.Combine(root, relative);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         File.Move(incomingFile, target, overwrite: true);
@@ -50,6 +54,12 @@ public sealed class SegmentIndexer(IServiceScopeFactory scopes, SegmentThumbnail
         thumbnails.Enqueue(segment);
         return segment;
     }
+
+    /// <summary>
+    /// Nimmt den gemessenen Beginn, solange er nah am Dateinamen liegt; weicht er stark ab (z. B. Uhr verstellt), gilt der Dateiname.
+    /// </summary>
+    internal static DateTimeOffset Plausible(DateTimeOffset? actual, DateTimeOffset named) =>
+        actual is { } a && (a - named).Duration() <= TimeSpan.FromSeconds(30) ? a : named;
 
     /// <summary>Übernimmt Reste im Eingangsordner, die nach einem Absturz liegen geblieben sind.</summary>
     public async Task RecoverIncomingAsync(string root, Guid cameraId, CancellationToken ct)

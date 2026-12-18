@@ -36,7 +36,7 @@ public class MotionRecordingTests
         try
         {
             var committed = new List<string>();
-            var buffer = new PreRollBuffer((file, _) =>
+            var buffer = new PreRollBuffer((file, _, _) =>
             {
                 committed.Add(Path.GetFileName(file));
                 return Task.FromResult<Segment?>(new Segment());
@@ -70,6 +70,43 @@ public class MotionRecordingTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task Puffer_GibtGemessenenBeginnWeiter()
+    {
+        var dir = Directory.CreateTempSubdirectory("ls-buffer-").FullName;
+        try
+        {
+            DateTimeOffset? passed = null;
+            var buffer = new PreRollBuffer((_, _, start) =>
+            {
+                passed = start;
+                return Task.FromResult<Segment?>(new Segment());
+            }, Pre, Post);
+            var file = Path.Combine(dir, T0.ToString("yyyyMMdd'T'HHmmss'Z'") + ".mp4");
+            File.WriteAllText(file, "x");
+
+            // Erstes Segment: Dateiname 2 s zu spät, der Inhalt begann schon vorher
+            var moving = new MotionState(true, T0, null);
+            Assert.NotNull(await buffer.AddAsync(file, Pre, moving, T0.AddSeconds(5), T0.AddSeconds(-2)));
+            Assert.Equal(T0.AddSeconds(-2), passed);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(-2, -2)]
+    [InlineData(0.4, 0.4)]
+    [InlineData(-120, 0)] // Uhr verstellt o. Ä.: Dateiname gilt
+    public void Segmentbeginn_GemessenNurWennPlausibel(double offset, double expected) =>
+        Assert.Equal(T0.AddSeconds(expected), SegmentIndexer.Plausible(T0.AddSeconds(offset), T0));
+
+    [Fact]
+    public void Segmentbeginn_OhneMessung_Dateiname() =>
+        Assert.Equal(T0, SegmentIndexer.Plausible(null, T0));
 
     [Fact]
     public async Task Signale_MeldenAenderungenUndIgnorierenWiederholungen()
