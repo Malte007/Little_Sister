@@ -317,7 +317,7 @@
 		"aiDisabled": "Die KI-Erkennung ist ausgeschaltet. Bis du sie einschaltest, löst jede Bewegung aus.",
 		"aiSettingsLink": "Zu den KI-Einstellungen",
 		"onvifObjects": "Nur bei diesen Objekten (Erkennung der Kamera)",
-		"onvifObjectsHint": "Nichts angehakt: jede Bewegung löst aus. Mit Haken zählen nur die Personen, Fahrzeuge oder Tiere, die die Kamera selbst erkennt (z. B. Reolink mit KI-Erkennung). Angeboten wird nur, was deine Kamera laut ONVIF selbst erkennen kann.",
+		"onvifObjectsHint": "Nichts angehakt: jede Bewegung löst aus. Mit Haken zählen nur die Personen, Fahrzeuge oder Tiere, die die Kamera selbst erkennt (z. B. Reolink mit KI-Erkennung). Angeboten wird nur, was deine Kamera selbst erkennt; manche Kameras (z. B. Reolink) zeigen das erst nach der ersten Erkennung.",
 		"aiObjects": "Auslösen bei",
 		"aiGroup": {
 			"persons": "Personen",

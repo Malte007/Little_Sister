@@ -56,16 +56,27 @@ internal static class OnvifEndpoints
     /// <param name="CameraId">Beim Bearbeiten: ohne Passwort gilt das gespeicherte dieser Kamera.</param>
     internal sealed record ObjectGroupsRequest(string Address, string? Username, string? Password, Guid? CameraId);
 
-    /// <summary>Welche Objektgruppen meldet die Kamera-KI per ONVIF? Leer = keine (dann gibt es nur Bewegung).</summary>
+    /// <summary>
+    /// Welche Objektgruppen meldet die Kamera-KI per ONVIF? Leer = keine (dann gibt es nur Bewegung).
+    /// Zählt sowohl, was die Kamera in GetEventProperties nennt, als auch, was sie schon wirklich geschickt hat.
+    /// </summary>
     private static async Task<IResult> ObjectGroups(
-        ObjectGroupsRequest request, OnvifClient client, LittleSisterDbContext db, CameraCredentialProtector credentials, CancellationToken ct)
+        ObjectGroupsRequest request, OnvifClient client, LittleSisterDbContext db, CameraCredentialProtector credentials,
+        OnvifObjectGroupsSeen seen, CancellationToken ct)
     {
+        var received = request.CameraId is { } cameraId ? seen.Get(cameraId) : [];
         var password = request.Password;
         if (password is null && request.CameraId is { } id && await db.Cameras.FindAsync([id], ct) is { } camera)
             password = credentials.Unprotect(camera.ProtectedPassword);
         try
         {
-            return Results.Ok(await client.GetObjectGroupsAsync(NormalizeAddress(request.Address), request.Username, password, ct));
+            var announced = await client.GetObjectGroupsAsync(NormalizeAddress(request.Address), request.Username, password, ct);
+            return Results.Ok(Ordered(announced.Concat(received)));
+        }
+        catch (OnvifException) when (received.Count > 0)
+        {
+            // Abfrage gescheitert, aber die Kamera hat schon Objektmeldungen geschickt
+            return Results.Ok(Ordered(received));
         }
         catch (OnvifException ex)
         {
@@ -86,6 +97,13 @@ internal static class OnvifEndpoints
         {
             return Results.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: ex.Code, detail: ex.Message);
         }
+    }
+
+    /// <summary>Gruppen ohne Doppelte in fester Reihenfolge (Personen, Fahrzeuge, Tiere).</summary>
+    private static List<string> Ordered(IEnumerable<string> groups)
+    {
+        var order = LittleSister.Core.Cameras.OnvifObjects.Groups.Keys.ToList();
+        return [.. groups.Distinct().OrderBy(order.IndexOf)];
     }
 
     /// <summary>Erlaubt auch die Eingabe einer bloßen IP-Adresse ("192.168.1.20" oder "192.168.1.20:8000").</summary>
