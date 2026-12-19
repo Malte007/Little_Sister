@@ -55,6 +55,8 @@
 			aiFramesPerSecond: 2,
 			aiMinOverlapPercent: 30,
 			aiUseMainStream: false,
+			// ONVIF: ab Werk jede Bewegung der Kamera
+			onvifObjects: [],
 			quotaGb: 200,
 			maxRetentionDays: null,
 			rotation: 0

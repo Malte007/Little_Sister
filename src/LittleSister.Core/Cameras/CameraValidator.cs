@@ -19,7 +19,8 @@ public static class CameraValidator
         string? name, string? mainStreamUrl, string? subStreamUrl, double quotaGb, int? maxRetentionDays, int rotation = 0,
         RecordingMode mode = RecordingMode.Continuous, string? onvifAddress = null, int preRollSeconds = 10, int postRollSeconds = 30,
         MotionDetection detection = MotionDetection.Video, int sensitivity = 50, string? zones = null,
-        string? aiObjects = AiDefaults.Objects, int aiFramesPerSecond = AiDefaults.FramesPerSecond, int aiMinOverlapPercent = AiDefaults.MinOverlapPercent)
+        string? aiObjects = AiDefaults.Objects, int aiFramesPerSecond = AiDefaults.FramesPerSecond, int aiMinOverlapPercent = AiDefaults.MinOverlapPercent,
+        string? onvifObjects = null)
     {
         var errors = new Dictionary<string, string[]>();
 
@@ -44,6 +45,9 @@ public static class CameraValidator
         // Meldet die Kamera die Bewegung per ONVIF, gäbe es ohne ONVIF-Adresse nie ein Ereignis
         if (mode == RecordingMode.Motion && detection == MotionDetection.Onvif && string.IsNullOrWhiteSpace(onvifAddress))
             errors["recordingMode"] = ["motionNeedsOnvif"];
+
+        if (!OnvifObjects.IsValid(onvifObjects))
+            errors["onvifObjects"] = ["invalidOnvifObjects"];
 
         if (preRollSeconds is < 0 or > MaxPreRollSeconds)
             errors["preRollSeconds"] = ["outOfRange"];

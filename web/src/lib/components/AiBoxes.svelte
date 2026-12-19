@@ -7,13 +7,16 @@
 	let {
 		cameraId,
 		aspect,
-		rotation = 0
+		rotation = 0,
+		focused = false
 	}: {
 		cameraId: string;
 		/** Seitenverhältnis des Videos (Breite/Höhe) */
 		aspect: number;
 		/** Drehung des Bildes im Uhrzeigersinn (0, 90, 180, 270) */
 		rotation?: number;
+		/** Einzelansicht: KI prüft auch ohne Bewegung; in der Übersicht nur Rahmen, wenn sie ohnehin läuft */
+		focused?: boolean;
 	} = $props();
 
 	// Ohne neue Meldung verschwinden die Rahmen (KI pausiert, Verbindung weg)
@@ -22,10 +25,14 @@
 	let receivedAt = 0;
 
 	$effect(() => {
-		const stop = watchAi(cameraId, (frame) => {
-			boxes = frame.boxes;
-			receivedAt = Date.now();
-		});
+		const stop = watchAi(
+			cameraId,
+			(frame) => {
+				boxes = frame.boxes;
+				receivedAt = Date.now();
+			},
+			focused
+		);
 		const timer = setInterval(() => {
 			if (boxes.length > 0 && Date.now() - receivedAt > staleAfter) boxes = [];
 		}, 500);

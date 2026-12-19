@@ -30,6 +30,9 @@ public sealed record OnvifEvent(string Topic, string Source, bool? Active)
 {
     /// <summary>Bewegungsmeldung (Bewegungserkennung oder Bewegungsalarm der Kamera)?</summary>
     public bool IsMotion => Topic.Contains("Motion", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Objektgruppe der Kamera-KI (z. B. "persons" bei Reolink "PeopleDetect"); null = keine Objektmeldung.</summary>
+    public string? ObjectGroup => Core.Cameras.OnvifObjects.GroupOf(Topic);
 }
 
 /// <summary>

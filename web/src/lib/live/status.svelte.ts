@@ -5,12 +5,24 @@ import type { AiLiveFrame, Camera, CameraStatus } from '#lib/api.js';
 const statuses = $state<Record<string, CameraStatus | null>>({});
 let connection: HubConnection | null = null;
 
-// KI-Rahmen: Empfänger je Kamera; der Server prüft eine Kamera nur, solange sie hier angemeldet ist
-const aiListeners = new Map<string, Set<(frame: AiLiveFrame) => void>>();
+// KI-Rahmen: Empfänger je Kamera samt Ansicht (true = Einzelansicht). Der Server meldet Rahmen, solange die Kamera
+// hier angemeldet ist; dauernd prüfen lässt er die KI nur für die Einzelansicht, nicht für Kacheln der Übersicht
+const aiListeners = new Map<string, Map<(frame: AiLiveFrame) => void, boolean>>();
+// Zuletzt an den Server gemeldete Ansicht je Kamera
+const sentFocus = new Map<string, boolean>();
+
+function isFocused(cameraId: string): boolean {
+	return [...(aiListeners.get(cameraId)?.values() ?? [])].some(Boolean);
+}
 
 function sendWatch(cameraId: string, watch: boolean) {
+	if (!watch) sentFocus.delete(cameraId);
 	if (connection?.state !== 'Connected') return; // nach dem Verbinden werden alle nachgemeldet
-	connection.invoke(watch ? 'WatchAi' : 'UnwatchAi', cameraId).catch(() => {
+	const call = watch
+		? connection.invoke('WatchAi', cameraId, isFocused(cameraId))
+		: connection.invoke('UnwatchAi', cameraId);
+	if (watch) sentFocus.set(cameraId, isFocused(cameraId));
+	call.catch(() => {
 		// Verbindung gerade weg: beim Wiederverbinden nachmelden
 	});
 }
@@ -19,21 +31,30 @@ function resendWatches() {
 	for (const id of aiListeners.keys()) sendWatch(id, true);
 }
 
-/** Meldet ein offenes Live-Bild für die KI-Rahmen an; die Rückgabe meldet es wieder ab. */
-export function watchAi(cameraId: string, listener: (frame: AiLiveFrame) => void): () => void {
-	let set = aiListeners.get(cameraId);
-	if (!set) {
-		set = new Set();
-		aiListeners.set(cameraId, set);
-		sendWatch(cameraId, true);
+/**
+ * Meldet ein offenes Live-Bild für die KI-Rahmen an; die Rückgabe meldet es wieder ab.
+ * @param focused Einzelansicht: die KI prüft dann auch ohne Bewegung (sonst nur Rahmen, wenn sie ohnehin läuft)
+ */
+export function watchAi(
+	cameraId: string,
+	listener: (frame: AiLiveFrame) => void,
+	focused = false
+): () => void {
+	let listeners = aiListeners.get(cameraId);
+	if (!listeners) {
+		listeners = new Map();
+		aiListeners.set(cameraId, listeners);
 	}
-	set.add(listener);
+	listeners.set(listener, focused);
+	// Neu angemeldet oder Ansicht geändert (z. B. Kachel → Einzelansicht): dem Server melden
+	if (sentFocus.get(cameraId) !== isFocused(cameraId)) sendWatch(cameraId, true);
 	return () => {
-		set.delete(listener);
-		if (set.size === 0 && aiListeners.get(cameraId) === set) {
+		listeners.delete(listener);
+		if (aiListeners.get(cameraId) !== listeners) return;
+		if (listeners.size === 0) {
 			aiListeners.delete(cameraId);
 			sendWatch(cameraId, false);
-		}
+		} else if (sentFocus.get(cameraId) !== isFocused(cameraId)) sendWatch(cameraId, true);
 	};
 }
 
@@ -49,7 +70,7 @@ export function connectStatus() {
 		statuses[id] = status;
 	});
 	connection.on('detections', (id: string, frame: AiLiveFrame) => {
-		aiListeners.get(id)?.forEach((listener) => listener(frame));
+		aiListeners.get(id)?.forEach((_, listener) => listener(frame));
 	});
 	// Nach einem Abbruch hat der Server die Anmeldungen vergessen
 	connection.onreconnected(resendWatches);

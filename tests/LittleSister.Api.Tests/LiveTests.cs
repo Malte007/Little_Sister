@@ -229,8 +229,9 @@ public class LiveTests
                 received.TrySetResult(frame);
         });
         await hub.StartAsync();
-        await hub.InvokeAsync("WatchAi", cameraId);
+        await hub.InvokeAsync("WatchAi", cameraId, true);
         Assert.True(live.IsWatched(cameraId));
+        Assert.True(live.IsFocused(cameraId));
 
         live.Publish(cameraId, new LittleSister.Infrastructure.Ai.AiLiveFrame(DateTimeOffset.UtcNow,
             [new LittleSister.Infrastructure.Ai.AiLiveBox("person", 0.87f, 0.1f, 0.2f, 0.3f, 0.4f, true)]));

@@ -1,7 +1,9 @@
 using System.Xml;
 using System.Xml.Linq;
 using LittleSister.Api.Security;
+using LittleSister.Infrastructure.Data;
 using LittleSister.Infrastructure.Events;
+using LittleSister.Infrastructure.Security;
 using LittleSister.Infrastructure.Onvif;
 
 namespace LittleSister.Api.Endpoints;
@@ -14,6 +16,7 @@ internal static class OnvifEndpoints
         var group = api.MapGroup("/onvif").RequireAuthorization(Policies.Admin).WithTags("ONVIF");
         group.MapPost("/discover", Discover);
         group.MapPost("/probe", Probe);
+        group.MapPost("/object-groups", ObjectGroups);
 
         // Meldungen von Kameras ohne PullPoint: ohne Anmeldung, geschützt durch den zufälligen Schlüssel im Pfad
         api.MapPost("/onvif/events/{token}", Notify).AllowAnonymous().ExcludeFromDescription();
@@ -49,6 +52,26 @@ internal static class OnvifEndpoints
     }
 
     internal sealed record ProbeRequest(string Address, string? Username, string? Password);
+
+    /// <param name="CameraId">Beim Bearbeiten: ohne Passwort gilt das gespeicherte dieser Kamera.</param>
+    internal sealed record ObjectGroupsRequest(string Address, string? Username, string? Password, Guid? CameraId);
+
+    /// <summary>Welche Objektgruppen meldet die Kamera-KI per ONVIF? Leer = keine (dann gibt es nur Bewegung).</summary>
+    private static async Task<IResult> ObjectGroups(
+        ObjectGroupsRequest request, OnvifClient client, LittleSisterDbContext db, CameraCredentialProtector credentials, CancellationToken ct)
+    {
+        var password = request.Password;
+        if (password is null && request.CameraId is { } id && await db.Cameras.FindAsync([id], ct) is { } camera)
+            password = credentials.Unprotect(camera.ProtectedPassword);
+        try
+        {
+            return Results.Ok(await client.GetObjectGroupsAsync(NormalizeAddress(request.Address), request.Username, password, ct));
+        }
+        catch (OnvifException ex)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: ex.Code, detail: ex.Message);
+        }
+    }
 
     private static async Task<IReadOnlyList<DiscoveredDevice>> Discover(OnvifDiscovery discovery, CancellationToken ct) =>
         await discovery.DiscoverAsync(TimeSpan.FromSeconds(3), ct);

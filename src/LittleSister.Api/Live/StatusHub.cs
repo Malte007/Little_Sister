@@ -15,11 +15,14 @@ internal sealed class StatusHub(AiLiveDetections live) : Hub
 {
     internal static string AiGroup(Guid cameraId) => $"ai:{cameraId}";
 
-    /// <summary>Live-Bild geöffnet: Rahmen dieser Kamera senden, die KI prüft dann auch ohne Bewegung.</summary>
-    public async Task WatchAi(Guid cameraId)
+    /// <summary>
+    /// Live-Bild geöffnet: Rahmen dieser Kamera senden. In der Einzelansicht (<paramref name="focused"/>) prüft die KI
+    /// auch ohne Bewegung; in der Übersicht nur, wenn sie ohnehin läuft. Erneuter Aufruf ändert nur die Ansicht.
+    /// </summary>
+    public async Task WatchAi(Guid cameraId, bool focused)
     {
         await Groups.AddToGroupAsync(Context.ConnectionId, AiGroup(cameraId));
-        live.Watch(Context.ConnectionId, cameraId);
+        live.Watch(Context.ConnectionId, cameraId, focused);
     }
 
     /// <summary>Live-Bild geschlossen.</summary>
