@@ -18,6 +18,13 @@ public sealed class OnvifMotionSource(
     OnvifClient onvif, CameraCredentialProtector credentials, IOnvifEventCallback callback, TimeProvider time,
     ILogger<OnvifMotionSource> logger) : IMotionSource
 {
+    /// <summary>
+    /// Zählt die Meldung als Auslöser? Ohne gewählte Gruppen jede Bewegungsmeldung, sonst nur passende
+    /// Objektmeldungen der Kamera-KI (z. B. Reolink "PeopleDetect"); die reine Bewegung zählt dann nicht.
+    /// </summary>
+    public static bool Triggers(OnvifEvent e, IReadOnlyList<string> groups) =>
+        groups.Count == 0 ? e.IsMotion : e.ObjectGroup is { } g && groups.Contains(g);
+
     public async IAsyncEnumerable<bool> WatchAsync(Camera camera, [EnumeratorCancellation] CancellationToken ct)
     {
         await using var subscription = await onvif.SubscribeEventsAsync(
@@ -25,6 +32,9 @@ public sealed class OnvifMotionSource(
 
         logger.LogDebug("Ereignisse von {Camera} abonniert: {Mode}", camera.Name,
             subscription.Consumer is { } consumer ? $"Kamera schickt selbst an {consumer}" : "PullPoint");
+
+        var groups = OnvifObjects.Parse(camera.OnvifObjects);
+        bool Counts(OnvifEvent e) => Triggers(e, groups);
 
         // Zustand je Thema und Quelle; Bewegung, solange irgendeine davon aktiv ist
         var states = new Dictionary<string, bool>();
@@ -41,8 +51,8 @@ public sealed class OnvifMotionSource(
             {
                 if (seen.Add($"{e.Topic}|{e.Source}"))
                     logger.LogDebug("Meldung von {Camera}: {Topic} [{Source}] = {Active} ({Kind})", camera.Name, e.Topic, e.Source,
-                        e.Active?.ToString() ?? "?", e.IsMotion ? "Bewegung" : "wird nicht ausgewertet");
-                if (e.IsMotion && e.Active is not null)
+                        e.Active?.ToString() ?? "?", Counts(e) ? "löst aus" : "wird nicht ausgewertet");
+                if (Counts(e) && e.Active is not null)
                     states[$"{e.Topic}|{e.Source}"] = e.Active.Value;
             }
 

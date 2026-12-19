@@ -185,6 +185,7 @@
 		"aiLabelsInvalid": "Die Klassenliste ist ungültig (höchstens 1000 Einträge mit je 50 Zeichen).",
 		"aiOnnxRequired": "Bitte eine ONNX-Datei (.onnx) wählen.",
 		"invalidAiObjects": "Bitte mindestens eine gültige Objektart wählen.",
+		"invalidOnvifObjects": "Unbekannte Objektgruppe.",
 		"invalidAiSensitivity": "Ungültige Empfindlichkeit.",
 		"aiExternalMissing": "Adresse oder Modellname des KI-Servers fehlt.",
 		"aiExternalUnreachable": "Der KI-Server ist nicht erreichbar. Läuft er, und stimmen Adresse und Port?",
@@ -315,6 +316,8 @@
 		"detectionAiHint": "Aufnahme nur, wenn im bewegten Bild bestimmte Objekte zu sehen sind, z. B. Personen oder Fahrzeuge. Weniger Fehlalarme durch Schatten, Regen oder Blätter.",
 		"aiDisabled": "Die KI-Erkennung ist ausgeschaltet. Bis du sie einschaltest, löst jede Bewegung aus.",
 		"aiSettingsLink": "Zu den KI-Einstellungen",
+		"onvifObjects": "Nur bei diesen Objekten (Erkennung der Kamera)",
+		"onvifObjectsHint": "Nichts angehakt: jede Bewegung löst aus. Mit Haken zählen nur die Personen, Fahrzeuge oder Tiere, die die Kamera selbst erkennt (z. B. Reolink mit KI-Erkennung). Angeboten wird nur, was deine Kamera laut ONVIF selbst erkennen kann.",
 		"aiObjects": "Auslösen bei",
 		"aiGroup": {
 			"persons": "Personen",

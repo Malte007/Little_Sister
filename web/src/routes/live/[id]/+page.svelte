@@ -127,6 +127,7 @@
 				{audio}
 				rotation={camera.rotation}
 				ai={hasAiBoxes(camera)}
+				focused
 			/>
 		{/key}
 	</div>

@@ -315,6 +315,37 @@ public class AiTests
     }
 
     [Fact]
+    public async Task Uebersicht_PrueftOhneBewegungNicht_EinzelansichtSchon()
+    {
+        var prefilter = new FakePrefilter();
+        var frames = new FakeFrames();
+        var live = new AiLiveDetections();
+        var recorder = new AiDetectionRecorder(null!, TimeProvider.System, NullLogger<AiDetectionRecorder>.Instance);
+        var (source, _) = Create(prefilter, new FakeDetector(), frames, live, recorder);
+        var camera = new Camera { MotionDetection = MotionDetection.Ai };
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await using var e = source.WatchAsync(camera, cts.Token).GetAsyncEnumerator(cts.Token);
+
+        prefilter.States.Writer.TryWrite(false);
+        Assert.False(await NextAsync(e));
+        var move = e.MoveNextAsync().AsTask();
+
+        // Kachel in der Übersicht: keine Dauerprüfung
+        live.Watch("verbindung", camera.Id, focused: false);
+        await Task.Delay(800);
+        Assert.Equal(0, frames.Started);
+
+        // Dieselbe Verbindung öffnet die Einzelansicht: jetzt dauernd und schneller
+        live.Watch("verbindung", camera.Id, focused: true);
+        await Task.Delay(800);
+        Assert.Equal(1, frames.Started);
+        Assert.Equal(AiDefaults.LiveFramesPerSecond, frames.LastRate);
+
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => move);
+    }
+
+    [Fact]
     public async Task Bewegung_MitObjekt_SpeichertRahmenFuerDieWiedergabe()
     {
         var prefilter = new FakePrefilter();

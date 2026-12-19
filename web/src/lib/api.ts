@@ -172,6 +172,8 @@ export interface Camera {
 	aiMinOverlapPercent: number;
 	/** KI: Hauptstream statt Substream prüfen */
 	aiUseMainStream: boolean;
+	/** ONVIF: nur diese Objektgruppen der Kamera-KI (persons, vehicles, animals); leer = jede Bewegung */
+	onvifObjects: string[];
 	quotaGb: number;
 	maxRetentionDays: number | null;
 	/** Drehung im Uhrzeigersinn: 0, 90, 180 oder 270 */
@@ -215,6 +217,8 @@ export interface CameraInput {
 	aiMinOverlapPercent: number;
 	/** KI: Hauptstream statt Substream prüfen */
 	aiUseMainStream: boolean;
+	/** ONVIF: nur diese Objektgruppen der Kamera-KI (persons, vehicles, animals); leer = jede Bewegung */
+	onvifObjects: string[];
 	quotaGb: number;
 	maxRetentionDays: number | null;
 	rotation: number;

@@ -10,11 +10,13 @@ public sealed record AiLiveFrame(DateTimeOffset TimeUtc, IReadOnlyList<AiLiveBox
 
 /// <summary>
 /// Verbindet KI-Quellen und offene Live-Bilder: Wer zuschaut, meldet sich je Kamera an (Schlüssel z. B. die
-/// SignalR-Verbindung); solange jemand zuschaut, prüft die KI diese Kamera auch ohne Bewegung und meldet jedes Ergebnis.
+/// SignalR-Verbindung) und bekommt jedes Ergebnis. Nur ein Zuschauer der Einzelansicht (focused) lässt die KI die Kamera
+/// auch ohne Bewegung dauernd und schneller prüfen; in der Übersicht gibt es Rahmen nur, wenn die KI ohnehin läuft.
 /// </summary>
 public sealed class AiLiveDetections
 {
-    private readonly ConcurrentDictionary<(string Key, Guid Camera), byte> watchers = new();
+    // Wert: Einzelansicht (true) oder Kachel in der Übersicht (false)
+    private readonly ConcurrentDictionary<(string Key, Guid Camera), bool> watchers = new();
 
     /// <summary>Anzahl der Zuschauer einer Kamera hat sich geändert.</summary>
     public event Action<Guid>? WatchersChanged;
@@ -22,11 +24,22 @@ public sealed class AiLiveDetections
     /// <summary>Neues Ergebnis für eine Kamera (nur solange jemand zuschaut).</summary>
     public event Action<Guid, AiLiveFrame>? Detected;
 
+    /// <summary>Irgendjemand zeigt das Live-Bild (Einzelansicht oder Übersicht): Ergebnisse melden.</summary>
     public bool IsWatched(Guid cameraId) => watchers.Keys.Any(w => w.Camera == cameraId);
 
-    public void Watch(string key, Guid cameraId)
+    /// <summary>Jemand hat die Einzelansicht offen: dauernd und schneller prüfen.</summary>
+    public bool IsFocused(Guid cameraId) => watchers.Any(w => w.Key.Camera == cameraId && w.Value);
+
+    /// <param name="focused">true = Einzelansicht, false = Kachel in der Übersicht.</param>
+    public void Watch(string key, Guid cameraId, bool focused = true)
     {
-        if (watchers.TryAdd((key, cameraId), 0))
+        var changed = true;
+        watchers.AddOrUpdate((key, cameraId), focused, (_, old) =>
+        {
+            changed = old != focused;
+            return focused;
+        });
+        if (changed)
             WatchersChanged?.Invoke(cameraId);
     }
 

@@ -185,6 +185,7 @@
 		"aiLabelsInvalid": "The class list is invalid (at most 1000 entries of 50 characters each).",
 		"aiOnnxRequired": "Please choose an ONNX file (.onnx).",
 		"invalidAiObjects": "Please choose at least one valid object type.",
+		"invalidOnvifObjects": "Unknown object group.",
 		"invalidAiSensitivity": "Invalid sensitivity.",
 		"aiExternalMissing": "Address or model name of the AI server is missing.",
 		"aiExternalUnreachable": "The AI server cannot be reached. Is it running, and are address and port correct?",
@@ -315,6 +316,8 @@
 		"detectionAiHint": "Records only when certain objects such as people or vehicles appear in the moving image. Fewer false alarms from shadows, rain or leaves.",
 		"aiDisabled": "AI detection is turned off. Until you turn it on, any motion triggers.",
 		"aiSettingsLink": "Go to AI settings",
+		"onvifObjects": "Only for these objects (detected by the camera)",
+		"onvifObjectsHint": "Nothing ticked: any motion triggers. When ticked, only people, vehicles or animals that the camera detects itself count (e.g. Reolink with smart detection). Only what your camera can detect itself (according to ONVIF) is offered.",
 		"aiObjects": "Trigger on",
 		"aiGroup": {
 			"persons": "People",
