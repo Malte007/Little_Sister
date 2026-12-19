@@ -24,7 +24,8 @@ public class OnvifEventTests
     /// <summary>Kamera mit PullPoint-Ereignissen; liefert beim ersten Abholen eine Bewegung.</summary>
     /// <param name="onlyServices">Kamera kennt nur GetServices; GetCapabilities liefert einen Fehler.</param>
     /// <param name="noPullPoint">Kamera kann kein PullPoint, nur Subscribe (sie schickt ihre Meldungen selbst).</param>
-    private sealed class FakeEventCamera(bool onlyServices = false, bool noPullPoint = false) : HttpMessageHandler
+    /// <param name="aiEvents">Kamera schickt beim Abholen zusätzlich eine Reolink-Personenmeldung.</param>
+    private sealed class FakeEventCamera(bool onlyServices = false, bool noPullPoint = false, bool aiEvents = false) : HttpMessageHandler
     {
         public List<string> Requests { get; } = [];
         public List<string?> ContentTypes { get; } = [];
@@ -65,7 +66,7 @@ public class OnvifEventTests
                       <tev:SubscriptionReference><wsa:Address>http://192.168.1.20:8000/onvif/pullpoint?id=7</wsa:Address><wsa:ReferenceParameters><dom0:SubscriptionId xmlns:dom0="http://www.example.com">7</dom0:SubscriptionId></wsa:ReferenceParameters></tev:SubscriptionReference>
                     </tev:CreatePullPointSubscriptionResponse>
                     """),
-                _ when body.Contains("PullMessages") => Answer($"<tev:PullMessagesResponse xmlns:tev=\"http://www.onvif.org/ver10/events/wsdl\">{Motion(true)}</tev:PullMessagesResponse>"),
+                _ when body.Contains("PullMessages") => Answer($"<tev:PullMessagesResponse xmlns:tev=\"http://www.onvif.org/ver10/events/wsdl\">{Motion(true)}{(aiEvents ? Motion(false).Replace("CellMotionDetector/Motion", "MyRuleDetector/PeopleDetect") : "")}</tev:PullMessagesResponse>"),
                 _ when body.Contains("GetEventProperties") => Answer("""
                     <tev:GetEventPropertiesResponse xmlns:tev="http://www.onvif.org/ver10/events/wsdl" xmlns:wstop="http://docs.oasis-open.org/wsn/t-1" xmlns:tns1="http://www.onvif.org/ver10/topics" xmlns:tt="http://www.onvif.org/ver10/schema">
                       <wstop:TopicSet>
@@ -241,5 +242,25 @@ public class OnvifEventTests
             <VideoSource><MotionAlarm/></VideoSource></wstop:TopicSet></r>
             """);
         Assert.Empty(OnvifClient.ParseObjectGroups(body));
+    }
+
+    [Fact]
+    public async Task Mithoeren_FindetObjektgruppenAusDenMeldungen_UndMeldetSichAb()
+    {
+        var camera = new FakeEventCamera(aiEvents: true);
+        var client = new OnvifClient(_ => camera, TimeProvider.System);
+        var groups = await client.ListenObjectGroupsAsync(
+            "http://192.168.1.20:8000/onvif/device_service", "admin", "geheim", TimeSpan.FromMilliseconds(300), push: null);
+        Assert.Equal(["persons"], groups);
+        Assert.Contains(camera.Requests, r => r.Contains("Unsubscribe"));
+    }
+
+    [Fact]
+    public async Task Mithoeren_KameraOhneKi_Leer()
+    {
+        var client = new OnvifClient(_ => new FakeEventCamera(), TimeProvider.System);
+        var groups = await client.ListenObjectGroupsAsync(
+            "http://192.168.1.20:8000/onvif/device_service", "admin", "geheim", TimeSpan.FromMilliseconds(300), push: null);
+        Assert.Empty(groups);
     }
 }

@@ -283,7 +283,6 @@ Je Kamera unter **Einstellungen → Kameras → Bearbeiten**: Aufnahmeart **Daue
 | **Im Bild** (Standard) | ffmpeg dekodiert den Substream (5 Bilder/s, 80×60 Graustufen); Little Sister zählt Pixel, die deutlich vom gleitenden Hintergrund abweichen. Regler **Empfindlichkeit**: 1 = 10 % des Bildes, 50 ≈ 1,4 %, 100 = 0,2 %. Nach 3 s Ruhe endet die Bewegung; ändert sich fast das ganze Bild (Licht, Nachtsicht), zählt das nicht. | jede Kamera; Substream empfohlen. CPU: ca. 3 % eines Kerns bei 640×360, 6 % bei 1280×720 |
 | **Von der Kamera (ONVIF)** | Die Kamera meldet Bewegung per ONVIF-Ereignis. | ONVIF-Adresse (`http://IP:Port`) und eingeschaltete Erkennung in der Kamera; viele günstige Kameras können das nur teilweise |
 
-**Kameras mit eigener Personen- und Fahrzeugerkennung** (z. B. viele Reolink-Modelle): Bei der Erkennungsart **Von der Kamera (ONVIF)** erscheint darunter die Auswahl **Nur bei diesen Objekten (Erkennung der Kamera)**. Wer dort zum Beispiel **Personen** ankreuzt, bekommt nur noch dann eine Aufnahme, wenn die Kamera selbst eine Person erkannt hat, nicht mehr bei jedem Schatten. Ist nichts angekreuzt, löst wie bisher jede Bewegung aus. Little Sister zeigt nur die Möglichkeiten an, die die Kamera wirklich kann. Bei Kameras ohne eigene KI erscheint die Auswahl gar nicht. Manche Kameras (z. B. Reolink) verraten das erst, wenn sie zum ersten Mal etwas erkannt haben: Dann zuerst **Von der Kamera (ONVIF)** speichern, einmal eine Person (bzw. ein Auto oder Tier) vorbeikommen lassen und die Kamera danach erneut bearbeiten. Nach einem Neustart von Little Sister gilt das wieder bis zur nächsten Erkennung; bereits angekreuzte Objekte bleiben aber immer sichtbar. Die Erkennung selbst (z. B. „Person“ ein) stellt man in der App oder Weboberfläche der Kamera ein.
 
 Mit **Nur in bestimmten Bereichen erkennen** wird das Standbild in 16×12 Felder geteilt; per Klicken und Ziehen markierte Felder werden überwacht, der Rest (Straße, Baum, Nachbargrundstück) ignoriert.
 
@@ -295,6 +294,31 @@ Mit **Nur in bestimmten Bereichen erkennen** wird das Standbild in 16×12 Felder
 Der Nachlauf (0–600 s) bestimmt, wie lange nach der Bewegung weiter aufgenommen wird. Bewegungen erscheinen als gelbe Balken auf der Zeitleiste, **‹ Bewegung** und **Bewegung ›** springen dorthin. Im Kamerastatus bedeutet **Wartet auf Bewegung**, dass gerade nichts gespeichert wird. Bei Daueraufnahme werden Bewegungen nur per ONVIF markiert (die Bilderkennung läuft nur im Modus „Bei Bewegung“).
 
 ONVIF-Meldungen holt Little Sister bevorzugt selbst ab (PullPoint). Kann die Kamera das nicht („ActionNotSupported“), schickt sie sie per HTTP an `http://<server>:<port>/api/onvif/events/<schlüssel>`. Dafür muss die Kamera den Server über den HTTP-Port erreichen; hinter NAT lässt sich die Adresse mit `LittleSister__Events__CallbackUrl` vorgeben.
+
+#### Kameras mit eigener KI (z. B. Reolink)
+
+Manche Kameras erkennen selbst, ob eine Person, ein Auto oder ein Tier im Bild ist. Little Sister kann das nutzen: Dann wird nur aufgenommen, wenn die Kamera wirklich so etwas erkannt hat, und nicht mehr bei jedem Schatten, Regentropfen oder Blatt im Wind. Das kostet den Server keine Rechenleistung.
+
+So richtest du es ein:
+
+1. In der App oder Weboberfläche der Kamera die gewünschte Erkennung einschalten (z. B. „Person“).
+2. In Little Sister unter **Einstellungen → Kameras** bei der Kamera **Bearbeiten** wählen.
+3. Aufnahme **Bei Bewegung** und Erkennungsart **Von der Kamera (ONVIF)** wählen; die ONVIF-Adresse muss eingetragen sein.
+4. Little Sister fragt jetzt kurz bei der Kamera nach, was sie erkennen kann. Nach ein paar Sekunden erscheint **Nur bei diesen Objekten (Erkennung der Kamera)**.
+5. Ankreuzen, wobei aufgenommen werden soll, z. B. **Personen**, und **Speichern**.
+
+| Angekreuzt | Aufnahme startet |
+| --- | --- |
+| nichts | bei jeder Bewegung, die die Kamera meldet (wie bisher) |
+| z. B. **Personen** | nur, wenn die Kamera eine Person erkennt; reine Bewegung zählt dann nicht mehr |
+
+Bei Kameras ohne eigene KI erscheint die Auswahl gar nicht, dort ändert sich nichts. Wie zuverlässig die Erkennung ist, hängt von der Kamera ab.
+
+<details>
+<summary>Woher weiß Little Sister, was die Kamera erkennen kann?</summary>
+
+Zuerst fragt Little Sister die Kamera per ONVIF nach ihren Meldungen. Reolink verrät die KI dabei nicht. Deshalb meldet sich Little Sister bis zu 4 Sekunden für die Meldungen der Kamera an: Gleich nach dem Anmelden schickt die Kamera den aktuellen Zustand jeder Erkennung („Person: nein“ usw.). Daran sieht Little Sister, welche Erkennungen es gibt. Während die Kamera läuft, merkt sich Little Sister außerdem jede gemeldete Erkennung.
+</details>
 
 ### KI-Erkennung (optional)
 
