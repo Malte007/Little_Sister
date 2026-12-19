@@ -35,8 +35,16 @@ RUN apt-get update \
 # 5) Schlankes Laufzeit-Image mit ffmpeg für die Aufnahme, go2rtc für die Live-Ansicht
 #    und dem OpenCL-Treiber, damit die KI die Intel-Grafik nutzen kann (/dev/dri durchreichen)
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg intel-opencl-icd \
+# Der OpenCL-Treiber aus dem Ubuntu-Archiv (23.43) erkennt neuere Intel-Grafik (z. B. N100/N150) nicht;
+# daher kommt er samt Level-Zero-Laufzeit aus dem Intel-Graphics-PPA (Ubuntu 24.04 "noble").
+RUN export DEBIAN_FRONTEND=noninteractive \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg software-properties-common gpg-agent \
+    && add-apt-repository -y ppa:kobuk-team/intel-graphics \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends libze-intel-gpu1 libze1 intel-opencl-icd \
+    && apt-get purge -y software-properties-common gpg-agent \
+    && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=go2rtc /usr/local/bin/go2rtc /usr/local/bin/go2rtc
 WORKDIR /app
