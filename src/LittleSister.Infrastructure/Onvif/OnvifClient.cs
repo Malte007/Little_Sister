@@ -118,6 +118,40 @@ public sealed class OnvifClient(Func<NetworkCredential?, HttpMessageHandler> han
         return ParseObjectGroups(response);
     }
 
+    /// <summary>
+    /// Hört kurz bei der Kamera mit und liefert die Objektgruppen, zu denen sie Meldungen schickt. Viele Kameras
+    /// (z. B. Reolink) schicken gleich nach dem Anmelden den aktuellen Zustand jeder Erkennung, auch wenn sie diese
+    /// in GetEventProperties nicht nennen. Endet nach <paramref name="duration"/> oder sobald alle Gruppen da sind.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ListenObjectGroupsAsync(
+        string deviceAddress, string? username, string? password, TimeSpan duration, IOnvifEventCallback? push, CancellationToken ct = default)
+    {
+        var groups = new HashSet<string>();
+        await using var subscription = await SubscribeEventsAsync(deviceAddress, username, password, ct, push);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(duration);
+        try
+        {
+            while (groups.Count < Core.Cameras.OnvifObjects.Groups.Count)
+            {
+                cts.Token.ThrowIfCancellationRequested();
+                var events = await subscription.PullAsync(cts.Token);
+                foreach (var e in events)
+                    if (e.ObjectGroup is { } group)
+                        groups.Add(group);
+                // Manche Kameras antworten sofort statt zu warten: nicht im Kreis fragen
+                if (events.Count == 0)
+                    await Task.Delay(TimeSpan.FromMilliseconds(200), cts.Token);
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // Zeit um: zurückgeben, was bis dahin kam
+        }
+        var order = Core.Cameras.OnvifObjects.Groups.Keys.ToList();
+        return [.. groups.OrderBy(order.IndexOf)];
+    }
+
     /// <summary>Objektgruppen aus dem TopicSet einer GetEventProperties-Antwort, z. B. Reolink "RuleEngine/MyRuleDetector/PeopleDetect".</summary>
     internal static IReadOnlyList<string> ParseObjectGroups(XElement body)
     {

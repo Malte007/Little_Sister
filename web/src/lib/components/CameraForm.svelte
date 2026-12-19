@@ -59,6 +59,8 @@
 	// Angeboten wird nur, was die Kamera laut ihren Ereignisthemen meldet; bereits gewählte Gruppen bleiben sichtbar
 	const allOnvifGroups = ['persons', 'vehicles', 'animals'];
 	let cameraGroups = $state<string[]>([]);
+	// Abfrage läuft (die Kamera wird dabei ein paar Sekunden belauscht)
+	let checkingGroups = $state(false);
 	const onvifGroups = $derived(
 		allOnvifGroups.filter((g) => cameraGroups.includes(g) || form.onvifObjects.includes(g))
 	);
@@ -78,16 +80,20 @@
 		};
 		let cancelled = false;
 		const timer = setTimeout(async () => {
+			checkingGroups = true;
 			try {
 				const groups = await api<string[]>('/api/onvif/object-groups', { method: 'POST', body });
 				if (!cancelled) cameraGroups = groups;
 			} catch {
 				// Kamera nicht erreichbar oder ohne Ereignisdienst: keine Objektauswahl anbieten
 				if (!cancelled) cameraGroups = [];
+			} finally {
+				if (!cancelled) checkingGroups = false;
 			}
 		}, 600);
 		return () => {
 			cancelled = true;
+			checkingGroups = false;
 			clearTimeout(timer);
 		};
 	});
@@ -370,6 +376,9 @@
 					</label>
 				{/each}
 			</fieldset>
+			{#if form.motionDetection === 'Onvif' && checkingGroups && onvifGroups.length === 0}
+				<p class="muted small">{t('cameras.onvifObjectsChecking')}</p>
+			{/if}
 			{#if form.motionDetection === 'Onvif' && onvifGroups.length > 0}
 				<fieldset class="modes" transition:slide={{ duration: 200 }}>
 					<legend>{t('cameras.onvifObjects')}</legend>
