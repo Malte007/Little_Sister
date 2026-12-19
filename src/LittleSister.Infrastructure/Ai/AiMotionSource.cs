@@ -216,13 +216,14 @@ public sealed class AiMotionSource(
             lastError = code;
         }
 
-        /// <summary>Bildquelle läuft, solange Bewegung oder ein Objekt da ist, kurz danach und solange jemand live zuschaut.</summary>
+        /// <summary>Bildquelle läuft, solange Bewegung oder ein Objekt da ist, kurz danach und solange jemand die Einzelansicht offen hat.</summary>
         private async Task ManageFramesAsync()
         {
-            var watched = owner.Live.IsWatched(camera.Id);
-            var needed = owner.Detector.IsReady && (MotionWindow || active || watched);
-            // Mit offenem Live-Bild mehr Bilder, damit die Rahmen dem Bild folgen; ändert sich die Rate, ffmpeg neu starten
-            var rate = watched ? Math.Max(camera.AiFramesPerSecond, AiDefaults.LiveFramesPerSecond) : camera.AiFramesPerSecond;
+            // Nur die Einzelansicht hält die KI dauernd am Laufen; die Übersicht bekommt Rahmen nur, wenn sie ohnehin läuft
+            var focused = owner.Live.IsFocused(camera.Id);
+            var needed = owner.Detector.IsReady && (MotionWindow || active || focused);
+            // In der Einzelansicht mehr Bilder, damit die Rahmen dem Bild folgen; ändert sich die Rate, ffmpeg neu starten
+            var rate = focused ? Math.Max(camera.AiFramesPerSecond, AiDefaults.LiveFramesPerSecond) : camera.AiFramesPerSecond;
             if (needed && framesTask is not null && rate != framesRate)
                 await StopFramesAsync();
             if (needed && framesTask is null && Now >= retryAt)

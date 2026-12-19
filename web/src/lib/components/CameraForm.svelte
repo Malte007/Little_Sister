@@ -55,6 +55,54 @@
 		animals: ['cat', 'dog', 'bird']
 	};
 	const aiSensitivities: AiSensitivity[] = ['Low', 'Medium', 'High'];
+	// ONVIF: Objektmeldungen der Kamera-KI (z. B. Reolink); nichts gewählt = jede Bewegung.
+	// Angeboten wird nur, was die Kamera laut ihren Ereignisthemen meldet; bereits gewählte Gruppen bleiben sichtbar
+	const allOnvifGroups = ['persons', 'vehicles', 'animals'];
+	let cameraGroups = $state<string[]>([]);
+	// Abfrage läuft (die Kamera wird dabei ein paar Sekunden belauscht)
+	let checkingGroups = $state(false);
+	const onvifGroups = $derived(
+		allOnvifGroups.filter((g) => cameraGroups.includes(g) || form.onvifObjects.includes(g))
+	);
+
+	// Abfrage bei der Kamera, sobald ONVIF gewählt ist; kurz warten, solange die Adresse noch getippt wird
+	$effect(() => {
+		const address = form.onvifAddress.trim();
+		if (form.motionDetection !== 'Onvif' || !address) {
+			cameraGroups = [];
+			return;
+		}
+		const body = {
+			address,
+			username: form.username.trim() || null,
+			password: form.password || null,
+			cameraId: cameraId ?? null
+		};
+		let cancelled = false;
+		const timer = setTimeout(async () => {
+			checkingGroups = true;
+			try {
+				const groups = await api<string[]>('/api/onvif/object-groups', { method: 'POST', body });
+				if (!cancelled) cameraGroups = groups;
+			} catch {
+				// Kamera nicht erreichbar oder ohne Ereignisdienst: keine Objektauswahl anbieten
+				if (!cancelled) cameraGroups = [];
+			} finally {
+				if (!cancelled) checkingGroups = false;
+			}
+		}, 600);
+		return () => {
+			cancelled = true;
+			checkingGroups = false;
+			clearTimeout(timer);
+		};
+	});
+
+	function toggleOnvifGroup(group: string, on: boolean) {
+		form.onvifObjects = on
+			? [...new Set([...form.onvifObjects, group])]
+			: form.onvifObjects.filter((g) => g !== group);
+	}
 	const groupClasses = Object.values(aiGroups).flat();
 	// Objektarten außerhalb der Gruppen (frei eingegeben, kommagetrennt)
 	let aiExtra = $state(
@@ -328,6 +376,28 @@
 					</label>
 				{/each}
 			</fieldset>
+			{#if form.motionDetection === 'Onvif' && checkingGroups && onvifGroups.length === 0}
+				<p class="muted small">{t('cameras.onvifObjectsChecking')}</p>
+			{/if}
+			{#if form.motionDetection === 'Onvif' && onvifGroups.length > 0}
+				<fieldset class="modes" transition:slide={{ duration: 200 }}>
+					<legend>{t('cameras.onvifObjects')}</legend>
+					<div class="groups">
+						{#each onvifGroups as group (group)}
+							<label class="check">
+								<input
+									type="checkbox"
+									checked={form.onvifObjects.includes(group)}
+									onchange={(e) => toggleOnvifGroup(group, e.currentTarget.checked)}
+								/>
+								{t(`cameras.aiGroup.${group}`)}
+							</label>
+						{/each}
+					</div>
+					<p class="muted small">{t('cameras.onvifObjectsHint')}</p>
+					{#if errors.onvifObjects}<p class="error small">{errors.onvifObjects}</p>{/if}
+				</fieldset>
+			{/if}
 			{#if form.motionDetection === 'Ai'}
 				{#if aiEnabled === false}
 					<p class="notice small">

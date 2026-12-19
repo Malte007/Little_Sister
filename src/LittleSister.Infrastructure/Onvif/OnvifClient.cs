@@ -98,6 +98,78 @@ public sealed class OnvifClient(Func<NetworkCredential?, HttpMessageHandler> han
     }
 
     /// <summary>
+    /// Fragt die Ereignisthemen der Kamera ab (GetEventProperties) und liefert die Objektgruppen, die ihre eigene KI
+    /// meldet (siehe <see cref="Core.Cameras.OnvifObjects"/>); leer bei Kameras ohne Objekterkennung.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> GetObjectGroupsAsync(string deviceAddress, string? username, string? password, CancellationToken ct = default)
+    {
+        deviceAddress = NormalizeDeviceAddress(deviceAddress);
+        if (!Uri.TryCreate(deviceAddress, UriKind.Absolute, out var deviceUri) || deviceUri.Scheme is not ("http" or "https"))
+            throw new OnvifException("onvifInvalidAddress", "Ungültige ONVIF-Adresse.");
+
+        var credential = string.IsNullOrEmpty(username) ? null : new NetworkCredential(username, password);
+        using var http = new HttpClient(handlerFactory(credential)) { Timeout = TimeSpan.FromSeconds(8) };
+        var offset = await GetClockOffsetAsync(http, deviceUri, ct);
+        var auth = credential is null ? null : new Auth(username!, password ?? "", offset);
+
+        var eventsUri = await FindEventsAddressAsync(http, deviceUri, auth, ct);
+        var response = await SendAsync(http, eventsUri, $"<GetEventProperties xmlns=\"{EventsNs}\"/>", auth, ct,
+            Addressing($"{EventsNs}/EventPortType/GetEventPropertiesRequest", eventsUri.ToString()));
+        return ParseObjectGroups(response);
+    }
+
+    /// <summary>
+    /// Hört kurz bei der Kamera mit und liefert die Objektgruppen, zu denen sie Meldungen schickt. Viele Kameras
+    /// (z. B. Reolink) schicken gleich nach dem Anmelden den aktuellen Zustand jeder Erkennung, auch wenn sie diese
+    /// in GetEventProperties nicht nennen. Endet nach <paramref name="duration"/> oder sobald alle Gruppen da sind.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ListenObjectGroupsAsync(
+        string deviceAddress, string? username, string? password, TimeSpan duration, IOnvifEventCallback? push, CancellationToken ct = default)
+    {
+        var groups = new HashSet<string>();
+        await using var subscription = await SubscribeEventsAsync(deviceAddress, username, password, ct, push);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(duration);
+        try
+        {
+            while (groups.Count < Core.Cameras.OnvifObjects.Groups.Count)
+            {
+                cts.Token.ThrowIfCancellationRequested();
+                var events = await subscription.PullAsync(cts.Token);
+                foreach (var e in events)
+                    if (e.ObjectGroup is { } group)
+                        groups.Add(group);
+                // Manche Kameras antworten sofort statt zu warten: nicht im Kreis fragen
+                if (events.Count == 0)
+                    await Task.Delay(TimeSpan.FromMilliseconds(200), cts.Token);
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // Zeit um: zurückgeben, was bis dahin kam
+        }
+        var order = Core.Cameras.OnvifObjects.Groups.Keys.ToList();
+        return [.. groups.OrderBy(order.IndexOf)];
+    }
+
+    /// <summary>Objektgruppen aus dem TopicSet einer GetEventProperties-Antwort, z. B. Reolink "RuleEngine/MyRuleDetector/PeopleDetect".</summary>
+    internal static IReadOnlyList<string> ParseObjectGroups(XElement body)
+    {
+        var topicSet = body.Descendants().FirstOrDefault(e => e.Name.LocalName == "TopicSet");
+        if (topicSet is null)
+            return [];
+        // Themen sind verschachtelte Elemente; die Beschreibung der Meldungsinhalte gehört nicht dazu
+        return topicSet.Descendants()
+            .Where(e => !e.AncestorsAndSelf().Any(a => a.Name.LocalName == "MessageDescription"))
+            .Select(e => string.Join('/', e.AncestorsAndSelf().TakeWhile(a => a != topicSet).Reverse().Select(a => a.Name.LocalName)))
+            .Select(Core.Cameras.OnvifObjects.GroupOf)
+            .OfType<string>()
+            .Distinct()
+            .OrderBy(g => Core.Cameras.OnvifObjects.Groups.Keys.ToList().IndexOf(g))
+            .ToList();
+    }
+
+    /// <summary>
     /// Meldet sich für Ereignisse der Kamera an. Bevorzugt PullPoint (Little Sister fragt ab); kann die Kamera das
     /// nicht und ist <paramref name="push"/> angegeben, schickt die Kamera ihre Meldungen per WS-BaseNotification
     /// an Little Sister. Abgeholt wird in beiden Fällen mit <see cref="OnvifEventSubscription.PullAsync"/>;

@@ -57,6 +57,7 @@ public sealed class LittleSisterDbContext(DbContextOptions<LittleSisterDbContext
             e.Property(c => c.MotionDetection).HasConversion<string>().HasMaxLength(20);
             e.Property(c => c.MotionZones).HasMaxLength(MotionZones.Cells);
             e.Property(c => c.AiObjects).HasMaxLength(2000);
+            e.Property(c => c.OnvifObjects).HasMaxLength(200);
             e.Property(c => c.AiSensitivity).HasConversion<string>().HasMaxLength(20);
             e.Property(c => c.TileSize).HasConversion<string>().HasMaxLength(20);
             // Gruppe gelöscht: Kamera bleibt, nur eben ohne Gruppe

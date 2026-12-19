@@ -35,6 +35,7 @@ internal static class CameraEndpoints
     /// <param name="RecordingEnabled">Ältere Form: nur ohne <paramref name="RecordingMode"/> ausgewertet (an = Dauerhaft).</param>
     /// <param name="RecordingMode">"Off", "Continuous" oder "Motion".</param>
     /// <param name="MotionDetection">"Video" (Standard), "Onvif" oder "Ai" (KI-Erkennung mit Bilderkennung als Vorfilter).</param>
+    /// <param name="OnvifObjects">ONVIF: nur diese Objektgruppen der Kamera-KI ("persons", "vehicles", "animals"); null/leer = jede Bewegung.</param>
     /// <param name="AiObjects">KI: auslösende Objektarten (COCO-Namen); null = Personen und Fahrzeuge.</param>
     /// <param name="AiSensitivity">KI: "Low", "Medium" (Standard) oder "High".</param>
     /// <param name="MotionZones">Erkennungsbereiche als 16×12-Raster aus '0'/'1'; null = ganzes Bild.</param>
@@ -61,7 +62,8 @@ internal static class CameraEndpoints
         string? AiSensitivity = null,
         int AiFramesPerSecond = AiDefaults.FramesPerSecond,
         int AiMinOverlapPercent = AiDefaults.MinOverlapPercent,
-        bool AiUseMainStream = false)
+        bool AiUseMainStream = false,
+        IReadOnlyList<string>? OnvifObjects = null)
     {
         /// <summary>Gewählter Modus; null bei unbekanntem Wert.</summary>
         public RecordingMode? Mode => RecordingMode is null
@@ -80,6 +82,9 @@ internal static class CameraEndpoints
             ? Core.Cameras.AiSensitivity.Medium
             : Enum.GetValues<AiSensitivity>().Cast<AiSensitivity?>()
                 .FirstOrDefault(m => m.ToString()!.Equals(AiSensitivity, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>ONVIF-Objektgruppen als gespeicherte Liste; leer = jede Bewegung.</summary>
+        public string OnvifObjectList => OnvifObjects is null ? "" : string.Join(',', OnvifObjects.Select(o => o.Trim().ToLowerInvariant()).Where(o => o.Length > 0).Distinct());
 
         /// <summary>Objektarten als gespeicherte Liste.</summary>
         public string AiObjectList => AiObjects is null ? AiDefaults.Objects : string.Join(',', AiObjects.Select(o => o.Trim()).Where(o => o.Length > 0).Distinct());
@@ -118,7 +123,7 @@ internal static class CameraEndpoints
         string? OnvifAddress, string? Manufacturer, string? Model, bool RecordingEnabled, double QuotaGb, int? MaxRetentionDays,
         int Rotation, string RecordingMode, int PreRollSeconds, int PostRollSeconds, string MotionDetection, int MotionSensitivity,
         string? MotionZones, IReadOnlyList<string> AiObjects, string AiSensitivity, int AiFramesPerSecond, int AiMinOverlapPercent,
-        bool AiUseMainStream, Guid? GroupId, string TileSize, bool HiddenOnHome, CameraStatusDto Status, StorageUsage Storage);
+        bool AiUseMainStream, IReadOnlyList<string> OnvifObjects, Guid? GroupId, string TileSize, bool HiddenOnHome, CameraStatusDto Status, StorageUsage Storage);
 
     internal sealed record TestStreamRequest(string Url, string? Username, string? Password, Guid? CameraId);
 
@@ -227,7 +232,8 @@ internal static class CameraEndpoints
             c.Name, c.MainStreamUrl, c.SubStreamUrl, c.Username, includePasswords == true ? credentials.Unprotect(c.ProtectedPassword) : null, c.OnvifAddress, c.Manufacturer, c.Model,
             c.RecordingEnabled, c.QuotaGb, c.MaxRetentionDays, c.Rotation, c.RecordingMode.ToString(), c.PreRollSeconds,
             c.PostRollSeconds, c.MotionDetection.ToString(), c.MotionSensitivity, c.MotionZones, AiDefaults.ParseObjects(c.AiObjects),
-            c.AiSensitivity.ToString(), c.AiFramesPerSecond, c.AiMinOverlapPercent, c.AiUseMainStream))]);
+            c.AiSensitivity.ToString(), c.AiFramesPerSecond, c.AiMinOverlapPercent, c.AiUseMainStream,
+            Core.Cameras.OnvifObjects.Parse(c.OnvifObjects)))]);
         return Results.Ok(file);
     }
 
@@ -385,7 +391,7 @@ internal static class CameraEndpoints
         var errors = CameraValidator.Validate(normalized.Name, main, sub, r.QuotaGb, r.MaxRetentionDays, r.Rotation,
             r.Mode ?? RecordingMode.Off, normalized.OnvifAddress, r.PreRollSeconds, r.PostRollSeconds,
             r.Detection ?? MotionDetection.Video, r.MotionSensitivity, normalized.MotionZones,
-            normalized.AiObjectList, r.AiFramesPerSecond, r.AiMinOverlapPercent);
+            normalized.AiObjectList, r.AiFramesPerSecond, r.AiMinOverlapPercent, normalized.OnvifObjectList);
         if (r.AiLevel is null)
             errors["aiSensitivity"] = ["invalidAiSensitivity"];
         if (r.Mode is null)
@@ -417,6 +423,7 @@ internal static class CameraEndpoints
         camera.AiFramesPerSecond = r.AiFramesPerSecond;
         camera.AiMinOverlapPercent = r.AiMinOverlapPercent;
         camera.AiUseMainStream = r.AiUseMainStream;
+        camera.OnvifObjects = r.OnvifObjectList;
         camera.QuotaGb = r.QuotaGb;
         camera.MaxRetentionDays = r.MaxRetentionDays;
         camera.Rotation = r.Rotation;
@@ -430,7 +437,7 @@ internal static class CameraEndpoints
             c.OnvifAddress, c.Manufacturer, c.Model, c.RecordingEnabled, c.QuotaGb, c.MaxRetentionDays, c.Rotation,
             c.RecordingMode.ToString(), c.PreRollSeconds, c.PostRollSeconds, c.MotionDetection.ToString(), c.MotionSensitivity, c.MotionZones,
             AiDefaults.ParseObjects(c.AiObjects), c.AiSensitivity.ToString(), c.AiFramesPerSecond, c.AiMinOverlapPercent, c.AiUseMainStream,
-            c.GroupId, c.TileSize.ToString(), c.HiddenOnHome,
+            Core.Cameras.OnvifObjects.Parse(c.OnvifObjects), c.GroupId, c.TileSize.ToString(), c.HiddenOnHome,
             CameraStatusDto.From(c.RecordingEnabled ? s : s with { State = CameraState.Idle }),
             usage is null ? new StorageUsage(0, 0, null, null, null) : usage with
             {

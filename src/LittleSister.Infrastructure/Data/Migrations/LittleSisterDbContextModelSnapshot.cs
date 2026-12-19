@@ -88,6 +88,11 @@ namespace LittleSister.Infrastructure.Data.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("OnvifObjects")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("PostRollSeconds")
                         .HasColumnType("INTEGER");
 

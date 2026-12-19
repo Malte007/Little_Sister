@@ -37,6 +37,12 @@ public sealed class Camera
     /// <summary>Erkennungsbereiche für die Bilderkennung (siehe <see cref="Cameras.MotionZones"/>); null = ganzes Bild.</summary>
     public string? MotionZones { get; set; }
 
+    /// <summary>
+    /// ONVIF: nur Objektmeldungen der Kamera-KI auslösen lassen (Gruppen kommagetrennt, siehe <see cref="OnvifObjects"/>);
+    /// leer = jede Bewegungsmeldung wie bisher.
+    /// </summary>
+    public string OnvifObjects { get; set; } = "";
+
     /// <summary>KI-Erkennung: Objektarten (COCO-Namen, kommagetrennt), die eine Aufnahme auslösen.</summary>
     public string AiObjects { get; set; } = AiDefaults.Objects;
 
@@ -140,4 +146,29 @@ public static class AiDefaults
     /// <summary>Zerlegt die gespeicherte Liste in einzelne Objektarten.</summary>
     public static IReadOnlyList<string> ParseObjects(string? objects) =>
         (objects ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
+}
+
+/// <summary>
+/// Objektmeldungen, die manche Kameras mit eigener KI per ONVIF schicken (z. B. Reolink
+/// "tns1:RuleEngine/MyRuleDetector/PeopleDetect"). Zugeordnet wird über Stichwörter im Thema.
+/// </summary>
+public static class OnvifObjects
+{
+    /// <summary>Gruppen wie bei der KI-Erkennung, je mit den Stichwörtern im Ereignisthema.</summary>
+    public static readonly IReadOnlyDictionary<string, string[]> Groups = new Dictionary<string, string[]>
+    {
+        ["persons"] = ["People", "Person", "Human", "FaceDetect"],
+        ["vehicles"] = ["Vehicle"],
+        ["animals"] = ["DogCat", "Animal"],
+    };
+
+    /// <summary>Gruppe einer Meldung anhand ihres Themas; null = keine Objektmeldung.</summary>
+    public static string? GroupOf(string topic) =>
+        Groups.FirstOrDefault(g => g.Value.Any(k => topic.Contains(k, StringComparison.OrdinalIgnoreCase))).Key;
+
+    /// <summary>Zerlegt die gespeicherte Liste; leer = jede Bewegung.</summary>
+    public static IReadOnlyList<string> Parse(string? groups) => AiDefaults.ParseObjects(groups);
+
+    /// <summary>Nur bekannte Gruppen sind erlaubt.</summary>
+    public static bool IsValid(string? groups) => Parse(groups).All(Groups.ContainsKey);
 }

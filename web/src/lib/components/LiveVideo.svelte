@@ -13,7 +13,8 @@
 		audio = false,
 		rotation = 0,
 		onlyWhenVisible = false,
-		ai = false
+		ai = false,
+		focused = false
 	}: {
 		cameraId: string;
 		/** Hauptstream statt Substream */
@@ -26,6 +27,8 @@
 		onlyWhenVisible?: boolean;
 		/** Kamera mit KI-Erkennung: Rahmen der erkannten Objekte einblenden */
 		ai?: boolean;
+		/** Einzelansicht der Kamera: KI prüft dauernd (nicht in den Kacheln der Übersicht) */
+		focused?: boolean;
 	} = $props();
 
 	// Seitenverhältnis des laufenden Videos für die Rahmen; bis dahin 16:9
@@ -167,7 +170,7 @@
 		<div class="player" bind:this={host}></div>
 	</div>
 	{#if ai && aiBoxes.visible && playerState === 'playing'}
-		<AiBoxes {cameraId} {aspect} {rotation} />
+		<AiBoxes {cameraId} {aspect} {rotation} {focused} />
 	{/if}
 	{#if playerState !== 'playing'}
 		<div class="overlay" transition:fade={{ duration: 200 }}>

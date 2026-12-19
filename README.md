@@ -26,7 +26,7 @@ Selbst gehosteter Dienst für Überwachungskameras: Kameras verwalten, live anse
 - **KI-Erkennung** (optional, ab Werk aus): nimmt nur auf, wenn wirklich eine Person, ein Fahrzeug oder ein Tier im Bild ist. Rahmen im Live-Bild und in der Wiedergabe, Testknopf, Modellgröße wählbar (D-FINE, YOLOX). Rechnet auf dem eigenen Server (Intel-Grafik oder Prozessor) oder auf Wunsch auf einem eigenen KI-Server.
 - **Kameras** per ONVIF-Suche oder RTSP-Adresse hinzufügen; Zugangsdaten verschlüsselt gespeichert; Konfiguration als JSON exportieren und importieren.
 - **Live-Ansicht** über go2rtc (WebRTC, MSE als Rückfall): Kachelraster mit Substream (Gruppen, Reihenfolge und Größe frei anordnen), Einzelansicht mit voller Auflösung, Ton, Drehung und Vollbild. Kamerastatus live per SignalR.
-- **Aufnahme** dauerhaft oder **bei Bewegung** (eigene Bilderkennung oder ONVIF-Ereignisse, Vor- und Nachlauf, Erkennungsbereiche). Ein ffmpeg-Prozess je Kamera, Segmente ohne Umwandlung, Neustart bei Ausfall.
+- **Aufnahme** dauerhaft oder **bei Bewegung** (eigene Bilderkennung oder ONVIF-Ereignisse, Vor- und Nachlauf, Erkennungsbereiche). Kameras mit eigener KI (z. B. Reolink) können per ONVIF nur bei Personen, Fahrzeugen oder Tieren auslösen. Ein ffmpeg-Prozess je Kamera, Segmente ohne Umwandlung, Neustart bei Ausfall.
 - **Ringspeicher** mit Kontingent je Kamera, maximaler Aufbewahrung und globaler Freispeichergrenze.
 - **Wiedergabe**: Zeitleiste je Tag mit Vorschaubildern und Bewegungsmarkern, 1×–8×, bis zu neun Kameras synchron, Export eines Zeitraums als MP4.
 - **Benutzer** mit Rollen Admin/Betrachter, Login per Cookie (Web) oder Token (Apps).
@@ -283,6 +283,7 @@ Je Kamera unter **Einstellungen → Kameras → Bearbeiten**: Aufnahmeart **Daue
 | **Im Bild** (Standard) | ffmpeg dekodiert den Substream (5 Bilder/s, 80×60 Graustufen); Little Sister zählt Pixel, die deutlich vom gleitenden Hintergrund abweichen. Regler **Empfindlichkeit**: 1 = 10 % des Bildes, 50 ≈ 1,4 %, 100 = 0,2 %. Nach 3 s Ruhe endet die Bewegung; ändert sich fast das ganze Bild (Licht, Nachtsicht), zählt das nicht. | jede Kamera; Substream empfohlen. CPU: ca. 3 % eines Kerns bei 640×360, 6 % bei 1280×720 |
 | **Von der Kamera (ONVIF)** | Die Kamera meldet Bewegung per ONVIF-Ereignis. | ONVIF-Adresse (`http://IP:Port`) und eingeschaltete Erkennung in der Kamera; viele günstige Kameras können das nur teilweise |
 
+
 Mit **Nur in bestimmten Bereichen erkennen** wird das Standbild in 16×12 Felder geteilt; per Klicken und Ziehen markierte Felder werden überwacht, der Rest (Straße, Baum, Nachbargrundstück) ignoriert.
 
 | Vorlauf | Verhalten |
@@ -293,6 +294,31 @@ Mit **Nur in bestimmten Bereichen erkennen** wird das Standbild in 16×12 Felder
 Der Nachlauf (0–600 s) bestimmt, wie lange nach der Bewegung weiter aufgenommen wird. Bewegungen erscheinen als gelbe Balken auf der Zeitleiste, **‹ Bewegung** und **Bewegung ›** springen dorthin. Im Kamerastatus bedeutet **Wartet auf Bewegung**, dass gerade nichts gespeichert wird. Bei Daueraufnahme werden Bewegungen nur per ONVIF markiert (die Bilderkennung läuft nur im Modus „Bei Bewegung“).
 
 ONVIF-Meldungen holt Little Sister bevorzugt selbst ab (PullPoint). Kann die Kamera das nicht („ActionNotSupported“), schickt sie sie per HTTP an `http://<server>:<port>/api/onvif/events/<schlüssel>`. Dafür muss die Kamera den Server über den HTTP-Port erreichen; hinter NAT lässt sich die Adresse mit `LittleSister__Events__CallbackUrl` vorgeben.
+
+#### Kameras mit eigener KI (z. B. Reolink)
+
+Manche Kameras erkennen selbst, ob eine Person, ein Auto oder ein Tier im Bild ist. Little Sister kann das nutzen: Dann wird nur aufgenommen, wenn die Kamera wirklich so etwas erkannt hat, und nicht mehr bei jedem Schatten, Regentropfen oder Blatt im Wind. Das kostet den Server keine Rechenleistung.
+
+So richtest du es ein:
+
+1. In der App oder Weboberfläche der Kamera die gewünschte Erkennung einschalten (z. B. „Person“).
+2. In Little Sister unter **Einstellungen → Kameras** bei der Kamera **Bearbeiten** wählen.
+3. Aufnahme **Bei Bewegung** und Erkennungsart **Von der Kamera (ONVIF)** wählen; die ONVIF-Adresse muss eingetragen sein.
+4. Little Sister fragt jetzt kurz bei der Kamera nach, was sie erkennen kann. Nach ein paar Sekunden erscheint **Nur bei diesen Objekten (Erkennung der Kamera)**.
+5. Ankreuzen, wobei aufgenommen werden soll, z. B. **Personen**, und **Speichern**.
+
+| Angekreuzt | Aufnahme startet |
+| --- | --- |
+| nichts | bei jeder Bewegung, die die Kamera meldet (wie bisher) |
+| z. B. **Personen** | nur, wenn die Kamera eine Person erkennt; reine Bewegung zählt dann nicht mehr |
+
+Bei Kameras ohne eigene KI erscheint die Auswahl gar nicht, dort ändert sich nichts. Wie zuverlässig die Erkennung ist, hängt von der Kamera ab.
+
+<details>
+<summary>Woher weiß Little Sister, was die Kamera erkennen kann?</summary>
+
+Zuerst fragt Little Sister die Kamera per ONVIF nach ihren Meldungen. Reolink verrät die KI dabei nicht. Deshalb meldet sich Little Sister bis zu 4 Sekunden für die Meldungen der Kamera an: Gleich nach dem Anmelden schickt die Kamera den aktuellen Zustand jeder Erkennung („Person: nein“ usw.). Daran sieht Little Sister, welche Erkennungen es gibt. Während die Kamera läuft, merkt sich Little Sister außerdem jede gemeldete Erkennung.
+</details>
 
 ### KI-Erkennung (optional)
 
@@ -366,7 +392,7 @@ Die KI-Seite zeigt nach dem Einschalten, wie lange ein Bild auf dem eigenen Serv
 <details>
 <summary>Wie genau entscheidet die KI, wann aufgenommen wird?</summary>
 
-Die normale Bewegungserkennung läuft als Vorfilter weiter. Nur während einer Bewegung prüft das Modell einige Bilder pro Sekunde (Standard 2) und löst aus, sobald eine gewählte Objektart sicher genug erkannt ist. Die Aufnahme endet 5 s nach der letzten passenden Erkennung plus Nachlauf. Ein Objekt verlängert sie nur während einer Bewegung und bis 10 s danach. Solange jemand das Live-Bild ansieht, prüft die KI diese Kamera auch ohne Bewegung (mindestens 5 Bilder/s), damit die Rahmen flüssig folgen; aufgenommen wird trotzdem nur bei Bewegung.
+Die normale Bewegungserkennung läuft als Vorfilter weiter. Nur während einer Bewegung prüft das Modell einige Bilder pro Sekunde (Standard 2) und löst aus, sobald eine gewählte Objektart sicher genug erkannt ist. Die Aufnahme endet 5 s nach der letzten passenden Erkennung plus Nachlauf. Ein Objekt verlängert sie nur während einer Bewegung und bis 10 s danach. Solange jemand die Einzelansicht einer Kamera offen hat, prüft die KI sie auch ohne Bewegung (mindestens 5 Bilder/s), damit die Rahmen flüssig folgen; aufgenommen wird trotzdem nur bei Bewegung. In der Übersicht mit allen Kameras passiert das nicht: Dort erscheinen Rahmen nur, wenn die KI wegen einer Bewegung ohnehin prüft. So bleibt der Server entlastet, auch wenn die Übersicht lange offen ist.
 
 </details>
 
