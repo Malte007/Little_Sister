@@ -196,6 +196,25 @@ public class CameraTests
     }
 
     [Fact]
+    public async Task OnvifObjektgruppen_UnerreichbarOhneMeldungen_422_MitGelerntenMeldungen_Gruppen()
+    {
+        using var factory = new LittleSisterFactory();
+        var admin = await factory.CreateAdminClientAsync();
+        var cameraId = Guid.NewGuid();
+
+        var none = await admin.PostAsJsonAsync("/api/onvif/object-groups", new { address = "127.0.0.1:9", cameraId });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, none.StatusCode);
+
+        // Die Kamera hat schon Objektmeldungen geschickt (z. B. Reolink nennt sie nicht in GetEventProperties)
+        var seen = factory.Services.GetRequiredService<LittleSister.Infrastructure.Events.OnvifObjectGroupsSeen>();
+        seen.Add(cameraId, "vehicles");
+        seen.Add(cameraId, "persons");
+        var learned = await admin.PostAsJsonAsync("/api/onvif/object-groups", new { address = "127.0.0.1:9", cameraId });
+        Assert.Equal(HttpStatusCode.OK, learned.StatusCode);
+        Assert.Equal(["persons", "vehicles"], await learned.Content.ReadFromJsonAsync<string[]>() ?? []);
+    }
+
+    [Fact]
     public async Task Speicher_ZeigtPfadUndGrenze()
     {
         using var factory = new LittleSisterFactory();

@@ -68,6 +68,7 @@ public static class DependencyInjection
         services.AddSingleton<MotionSignals>();
         services.AddSingleton<OnvifEventCallback>();
         services.AddSingleton<IOnvifEventCallback>(sp => sp.GetRequiredService<OnvifEventCallback>());
+        services.AddSingleton<OnvifObjectGroupsSeen>();
         services.AddSingleton<OnvifMotionSource>();
         services.AddSingleton<IMotionInputFactory, RtspMotionInputFactory>();
         services.AddSingleton<VideoMotionSource>();

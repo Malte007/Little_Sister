@@ -317,7 +317,7 @@
 		"aiDisabled": "AI detection is turned off. Until you turn it on, any motion triggers.",
 		"aiSettingsLink": "Go to AI settings",
 		"onvifObjects": "Only for these objects (detected by the camera)",
-		"onvifObjectsHint": "Nothing ticked: any motion triggers. When ticked, only people, vehicles or animals that the camera detects itself count (e.g. Reolink with smart detection). Only what your camera can detect itself (according to ONVIF) is offered.",
+		"onvifObjectsHint": "Nothing ticked: any motion triggers. When ticked, only people, vehicles or animals that the camera detects itself count (e.g. Reolink with smart detection). Only what your camera detects itself is offered; some cameras (e.g. Reolink) only reveal this after their first detection.",
 		"aiObjects": "Trigger on",
 		"aiGroup": {
 			"persons": "People",
