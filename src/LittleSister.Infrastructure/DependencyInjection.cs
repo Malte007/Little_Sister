@@ -98,6 +98,7 @@ public static class DependencyInjection
         services.AddSingleton<LiveStatus>();
         services.AddSingleton<ILiveSourceFactory, RtspLiveSourceFactory>();
         services.AddSingleton<Go2rtcCredentials>();
+        services.AddSingleton<CameraStreams>();
         services.AddSingleton(sp => new Go2rtcClient(new HttpClient
         {
             BaseAddress = new Uri($"http://127.0.0.1:{options.Live.ApiPort}/"),

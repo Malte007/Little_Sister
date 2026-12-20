@@ -58,6 +58,12 @@ public sealed class Camera
     /// <summary>KI-Erkennung: Hauptstream statt Substream prüfen (erkennt Kleines besser, kostet mehr).</summary>
     public bool AiUseMainStream { get; set; }
 
+    /// <summary>
+    /// Nur eine Verbindung zur Kamera: Aufnahme, Bild- und KI-Erkennung holen das Bild bei go2rtc statt direkt.
+    /// Nötig für Kameras, die nur einen Abruf gleichzeitig erlauben; Standard an.
+    /// </summary>
+    public bool SingleConnection { get; set; } = true;
+
     /// <summary>Bei Bewegung: so viele Sekunden vor dem Ereignis aufheben.</summary>
     public int PreRollSeconds { get; set; } = 10;
 

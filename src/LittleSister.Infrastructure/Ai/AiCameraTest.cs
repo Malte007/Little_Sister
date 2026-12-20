@@ -20,7 +20,7 @@ public sealed class AiTestException(string code, string message) : Exception(mes
 /// mit den Rahmen zurück. Ein einziger ffmpeg-Aufruf liefert dasselbe Bild zweimal: verkleinert für die KI und als JPEG
 /// zum Anzeigen, damit Rahmen und Bild genau zusammenpassen.
 /// </summary>
-public sealed class AiCameraTest(IObjectDetector detector, CameraCredentialProtector credentials, IOptions<LittleSisterOptions> options)
+public sealed class AiCameraTest(IObjectDetector detector, Live.CameraStreams streams, IOptions<LittleSisterOptions> options)
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
 
@@ -32,7 +32,7 @@ public sealed class AiCameraTest(IObjectDetector detector, CameraCredentialProte
         var jpegPath = Path.Combine(Path.GetTempPath(), $"little-sister-ai-test-{Guid.NewGuid():N}.jpg");
         try
         {
-            var url = StreamUrl.WithCredentials(FfmpegAiFrameSource.StreamOf(camera), camera.Username, credentials.Unprotect(camera.ProtectedPassword));
+            var url = streams.Url(camera, FfmpegAiFrameSource.UsesMainStream(camera));
             var frame = await GrabAsync(BuildArguments(url, detector.ScaleFilter, jpegPath), ct);
             var watch = Stopwatch.StartNew();
             IReadOnlyList<Detection> detections;

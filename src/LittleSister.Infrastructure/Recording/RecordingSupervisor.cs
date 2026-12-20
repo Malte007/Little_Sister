@@ -126,5 +126,5 @@ public sealed class RecordingSupervisor(
 
     /// <summary>Alles, was einen Neustart des Recorders erfordert.</summary>
     private static string Fingerprint(Camera c, string root) =>
-        string.Join('|', root, c.MainStreamUrl, c.Username, c.ProtectedPassword, c.Rotation, c.RecordingMode, c.PreRollSeconds, c.PostRollSeconds);
+        string.Join('|', root, c.MainStreamUrl, c.SubStreamUrl, c.SingleConnection, c.Username, c.ProtectedPassword, c.Rotation, c.RecordingMode, c.PreRollSeconds, c.PostRollSeconds);
 }

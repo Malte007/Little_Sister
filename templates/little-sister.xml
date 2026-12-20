@@ -14,7 +14,7 @@
 
 IMPORTANT: Before the first start, create the appdata folder (default /mnt/user/appdata/little-sister) and set its owner to nobody:users, e.g. with the built-in file manager. The container runs as nobody (99:100) and cannot write to folders owned by root. The same applies to the recordings share.
 
-The container uses host networking and occupies ports 8080 (web UI), 8555 TCP/UDP (WebRTC) and 1984 (internal, localhost only). They can be changed under "Show more settings".</Overview>
+The container uses host networking and occupies ports 8080 (web UI), 8555 TCP/UDP (WebRTC), 1984 and 18554 (both internal, localhost only). They can be changed under "Show more settings".</Overview>
   <Category>Security: HomeAutomation: MediaServer:Video</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/Malte007/Little_Sister/main/templates/little-sister.xml</TemplateURL>
@@ -43,4 +43,5 @@ The container uses host networking and occupies ports 8080 (web UI), 8555 TCP/UD
   <Config Name="Web UI port" Target="ASPNETCORE_HTTP_PORTS" Default="8080" Description="Port of the web UI. If you change it, also change the WebUI field to the new port." Type="Variable" Display="advanced" Required="false" Mask="false">8080</Config>
   <Config Name="WebRTC port" Target="LittleSister__Live__WebRtcPort" Default="8555" Description="TCP/UDP port for the WebRTC live view. Change only if another go2rtc or Frigate already uses 8555." Type="Variable" Display="advanced" Required="false" Mask="false">8555</Config>
   <Config Name="go2rtc API port" Target="LittleSister__Live__ApiPort" Default="1984" Description="Internal go2rtc API port (localhost only). Change only if another go2rtc already uses 1984." Type="Variable" Display="advanced" Required="false" Mask="false">1984</Config>
+  <Config Name="go2rtc RTSP port" Target="LittleSister__Live__RtspPort" Default="18554" Description="Internal go2rtc RTSP restream (localhost only) used so that each camera needs only one connection. Change only if 18554 is already in use." Type="Variable" Display="advanced" Required="false" Mask="false">18554</Config>
 </Container>

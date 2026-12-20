@@ -113,6 +113,9 @@ namespace LittleSister.Infrastructure.Data.Migrations
                     b.Property<int>("Rotation")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("SingleConnection")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("INTEGER");
 
