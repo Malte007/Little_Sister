@@ -1,5 +1,5 @@
 using LittleSister.Core.Cameras;
-using LittleSister.Infrastructure.Security;
+using LittleSister.Infrastructure.Live;
 
 namespace LittleSister.Infrastructure.Recording;
 
@@ -9,14 +9,14 @@ public interface ICameraInputFactory
     IReadOnlyList<string> CreateInputArguments(Camera camera);
 }
 
-/// <summary>Standard: RTSP über TCP (stabiler als UDP im WLAN) mit Zeitlimit bei Verbindungsabbruch.</summary>
-public sealed class RtspInputFactory(CameraCredentialProtector credentials) : ICameraInputFactory
+/// <summary>Standard: Hauptstream per RTSP über TCP (stabiler als UDP im WLAN) mit Zeitlimit bei Verbindungsabbruch, direkt oder über go2rtc.</summary>
+public sealed class RtspInputFactory(CameraStreams streams) : ICameraInputFactory
 {
     public IReadOnlyList<string> CreateInputArguments(Camera camera) =>
     [
         "-rtsp_transport", "tcp",
         // Nach 10 s ohne Daten bricht ffmpeg ab, der Recorder startet neu (Angabe in Mikrosekunden)
         "-timeout", "10000000",
-        "-i", StreamUrl.WithCredentials(camera.MainStreamUrl, camera.Username, credentials.Unprotect(camera.ProtectedPassword)),
+        "-i", streams.Url(camera, main: true),
     ];
 }

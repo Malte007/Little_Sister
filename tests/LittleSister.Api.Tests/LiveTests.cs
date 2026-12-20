@@ -9,6 +9,7 @@ using LittleSister.Infrastructure;
 using LittleSister.Infrastructure.Live;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LittleSister.Api.Tests;
@@ -31,9 +32,11 @@ public class LiveTests
         public FakeCamera()
         {
             RtspPort = FreePort();
+            ApiPort = FreePort();
             var config = JsonSerializer.Serialize(new Dictionary<string, object>
             {
-                ["api"] = new { listen = "" },
+                // API nur, um im Test die Verbindungen zur „Kamera“ zu zählen
+                ["api"] = new { listen = $"127.0.0.1:{ApiPort}" },
                 ["rtsp"] = new { listen = $"127.0.0.1:{RtspPort}" },
                 ["webrtc"] = new { listen = "" },
                 ["srtp"] = new { listen = "" },
@@ -52,6 +55,20 @@ public class LiveTests
 
         public int RtspPort { get; }
 
+        public int ApiPort { get; }
+
+        /// <summary>Anzahl offener Verbindungen, die gerade Bild von der „Kamera“ holen.</summary>
+        public async Task<int> ConnectionsAsync()
+        {
+            using var http = new HttpClient();
+            try
+            {
+                var streams = await http.GetFromJsonAsync<JsonElement>($"http://127.0.0.1:{ApiPort}/api/streams");
+                return streams.GetProperty("cam").TryGetProperty("consumers", out var c) && c.ValueKind == JsonValueKind.Array ? c.GetArrayLength() : 0;
+            }
+            catch (HttpRequestException) { return -1; }
+        }
+
         public string Url => $"rtsp://127.0.0.1:{RtspPort}/cam";
 
         public void Dispose()
@@ -68,6 +85,7 @@ public class LiveTests
         factory.Settings["LittleSister:Live:Go2rtcPath"] = "go2rtc";
         factory.Settings["LittleSister:Live:ApiPort"] = FreePort().ToString();
         factory.Settings["LittleSister:Live:WebRtcPort"] = FreePort().ToString();
+        factory.Settings["LittleSister:Live:RtspPort"] = FreePort().ToString();
         return factory;
     }
 
@@ -173,6 +191,128 @@ public class LiveTests
         Assert.DoesNotContain(LiveStreams.Name(id), streams.Keys);
     }
 
+    /// <summary>ffprobe auf eine Adresse; liefert den Videocodec oder null, wenn die Verbindung scheitert.</summary>
+    private static async Task<string?> ProbeCodecAsync(string url)
+    {
+        var psi = new ProcessStartInfo("ffprobe") { RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var arg in new[] { "-v", "error", "-rtsp_transport", "tcp", "-timeout", "8000000", "-select_streams", "v:0",
+                     "-show_entries", "stream=codec_name", "-of", "csv=p=0", url })
+            psi.ArgumentList.Add(arg);
+        using var process = Process.Start(psi)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        _ = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        return process.ExitCode == 0 ? (await output).Trim() : null;
+    }
+
+    [Fact]
+    public async Task NurEineVerbindung_AufnahmeUndErkennungHolenBildUeberGo2rtc()
+    {
+        using var camera = new FakeCamera();
+        using var factory = CreateFactoryWithGo2rtc();
+        var admin = await factory.CreateAdminClientAsync();
+        var id = await CreateCameraAsync(admin, camera.Url);
+        await EventuallyAsync(() => admin.GetFromJsonAsync<JsonElement>("/api/live"), s => s.GetProperty("available").GetBoolean());
+
+        // Standard für neue Kameras: an
+        var dto = await admin.GetFromJsonAsync<JsonElement>($"/api/cameras/{id}");
+        Assert.True(dto.GetProperty("singleConnection").GetBoolean());
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<LittleSister.Infrastructure.Data.LittleSisterDbContext>();
+        var saved = await db.Cameras.FindAsync(id);
+        var streams = factory.Services.GetRequiredService<CameraStreams>();
+        var port = factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<LittleSisterOptions>>().Value.Live.RtspPort;
+
+        // Aufnahme (Hauptstream) und Bilderkennung (Substream, hier ersatzweise Hauptstream) zeigen auf go2rtc
+        var url = streams.Url(saved!, main: true);
+        Assert.StartsWith("rtsp://littlesister:", url);
+        Assert.EndsWith($"@127.0.0.1:{port}/{LiveStreams.Name(id)}", url);
+        Assert.Equal(url, streams.Url(saved!, main: false));
+        Assert.Equal("h264", await EventuallyAsync(() => ProbeCodecAsync(url), c => c is not null, 30));
+
+        // Hinweis: go2rtc 1.9.14 prüft das RTSP-Passwort bei Verbindungen von 127.0.0.1 nicht (siehe LiveSupervisor.BuildConfig)
+
+        // Stream-Prüfung im Formular geht bei gespeicherten Kameras ebenfalls über go2rtc
+        var probe = await admin.PostAsJsonAsync("/api/cameras/test-stream", new { url = camera.Url, cameraId = id });
+        Assert.True((await probe.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("success").GetBoolean());
+
+        // Ausgeschaltet: wie bisher direkt zur Kamera
+        saved!.SingleConnection = false;
+        Assert.Equal(camera.Url, streams.Url(saved, main: true));
+    }
+
+    /// <summary>Aufnahme mit Vorlauf und Bilderkennung zugleich: bei der Kamera kommt nur eine Verbindung an (Issue #59).</summary>
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public async Task NurEineVerbindung_AufnahmeUndBewegungTeilenSichEineVerbindung(bool singleConnection, int expected)
+    {
+        using var camera = new FakeCamera();
+        using var factory = CreateFactoryWithGo2rtc();
+        factory.Settings["LittleSister:Recording:SegmentSeconds"] = "1";
+        var admin = await factory.CreateAdminClientAsync();
+        await EventuallyAsync(() => admin.GetFromJsonAsync<JsonElement>("/api/live"), s => s.GetProperty("available").GetBoolean());
+        var created = await admin.PostAsJsonAsync("/api/cameras", new
+        {
+            name = "Eine Verbindung", mainStreamUrl = camera.Url, recordingEnabled = true, recordingMode = "Motion",
+            preRollSeconds = 5, motionDetection = "Video", quotaGb = 1, singleConnection,
+        });
+        created.EnsureSuccessStatusCode();
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        // Bilderkennung meldet sich erst nach dem ersten Bild; dann laufen Zwischenspeicher und Erkennung
+        var status = await EventuallyAsync(() => admin.GetFromJsonAsync<JsonElement>($"/api/cameras/{id}"),
+            c => c.GetProperty("status").GetProperty("events").GetString() == "Connected", 30);
+        Assert.Equal("Connected", status.GetProperty("status").GetProperty("events").GetString());
+        var connections = await EventuallyAsync(camera.ConnectionsAsync, n => n == expected, 15);
+        Assert.Equal(expected, connections);
+        // Und es bleibt dabei
+        await Task.Delay(2000);
+        Assert.Equal(expected, await camera.ConnectionsAsync());
+    }
+
+    [Fact]
+    public async Task NurEineVerbindung_DaueraufnahmeUeberGo2rtcSchreibtSegmente()
+    {
+        using var camera = new FakeCamera();
+        using var factory = CreateFactoryWithGo2rtc();
+        factory.Settings["LittleSister:Recording:SegmentSeconds"] = "1";
+        var admin = await factory.CreateAdminClientAsync();
+        await EventuallyAsync(() => admin.GetFromJsonAsync<JsonElement>("/api/live"), s => s.GetProperty("available").GetBoolean());
+        var created = await admin.PostAsJsonAsync("/api/cameras", new { name = "Dauer", mainStreamUrl = camera.Url, recordingEnabled = true, quotaGb = 1 });
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var count = await EventuallyAsync(async () =>
+        {
+            using var scope = factory.Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<LittleSister.Infrastructure.Data.LittleSisterDbContext>()
+                .Segments.CountAsync(s => s.CameraId == id);
+        }, n => n >= 3, 30);
+        Assert.True(count >= 3, $"Nur {count} Segmente über go2rtc aufgenommen");
+        Assert.Equal(1, await camera.ConnectionsAsync());
+    }
+
+    [Fact]
+    public async Task NurEineVerbindung_OhneGo2rtc_DirektZurKamera()
+    {
+        using var factory = new LittleSisterFactory();
+        var admin = await factory.CreateAdminClientAsync();
+        await EventuallyAsync(() => admin.GetFromJsonAsync<JsonElement>("/api/live"), s => s.GetProperty("error").GetString() == "go2rtcMissing");
+        var streams = factory.Services.GetRequiredService<CameraStreams>();
+        var camera = new LittleSister.Core.Cameras.Camera { MainStreamUrl = "rtsp://10.0.0.5/main", SubStreamUrl = "rtsp://10.0.0.5/sub" };
+        Assert.False(streams.UsesRelay(camera));
+        Assert.Equal("rtsp://10.0.0.5/sub", streams.Url(camera, main: false));
+    }
+
+    [Fact]
+    public void NurEineVerbindung_HauptUndSubstreamHabenEigeneGo2rtcStreams()
+    {
+        var camera = new LittleSister.Core.Cameras.Camera { MainStreamUrl = "rtsp://k/main", SubStreamUrl = "rtsp://k/sub" };
+        Assert.Equal($"rtsp://127.0.0.1:18554/{LiveStreams.HdName(camera.Id)}", CameraStreams.RelayUrl(18554, camera, main: true));
+        Assert.Equal($"rtsp://127.0.0.1:18554/{LiveStreams.Name(camera.Id)}", CameraStreams.RelayUrl(18554, camera, main: false));
+    }
+
     private static async Task<Dictionary<string, string?>> SafeStreamsAsync(Go2rtcClient go2rtc)
     {
         try { return await go2rtc.GetStreamsAsync(CancellationToken.None); }
@@ -251,7 +391,7 @@ public class LiveTests
     public void Konfiguration_HaeltGo2rtcApiLokalUndOhneFremdeServer()
     {
         var credentials = new Go2rtcCredentials();
-        var config = JsonDocument.Parse(LiveSupervisor.BuildConfig(new LiveOptions { ApiPort = 1984, WebRtcPort = 8555 }, "ffmpeg", credentials)).RootElement;
+        var config = JsonDocument.Parse(LiveSupervisor.BuildConfig(new LiveOptions { ApiPort = 1984, WebRtcPort = 8555, RtspPort = 18554 }, "ffmpeg", credentials)).RootElement;
         var api = config.GetProperty("api");
         Assert.Equal("127.0.0.1:1984", api.GetProperty("listen").GetString());
         // Anmeldung auch von 127.0.0.1 aus, damit andere lokale Prozesse die API nicht nutzen können
@@ -264,7 +404,11 @@ public class LiveTests
         Assert.DoesNotContain("echo", modules);
         Assert.DoesNotContain("expr", modules);
         Assert.Equal(["ffmpeg"], config.GetProperty("exec").GetProperty("allow_paths").EnumerateArray().Select(m => m.GetString()));
-        Assert.Equal("", config.GetProperty("rtsp").GetProperty("listen").GetString());
+        // RTSP-Restream nur intern und nur mit Anmeldung
+        var rtsp = config.GetProperty("rtsp");
+        Assert.Equal("127.0.0.1:18554", rtsp.GetProperty("listen").GetString());
+        Assert.Equal(credentials.Username, rtsp.GetProperty("username").GetString());
+        Assert.Equal(credentials.Password, rtsp.GetProperty("password").GetString());
         Assert.Equal(0, config.GetProperty("webrtc").GetProperty("ice_servers").GetArrayLength());
     }
 }

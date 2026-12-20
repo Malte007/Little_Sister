@@ -13,14 +13,14 @@ public interface IMotionInputFactory
     IReadOnlyList<string> CreateInputArguments(Camera camera);
 }
 
-/// <summary>Standard: der kleine Substream per RTSP über TCP, ersatzweise der Hauptstream.</summary>
-public sealed class RtspMotionInputFactory(CameraCredentialProtector credentials) : IMotionInputFactory
+/// <summary>Standard: der kleine Substream per RTSP über TCP, ersatzweise der Hauptstream; direkt oder über go2rtc.</summary>
+public sealed class RtspMotionInputFactory(Live.CameraStreams streams) : IMotionInputFactory
 {
     public IReadOnlyList<string> CreateInputArguments(Camera camera) =>
     [
         "-rtsp_transport", "tcp",
         "-timeout", "10000000",
-        "-i", StreamUrl.WithCredentials(camera.SubStreamUrl ?? camera.MainStreamUrl, camera.Username, credentials.Unprotect(camera.ProtectedPassword)),
+        "-i", streams.Url(camera, main: false),
     ];
 }
 

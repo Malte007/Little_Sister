@@ -608,6 +608,18 @@
 		/>
 	</div>
 
+	<!-- Technisches für Fortgeschrittene, eingeklappt; die Vorgaben passen für fast alle Kameras -->
+	<details class="advanced">
+		<summary>{t('cameras.advanced')}</summary>
+		<label class="toggle" class:selected={form.singleConnection}>
+			<input type="checkbox" bind:checked={form.singleConnection} />
+			<span>
+				<strong>{t('cameras.singleConnection')}</strong>
+				<span class="muted small">{t('cameras.singleConnectionHint')}</span>
+			</span>
+		</label>
+	</details>
+
 	<button type="submit" disabled={busy}>{busy ? t('common.loading') : t('cameras.save')}</button>
 </form>
 

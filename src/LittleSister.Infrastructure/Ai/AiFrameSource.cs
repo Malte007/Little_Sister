@@ -17,7 +17,7 @@ public interface IAiFrameSource
 /// ffmpeg holt den Substream (oder auf Wunsch den Hauptstream), nimmt nur so viele Bilder pro Sekunde
 /// wie eingestellt und gibt sie als PPM aus. Läuft nur, solange die KI gebraucht wird.
 /// </summary>
-public sealed class FfmpegAiFrameSource(CameraCredentialProtector credentials, IOptions<LittleSisterOptions> options) : IAiFrameSource
+public sealed class FfmpegAiFrameSource(Live.CameraStreams streams, IOptions<LittleSisterOptions> options) : IAiFrameSource
 {
     public async IAsyncEnumerable<RgbFrame> ReadAsync(
         Camera camera, int framesPerSecond, string scaleFilter, [EnumeratorCancellation] CancellationToken ct)
@@ -28,8 +28,7 @@ public sealed class FfmpegAiFrameSource(CameraCredentialProtector credentials, I
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        foreach (var arg in BuildArguments(camera, StreamUrl.WithCredentials(StreamOf(camera), camera.Username,
-                     credentials.Unprotect(camera.ProtectedPassword)), framesPerSecond, scaleFilter))
+        foreach (var arg in BuildArguments(camera, streams.Url(camera, UsesMainStream(camera)), framesPerSecond, scaleFilter))
             psi.ArgumentList.Add(arg);
 
         using var process = new Process { StartInfo = psi };
@@ -70,8 +69,9 @@ public sealed class FfmpegAiFrameSource(CameraCredentialProtector credentials, I
     }
 
     /// <summary>Substream, außer der Hauptstream ist gewünscht oder es gibt keinen Substream (Pflichtenheft F07b).</summary>
-    internal static string StreamOf(Camera camera) =>
-        camera.AiUseMainStream || string.IsNullOrWhiteSpace(camera.SubStreamUrl) ? camera.MainStreamUrl : camera.SubStreamUrl;
+    internal static string StreamOf(Camera camera) => UsesMainStream(camera) ? camera.MainStreamUrl : camera.SubStreamUrl!;
+
+    internal static bool UsesMainStream(Camera camera) => camera.AiUseMainStream || string.IsNullOrWhiteSpace(camera.SubStreamUrl);
 
     /// <summary>
     /// Lässt ein Bild durch, sobald seit dem letzten genug Zeit vergangen ist. Anders als der Filter „fps“ wartet

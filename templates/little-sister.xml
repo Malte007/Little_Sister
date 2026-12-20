@@ -14,9 +14,14 @@
 
 IMPORTANT: Before the first start, create the appdata folder (default /mnt/user/appdata/little-sister) and set its owner to nobody:users, e.g. with the built-in file manager. The container runs as nobody (99:100) and cannot write to folders owned by root. The same applies to the recordings share.
 
-The container uses host networking and occupies ports 8080 (web UI), 8555 TCP/UDP (WebRTC) and 1984 (internal, localhost only). They can be changed under "Show more settings".</Overview>
+The container uses host networking and occupies ports 8080 (web UI), 8555 TCP/UDP (WebRTC), 1984 and 18554 (both internal, localhost only). They can be changed under "Show more settings".</Overview>
   <!-- Release notes shown in Community Apps (Markdown). Add a new block on top for every stable release (vX.Y.Z on main). -->
   <Changes>
+### 1.3.0
+- Only one connection per camera stream: recording, live view, motion and AI detection now share the picture via the built-in go2rtc instead of each connecting to the camera. Needed for cameras that allow only one stream at a time (thanks to T1Software). On by default, also for existing cameras; can be turned off per camera under "Advanced settings"
+- Cameras that allow only one connection in total: leave the substream empty
+- New internal port 18554 (localhost only, no port mapping needed); changeable under "Show more settings"
+
 ### 1.2.2 (2026-12-20)
 - Docker: newer Intel GPU driver (OpenCL and Level Zero from the Intel Graphics PPA), so the AI detection also runs on newer Intel graphics such as N100/N150 (thanks to T1Software)
 - Ubuntu install script: offers the newer Intel driver only if the default one does not detect the GPU
@@ -53,4 +58,5 @@ The container uses host networking and occupies ports 8080 (web UI), 8555 TCP/UD
   <Config Name="Web UI port" Target="ASPNETCORE_HTTP_PORTS" Default="8080" Description="Port of the web UI. If you change it, also change the WebUI field to the new port." Type="Variable" Display="advanced" Required="false" Mask="false">8080</Config>
   <Config Name="WebRTC port" Target="LittleSister__Live__WebRtcPort" Default="8555" Description="TCP/UDP port for the WebRTC live view. Change only if another go2rtc or Frigate already uses 8555." Type="Variable" Display="advanced" Required="false" Mask="false">8555</Config>
   <Config Name="go2rtc API port" Target="LittleSister__Live__ApiPort" Default="1984" Description="Internal go2rtc API port (localhost only). Change only if another go2rtc already uses 1984." Type="Variable" Display="advanced" Required="false" Mask="false">1984</Config>
+  <Config Name="go2rtc RTSP port" Target="LittleSister__Live__RtspPort" Default="18554" Description="Internal go2rtc RTSP restream (localhost only) used so that each camera needs only one connection. Change only if 18554 is already in use." Type="Variable" Display="advanced" Required="false" Mask="false">18554</Config>
 </Container>

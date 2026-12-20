@@ -97,7 +97,7 @@ public sealed class LiveSupervisor(
         {
             await WaitUntilAliveAsync(process, ct);
             status.Set(new LiveState(true));
-            logger.LogInformation("go2rtc gestartet (API 127.0.0.1:{ApiPort}, WebRTC {WebRtcPort})", Live.ApiPort, Live.WebRtcPort);
+            logger.LogInformation("go2rtc gestartet (API 127.0.0.1:{ApiPort}, RTSP 127.0.0.1:{RtspPort}, WebRTC {WebRtcPort})", Live.ApiPort, Live.RtspPort, Live.WebRtcPort);
 
             var exited = process.WaitForExitAsync(CancellationToken.None);
             while (!exited.IsCompleted)
@@ -162,7 +162,7 @@ public sealed class LiveSupervisor(
         for (var i = 0; i < 100; i++)
         {
             if (process.HasExited)
-                throw new InvalidOperationException($"go2rtc beim Start beendet (Code {process.ExitCode}), Port {Live.ApiPort} oder {Live.WebRtcPort} belegt?");
+                throw new InvalidOperationException($"go2rtc beim Start beendet (Code {process.ExitCode}), Port {Live.ApiPort}, {Live.RtspPort} oder {Live.WebRtcPort} belegt?");
             if (await go2rtc.IsAliveAsync(ct))
                 return;
             await Task.Delay(100, ct);
@@ -228,8 +228,11 @@ public sealed class LiveSupervisor(
             allow_paths = ApiPaths,
         },
         ["exec"] = new { allow_paths = new[] { ffmpegPath } },
-        // Kein ungeschützter RTSP-Restream und kein HomeKit-Port nach außen
-        ["rtsp"] = new { listen = "" },
+        // RTSP-Restream nur intern: Aufnahme und Erkennung teilen sich so eine Verbindung zur Kamera.
+        // go2rtc 1.9.14 verlangt das Passwort nur von fremden Rechnern, nicht von 127.0.0.1; lokal schützt nur der
+        // nicht erratbare Streamname (Kamera-GUID). Das ist nicht schwächer als bisher: Die direkten Kamera-Adressen
+        // samt Passwort stehen ohnehin in den ffmpeg-Argumenten. Kein HomeKit-Port nach außen
+        ["rtsp"] = new { listen = $"127.0.0.1:{live.RtspPort}", username = credentials.Username, password = credentials.Password },
         ["srtp"] = new { listen = "" },
         // Keine fremden STUN-Server: im LAN reichen die lokalen Adressen, zusätzliche per Konfiguration
         ["webrtc"] = new { listen = $":{live.WebRtcPort}", candidates = live.WebRtcCandidates, ice_servers = Array.Empty<object>() },

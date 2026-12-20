@@ -168,7 +168,7 @@ Liegt der Share auf dem Cache, verschiebt der Mover die Aufnahmen regelmäßig a
 <details>
 <summary>Warum Netzwerktyp „Host“?</summary>
 
-Damit die Kamerasuche (ONVIF, per Multicast) und das schnelle Live-Bild (WebRTC) ohne weitere Einstellungen funktionieren. Little Sister belegt damit direkt diese Ports auf dem Server: **8080** (Oberfläche), **8555 TCP/UDP** (Live-Bild) und **1984** (intern). Ist einer davon schon belegt, siehe [Port nachträglich ändern](#port-nachträglich-ändern).
+Damit die Kamerasuche (ONVIF, per Multicast) und das schnelle Live-Bild (WebRTC) ohne weitere Einstellungen funktionieren. Little Sister belegt damit direkt diese Ports auf dem Server: **8080** (Oberfläche), **8555 TCP/UDP** (Live-Bild) sowie **1984** und **18554** (beide nur intern). Ist einer davon schon belegt, siehe [Port nachträglich ändern](#port-nachträglich-ändern).
 
 </details>
 
@@ -239,7 +239,7 @@ Danach ist Little Sister unter `http://<server>:9000` erreichbar. Spätere Updat
 3. Das Feld **WebUI** auf `http://[IP]:9000/` ändern.
 4. **Anwenden** klicken; der Container startet mit dem neuen Port neu.
 
-Mit Host-Netzwerk gibt es keine Portzuordnung, deshalb wird der Port über die Variable geändert. Läuft auf Unraid schon ein anderes go2rtc oder Frigate, lassen sich auch die anderen Ports so umlegen: `LittleSister__Live__WebRtcPort` (statt 8555) und `LittleSister__Live__ApiPort` (statt 1984).
+Mit Host-Netzwerk gibt es keine Portzuordnung, deshalb wird der Port über die Variable geändert. Läuft auf Unraid schon ein anderes go2rtc oder Frigate, lassen sich auch die anderen Ports so umlegen: `LittleSister__Live__WebRtcPort` (statt 8555), `LittleSister__Live__ApiPort` (statt 1984) und `LittleSister__Live__RtspPort` (statt 18554).
 
 ## Betrieb
 
@@ -263,6 +263,33 @@ Am Handy öffnet das Symbol mit den drei Strichen oben links das Menü mit allen
 Tipp fürs Handy: Öffne Little Sister im Browser und wähle im Browser-Menü **Zum Startbildschirm hinzufügen**. Danach liegt Little Sister mit eigenem Symbol neben deinen Apps.
 
 Little Sister startet go2rtc selbst und hält dessen Streams mit den Kameras in Sync. Die go2rtc-API lauscht nur auf `127.0.0.1` und ist mit einem Passwort geschützt, das bei jedem Start neu entsteht (dafür ist go2rtc ab 1.9.12 nötig; Skript und Docker-Image bringen 1.9.14 mit). Nur die benötigten go2rtc-Module sind aktiv, Befehlsquellen wie `exec:` lassen sich über die API nicht anlegen. Der Browser bekommt Bilder ausschließlich über die angemeldete Little-Sister-API. Für WebRTC (Latenz unter einer Sekunde) muss Port **8555 TCP und UDP** erreichbar sein, sonst fällt der Player auf MSE zurück (etwas mehr Verzögerung). Fehlt go2rtc, ist nur die Live-Ansicht aus; die Aufnahme läuft weiter.
+
+**Nur eine Verbindung zur Kamera:** Little Sister holt das Bild jeder Kamera nur einmal ab und verteilt es selbst an Aufnahme, Live-Bild, Bewegungs- und KI-Erkennung. Das schont die Kamera und ihr Netzwerk, und Kameras, die nur einen Zugriff gleichzeitig erlauben, funktionieren damit überhaupt erst. Die Einstellung ist ab Werk an und steht beim Bearbeiten einer Kamera ganz unten unter **Erweiterte Einstellungen**.
+
+<details>
+<summary>Wann sollte ich „Nur eine Verbindung zur Kamera“ ausschalten?</summary>
+
+Normalerweise nie. Ausschalten hilft nur, wenn bei einer Kamera die Aufnahme damit nicht startet oder immer wieder abbricht. Dann holen Aufnahme und Erkennung das Bild wieder jeweils direkt von der Kamera, wie in älteren Versionen.
+
+</details>
+
+<details>
+<summary>Meine Kamera erlaubt nur eine einzige Verbindung. Was muss ich einstellen?</summary>
+
+Lass beim Bearbeiten der Kamera das Feld **Substream** leer und lass „Nur eine Verbindung zur Kamera“ eingeschaltet. Dann holt Little Sister nur den Hauptstream ab und nutzt ihn für alles: Aufnahme, Live-Bild, Kacheln in der Übersicht, Bewegungs- und KI-Erkennung.
+
+Warum: Mit eingetragenem Substream holt Little Sister zwei Streams von der Kamera ab, den Hauptstream (Aufnahme, HD-Live-Bild) und den Substream (Kacheln, Erkennung). Jeder Stream wird nur einmal abgeholt, auch wenn du im Live-Bild auf HD umschaltest. Das sind dann aber trotzdem zwei Verbindungen.
+
+Ohne Substream braucht das Live-Bild in der Übersicht mehr Bandbreite, und die Bewegungserkennung braucht etwas mehr Rechenzeit, weil sie das große Bild verkleinern muss.
+
+</details>
+
+<details>
+<summary>Wie funktioniert „Nur eine Verbindung zur Kamera“ technisch?</summary>
+
+Aufnahme und Erkennung lesen den RTSP-Restream von go2rtc, der nur auf `127.0.0.1` (Port 18554, änderbar über `LittleSister__Live__RtspPort`) lauscht. Startet go2rtc neu, setzt die Aufnahme dieser Kameras für ein paar Sekunden aus. Fehlt go2rtc ganz, verbindet Little Sister direkt.
+
+</details>
 
 ### Wiedergabe und Export
 
@@ -561,6 +588,7 @@ Einstellungen per Umgebungsvariable (doppelter Unterstrich trennt Ebenen): auf d
 | `LittleSister__Live__Go2rtcPath` | `go2rtc` | Pfad zu go2rtc |
 | `LittleSister__Live__ApiPort` | `1984` | go2rtc-API, nur auf 127.0.0.1 |
 | `LittleSister__Live__WebRtcPort` | `8555` | WebRTC-Port (TCP und UDP) |
+| `LittleSister__Live__RtspPort` | `18554` | interner RTSP-Restream von go2rtc für „Nur eine Verbindung zur Kamera“, nur auf 127.0.0.1 |
 | `LittleSister__Live__WebRtcCandidates__0` | leer | zusätzliche WebRTC-Adresse bei NAT, z. B. `192.168.1.10:8555` |
 | `LittleSister__Events__CallbackUrl` | automatisch | Adresse für ONVIF-Meldungen der Kameras, z. B. `http://192.168.1.10:8080` |
 | `LittleSister__Ai__OpenVinoPath` | `<Programm>/openvino` | Ordner mit den OpenVINO-Bibliotheken |

@@ -70,6 +70,12 @@ public sealed class LiveOptions
     /// <summary>Port für WebRTC (TCP und UDP); muss vom Browser aus erreichbar sein.</summary>
     public int WebRtcPort { get; set; } = 8555;
 
+    /// <summary>
+    /// Port des internen RTSP-Restreams von go2rtc (nur 127.0.0.1, mit Passwort), über den Aufnahme und Erkennung
+    /// das Bild holen. Nicht der go2rtc-Standard 8554, damit ein anderes go2rtc/Frigate auf dem Rechner nicht stört.
+    /// </summary>
+    public int RtspPort { get; set; } = 18554;
+
     /// <summary>Zusätzliche WebRTC-Adressen, z. B. "192.168.1.10:8555" hinter NAT oder Docker-Bridge.</summary>
     public List<string> WebRtcCandidates { get; set; } = [];
 }

@@ -5,6 +5,7 @@ using LittleSister.Core.Settings;
 using LittleSister.Core.Storage;
 using LittleSister.Infrastructure;
 using LittleSister.Infrastructure.Data;
+using LittleSister.Infrastructure.Live;
 using LittleSister.Infrastructure.Onvif;
 using LittleSister.Infrastructure.Recording;
 using LittleSister.Infrastructure.Security;
@@ -63,7 +64,8 @@ internal static class CameraEndpoints
         int AiFramesPerSecond = AiDefaults.FramesPerSecond,
         int AiMinOverlapPercent = AiDefaults.MinOverlapPercent,
         bool AiUseMainStream = false,
-        IReadOnlyList<string>? OnvifObjects = null)
+        IReadOnlyList<string>? OnvifObjects = null,
+        bool SingleConnection = true)
     {
         /// <summary>Gewählter Modus; null bei unbekanntem Wert.</summary>
         public RecordingMode? Mode => RecordingMode is null
@@ -123,7 +125,7 @@ internal static class CameraEndpoints
         string? OnvifAddress, string? Manufacturer, string? Model, bool RecordingEnabled, double QuotaGb, int? MaxRetentionDays,
         int Rotation, string RecordingMode, int PreRollSeconds, int PostRollSeconds, string MotionDetection, int MotionSensitivity,
         string? MotionZones, IReadOnlyList<string> AiObjects, string AiSensitivity, int AiFramesPerSecond, int AiMinOverlapPercent,
-        bool AiUseMainStream, IReadOnlyList<string> OnvifObjects, Guid? GroupId, string TileSize, bool HiddenOnHome, CameraStatusDto Status, StorageUsage Storage);
+        bool AiUseMainStream, IReadOnlyList<string> OnvifObjects, bool SingleConnection, Guid? GroupId, string TileSize, bool HiddenOnHome, CameraStatusDto Status, StorageUsage Storage);
 
     internal sealed record TestStreamRequest(string Url, string? Username, string? Password, Guid? CameraId);
 
@@ -233,7 +235,7 @@ internal static class CameraEndpoints
             c.RecordingEnabled, c.QuotaGb, c.MaxRetentionDays, c.Rotation, c.RecordingMode.ToString(), c.PreRollSeconds,
             c.PostRollSeconds, c.MotionDetection.ToString(), c.MotionSensitivity, c.MotionZones, AiDefaults.ParseObjects(c.AiObjects),
             c.AiSensitivity.ToString(), c.AiFramesPerSecond, c.AiMinOverlapPercent, c.AiUseMainStream,
-            Core.Cameras.OnvifObjects.Parse(c.OnvifObjects)))]);
+            Core.Cameras.OnvifObjects.Parse(c.OnvifObjects), c.SingleConnection))]);
         return Results.Ok(file);
     }
 
@@ -327,9 +329,9 @@ internal static class CameraEndpoints
 
     /// <summary>Prüft einen Stream per ffprobe; mit CameraId wird das gespeicherte Passwort verwendet.</summary>
     private static async Task<IResult> TestStream(
-        TestStreamRequest request, LittleSisterDbContext db, CameraCredentialProtector credentials, StreamProbe probe, CancellationToken ct)
+        TestStreamRequest request, LittleSisterDbContext db, CameraCredentialProtector credentials, CameraStreams streams, StreamProbe probe, CancellationToken ct)
     {
-        var target = await ResolveStreamAsync(request, db, credentials, ct);
+        var target = await ResolveStreamAsync(request, db, credentials, streams, ct);
         if (target is null)
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["url"] = ["rtspUrlRequired"] });
         return Results.Ok(await probe.ProbeAsync(target.Value.Url, target.Value.Username, target.Value.Password, ct));
@@ -337,9 +339,9 @@ internal static class CameraEndpoints
 
     /// <summary>Standbild direkt vom eingegebenen Stream, auch für noch nicht gespeicherte Kameras.</summary>
     private static async Task<IResult> StreamSnapshot(
-        TestStreamRequest request, LittleSisterDbContext db, CameraCredentialProtector credentials, StreamProbe probe, CancellationToken ct)
+        TestStreamRequest request, LittleSisterDbContext db, CameraCredentialProtector credentials, CameraStreams streams, StreamProbe probe, CancellationToken ct)
     {
-        var target = await ResolveStreamAsync(request, db, credentials, ct);
+        var target = await ResolveStreamAsync(request, db, credentials, streams, ct);
         if (target is null)
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["url"] = ["rtspUrlRequired"] });
 
@@ -352,9 +354,11 @@ internal static class CameraEndpoints
     /// <summary>
     /// Adresse und Zugangsdaten für eine Stream-Prüfung; Zugangsdaten in der URL werden abgetrennt.
     /// Ohne neues Passwort gilt das gespeicherte der Kamera. null = keine gültige RTSP-Adresse.
+    /// Ist es ein unveränderter Stream einer gespeicherten Kamera mit nur einer Verbindung, wird über go2rtc geprüft:
+    /// Die Kamera würde eine zweite Verbindung neben Aufnahme und Live-Bild ablehnen.
     /// </summary>
     private static async Task<(string Url, string? Username, string? Password)?> ResolveStreamAsync(
-        TestStreamRequest request, LittleSisterDbContext db, CameraCredentialProtector credentials, CancellationToken ct)
+        TestStreamRequest request, LittleSisterDbContext db, CameraCredentialProtector credentials, CameraStreams streams, CancellationToken ct)
     {
         var url = StreamUrl.WithoutCredentials(request.Url?.Trim() ?? "", out var urlUser, out var urlPassword);
         if (!CameraValidator.IsRtspUrl(url))
@@ -365,6 +369,9 @@ internal static class CameraEndpoints
         if (password is null && request.CameraId is { } cameraId)
         {
             var camera = await db.Cameras.AsNoTracking().FirstOrDefaultAsync(c => c.Id == cameraId, ct);
+            if (camera is not null && streams.UsesRelay(camera) && (username ?? "") == (camera.Username ?? "")
+                && (url == camera.MainStreamUrl || url == camera.SubStreamUrl))
+                return streams.Relay(camera, main: url == camera.MainStreamUrl);
             password = credentials.Unprotect(camera?.ProtectedPassword);
         }
         return (url, username, password);
@@ -424,6 +431,7 @@ internal static class CameraEndpoints
         camera.AiMinOverlapPercent = r.AiMinOverlapPercent;
         camera.AiUseMainStream = r.AiUseMainStream;
         camera.OnvifObjects = r.OnvifObjectList;
+        camera.SingleConnection = r.SingleConnection;
         camera.QuotaGb = r.QuotaGb;
         camera.MaxRetentionDays = r.MaxRetentionDays;
         camera.Rotation = r.Rotation;
@@ -437,7 +445,7 @@ internal static class CameraEndpoints
             c.OnvifAddress, c.Manufacturer, c.Model, c.RecordingEnabled, c.QuotaGb, c.MaxRetentionDays, c.Rotation,
             c.RecordingMode.ToString(), c.PreRollSeconds, c.PostRollSeconds, c.MotionDetection.ToString(), c.MotionSensitivity, c.MotionZones,
             AiDefaults.ParseObjects(c.AiObjects), c.AiSensitivity.ToString(), c.AiFramesPerSecond, c.AiMinOverlapPercent, c.AiUseMainStream,
-            Core.Cameras.OnvifObjects.Parse(c.OnvifObjects), c.GroupId, c.TileSize.ToString(), c.HiddenOnHome,
+            Core.Cameras.OnvifObjects.Parse(c.OnvifObjects), c.SingleConnection, c.GroupId, c.TileSize.ToString(), c.HiddenOnHome,
             CameraStatusDto.From(c.RecordingEnabled ? s : s with { State = CameraState.Idle }),
             usage is null ? new StorageUsage(0, 0, null, null, null) : usage with
             {

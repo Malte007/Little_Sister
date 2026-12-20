@@ -71,7 +71,7 @@ public sealed class MotionEventService(
             .ToListAsync(ct);
         var wanted = cameras.ToDictionary(c => c.Id, c => (Camera: c, Fingerprint: string.Join('|',
             c.MotionDetection, c.MotionSensitivity, c.MotionZones, c.OnvifObjects, c.AiObjects, c.AiSensitivity, c.AiFramesPerSecond,
-            c.AiMinOverlapPercent, c.AiUseMainStream, c.OnvifAddress, c.MainStreamUrl, c.SubStreamUrl, c.Username, c.ProtectedPassword)));
+            c.AiMinOverlapPercent, c.AiUseMainStream, c.OnvifAddress, c.MainStreamUrl, c.SubStreamUrl, c.SingleConnection, c.Username, c.ProtectedPassword)));
 
         foreach (var id in running.Keys.Where(id => !wanted.TryGetValue(id, out var w) || w.Fingerprint != running[id].Fingerprint).ToList())
             await StopAsync(id);

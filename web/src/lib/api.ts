@@ -174,6 +174,8 @@ export interface Camera {
 	aiUseMainStream: boolean;
 	/** ONVIF: nur diese Objektgruppen der Kamera-KI (persons, vehicles, animals); leer = jede Bewegung */
 	onvifObjects: string[];
+	/** Nur eine Verbindung zur Kamera: Aufnahme und Erkennung holen das Bild über go2rtc (Standard an) */
+	singleConnection: boolean;
 	quotaGb: number;
 	maxRetentionDays: number | null;
 	/** Drehung im Uhrzeigersinn: 0, 90, 180 oder 270 */
@@ -219,6 +221,8 @@ export interface CameraInput {
 	aiUseMainStream: boolean;
 	/** ONVIF: nur diese Objektgruppen der Kamera-KI (persons, vehicles, animals); leer = jede Bewegung */
 	onvifObjects: string[];
+	/** Nur eine Verbindung zur Kamera: Aufnahme und Erkennung holen das Bild über go2rtc (Standard an) */
+	singleConnection: boolean;
 	quotaGb: number;
 	maxRetentionDays: number | null;
 	rotation: number;
