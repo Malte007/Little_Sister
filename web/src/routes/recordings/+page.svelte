@@ -382,7 +382,9 @@
 
 {#if !day}
 	<h1>{t('playback.title')}</h1>
-	<p class="muted">{t('playback.noCameras')}</p>
+	<p class="muted">
+		{data.noAccess ? t('playback.noRecordingsAccess') : t('playback.noCameras')}
+	</p>
 {:else}
 	<div class="head">
 		<div>

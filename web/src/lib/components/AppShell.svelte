@@ -26,12 +26,16 @@
 	// Hauptpunkte und Einstellungen, gemeinsam für Kopfzeile und Burger-Menü
 	const mainItems = $derived<NavItem[]>([
 		{ href: '/', label: t('nav.overview'), icon: 'grid', active: path === '/' },
-		{
-			href: '/recordings',
-			label: t('nav.recordings'),
-			icon: 'clock',
-			active: path.startsWith('/recordings')
-		},
+		...(user.canViewAnyRecordings
+			? [
+					{
+						href: '/recordings',
+						label: t('nav.recordings'),
+						icon: 'clock' as const,
+						active: path.startsWith('/recordings')
+					}
+				]
+			: []),
 		...(isAdmin
 			? [
 					{
@@ -109,9 +113,12 @@
 		document.documentElement.style.overflow = drawerOpen ? 'hidden' : '';
 	});
 
-	// Statusmeldungen der Kameras empfangen, solange jemand angemeldet ist
+	// Kamera-Status empfangen, solange jemand angemeldet ist.
+	// Bei geänderten Kamera-Rechten lädt die Seite neu.
 	onMount(() => {
-		connectStatus();
+		connectStatus(() => {
+			void invalidateAll();
+		});
 		return disconnectStatus;
 	});
 

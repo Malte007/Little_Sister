@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using LittleSister.Api.Security;
 using LittleSister.Core.Cameras;
 using LittleSister.Core.Recording;
@@ -112,35 +113,53 @@ internal static class CameraEndpoints
         string State, DateTimeOffset SinceUtc, string? LastError, int Restarts, DateTimeOffset? LastSegmentUtc,
         string Events, string? EventError, bool Motion, DateTimeOffset? LastMotionUtc, string? AiError, string? AiObject)
     {
-        public static CameraStatusDto From(CameraStatus s) => new(
-            s.State.ToString(), s.SinceUtc, s.LastError, s.Restarts, s.LastSegmentUtc,
+        public static CameraStatusDto From(CameraStatus s, bool includeErrorDetails = true) => new(
+            s.State.ToString(), s.SinceUtc, includeErrorDetails ? s.LastError : null, s.Restarts, s.LastSegmentUtc,
             s.Events.ToString(), s.EventError, s.Motion, s.LastMotionUtc, s.AiError, s.AiObject);
     }
 
-    /// <summary>Kamera für die Oberfläche; das Passwort wird nie ausgeliefert, nur ob eines gesetzt ist.</summary>
+    /// <summary>
+    /// Kamera für die Oberfläche. Das Passwort wird nie ausgeliefert, nur ob eines gesetzt ist.
+    /// Verbindungsdaten (Stream-URLs, Benutzername, ONVIF-Adresse) bekommen nur Admins.
+    /// </summary>
     internal sealed record CameraDto(
-        Guid Id, string Name, string MainStreamUrl, string? SubStreamUrl, string? Username, bool HasPassword,
+        Guid Id, string Name, string MainStreamUrl, string? SubStreamUrl, bool HasSubStream, string? Username, bool HasPassword,
         string? OnvifAddress, string? Manufacturer, string? Model, bool RecordingEnabled, double QuotaGb, int? MaxRetentionDays,
         int Rotation, string RecordingMode, int PreRollSeconds, int PostRollSeconds, string MotionDetection, int MotionSensitivity,
         string? MotionZones, IReadOnlyList<string> AiObjects, string AiSensitivity, int AiFramesPerSecond, int AiMinOverlapPercent,
-        bool AiUseMainStream, IReadOnlyList<string> OnvifObjects, Guid? GroupId, string TileSize, bool HiddenOnHome, CameraStatusDto Status, StorageUsage Storage);
+        bool AiUseMainStream, IReadOnlyList<string> OnvifObjects, Guid? GroupId, string TileSize, bool HiddenOnHome, bool CanViewRecordings,
+        CameraStatusDto Status, StorageUsage Storage);
 
     internal sealed record TestStreamRequest(string Url, string? Username, string? Password, Guid? CameraId);
 
-    private static async Task<IReadOnlyList<CameraDto>> List(LittleSisterDbContext db, CameraStatusRegistry statuses)
+    private static async Task<IReadOnlyList<CameraDto>> List(
+        ClaimsPrincipal user, CameraAccessService access, LittleSisterDbContext db, CameraStatusRegistry statuses)
     {
-        var cameras = await db.Cameras.AsNoTracking().OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ToListAsync();
-        var usage = await UsageAsync(db, null);
-        return [.. cameras.Select(c => ToDto(c, statuses, usage.GetValueOrDefault(c.Id)))];
+        // Betrachter sehen nur Kameras, die für sie freigegeben sind.
+        var cameras = await access.VisibleCameras(user).OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ToListAsync();
+        var recordings = await access.AllowedCameraRecordingsAsync(user);
+        var admin = access.IsAdmin(user);
+        var usage = recordings.Values.Any(allowed => allowed)
+            ? await UsageAsync(db, null)
+            : new Dictionary<Guid, StorageUsage>();
+        return [.. cameras.Select(c =>
+        {
+            var canViewRecordings = recordings.GetValueOrDefault(c.Id);
+            // Ohne Aufnahme-Recht gibt es auch keine Speicher-Infos zu Aufnahmen.
+            return ToDto(c, statuses, canViewRecordings ? usage.GetValueOrDefault(c.Id) : null, canViewRecordings, admin);
+        })];
     }
 
-    private static async Task<IResult> Get(Guid id, LittleSisterDbContext db, CameraStatusRegistry statuses)
+    private static async Task<IResult> Get(
+        Guid id, ClaimsPrincipal user, CameraAccessService access, LittleSisterDbContext db, CameraStatusRegistry statuses)
     {
-        var camera = await db.Cameras.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id);
+        // Fremde und unbekannte Kameras geben beide 404. So sieht man nicht, ob eine Kamera existiert.
+        var camera = await access.VisibleCameras(user).FirstOrDefaultAsync(c => c.Id == id);
         if (camera is null)
             return Results.NotFound();
-        var usage = await UsageAsync(db, id);
-        return Results.Ok(ToDto(camera, statuses, usage.GetValueOrDefault(id)));
+        var canViewRecordings = await access.CanViewRecordingsAsync(user, id);
+        var usage = canViewRecordings ? await UsageAsync(db, id) : new Dictionary<Guid, StorageUsage>();
+        return Results.Ok(ToDto(camera, statuses, usage.GetValueOrDefault(id), canViewRecordings, access.IsAdmin(user)));
     }
 
     private static async Task<IResult> Create(
@@ -429,16 +448,34 @@ internal static class CameraEndpoints
         camera.Rotation = r.Rotation;
     }
 
-    private static CameraDto ToDto(Camera c, CameraStatusRegistry statuses, StorageUsage? usage)
+    private static CameraDto ToDto(
+        Camera c, CameraStatusRegistry statuses, StorageUsage? usage, bool canViewRecordings = true, bool showConnectionDetails = true)
     {
         var s = statuses.Get(c.Id);
         return new CameraDto(
-            c.Id, c.Name, c.MainStreamUrl, c.SubStreamUrl, c.Username, c.ProtectedPassword is not null,
-            c.OnvifAddress, c.Manufacturer, c.Model, c.RecordingEnabled, c.QuotaGb, c.MaxRetentionDays, c.Rotation,
-            c.RecordingMode.ToString(), c.PreRollSeconds, c.PostRollSeconds, c.MotionDetection.ToString(), c.MotionSensitivity, c.MotionZones,
-            AiDefaults.ParseObjects(c.AiObjects), c.AiSensitivity.ToString(), c.AiFramesPerSecond, c.AiMinOverlapPercent, c.AiUseMainStream,
-            Core.Cameras.OnvifObjects.Parse(c.OnvifObjects), c.GroupId, c.TileSize.ToString(), c.HiddenOnHome,
-            CameraStatusDto.From(c.RecordingEnabled ? s : s with { State = CameraState.Idle }),
+            c.Id, c.Name,
+            showConnectionDetails ? c.MainStreamUrl : "",
+            showConnectionDetails ? c.SubStreamUrl : null,
+            c.SubStreamUrl is not null,
+            showConnectionDetails ? c.Username : null,
+            showConnectionDetails && c.ProtectedPassword is not null,
+            showConnectionDetails ? c.OnvifAddress : null,
+            c.Manufacturer, c.Model, c.RecordingEnabled, c.QuotaGb,
+            showConnectionDetails ? c.MaxRetentionDays : null, c.Rotation,
+            c.RecordingMode.ToString(),
+            showConnectionDetails ? c.PreRollSeconds : 0,
+            showConnectionDetails ? c.PostRollSeconds : 0,
+            c.MotionDetection.ToString(),
+            showConnectionDetails ? c.MotionSensitivity : 0,
+            showConnectionDetails ? c.MotionZones : null,
+            showConnectionDetails ? AiDefaults.ParseObjects(c.AiObjects) : [],
+            showConnectionDetails ? c.AiSensitivity.ToString() : "Medium",
+            showConnectionDetails ? c.AiFramesPerSecond : 0,
+            showConnectionDetails ? c.AiMinOverlapPercent : 0,
+            showConnectionDetails && c.AiUseMainStream,
+            showConnectionDetails ? Core.Cameras.OnvifObjects.Parse(c.OnvifObjects) : [],
+            c.GroupId, c.TileSize.ToString(), c.HiddenOnHome, canViewRecordings,
+            CameraStatusDto.From(c.RecordingEnabled ? s : s with { State = CameraState.Idle }, showConnectionDetails),
             usage is null ? new StorageUsage(0, 0, null, null, null) : usage with
             {
                 EstimatedDays = usage.OldestUtc is { } from && usage.NewestUtc is { } to

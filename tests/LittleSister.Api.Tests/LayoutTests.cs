@@ -61,8 +61,8 @@ public class LayoutTests
         Assert.Equal(["Draußen", "Innen"], groups.Select(g => g.GetProperty("name").GetString()));
         Assert.Equal(3, layout.GetProperty("columns").GetInt32());
 
-        // Ein Betrachter sieht dieselbe Anordnung
-        var viewer = await factory.CreateUserClientAsync(admin, "gast", "Viewer");
+        // Ein Betrachter mit allen Kameras sieht dieselbe Anordnung.
+        var viewer = await factory.CreateUserClientAsync(admin, "gast", "Viewer", [Guid.Parse(hof), Guid.Parse(flur), Guid.Parse(garten)]);
         var cameras = await CamerasAsync(viewer);
         Assert.Equal(["Garten", "Hof", "Flur"], cameras.Select(c => c.GetProperty("name").GetString()));
         Assert.Equal("Large", cameras[0].GetProperty("tileSize").GetString());

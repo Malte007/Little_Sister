@@ -13,7 +13,7 @@ web/.svelte-kit/
 web/build/
 
 # Lokale Laufzeitdaten
-data/
+/data/
 recordings/
 !web/src/routes/recordings/
 *.db

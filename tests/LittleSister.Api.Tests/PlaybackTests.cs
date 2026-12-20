@@ -77,7 +77,7 @@ public class PlaybackTests
         using var factory = new LittleSisterFactory();
         var admin = await factory.CreateAdminClientAsync();
         var (camera, start) = await SeedAsync(factory, admin);
-        var viewer = await factory.CreateUserClientAsync(admin, "gast", "Viewer");
+        var viewer = await factory.CreateUserClientAsync(admin, "gast", "Viewer", [camera]);
         var date = DateOf(start);
 
         var day = await viewer.GetFromJsonAsync<JsonElement>($"/api/recordings/{camera}/day?date={date}");

@@ -4,6 +4,8 @@ import type { AiLiveFrame, Camera, CameraStatus } from '#lib/api.js';
 
 const statuses = $state<Record<string, CameraStatus | null>>({});
 let connection: HubConnection | null = null;
+// Wird gerufen, wenn ein Admin die Kamera-Rechte geändert hat. Dann lädt die Seite ihre Daten neu.
+let refreshPage: (() => void) | undefined;
 
 // KI-Rahmen: Empfänger je Kamera samt Ansicht (true = Einzelansicht). Der Server meldet Rahmen, solange die Kamera
 // hier angemeldet ist; dauernd prüfen lässt er die KI nur für die Einzelansicht, nicht für Kacheln der Übersicht
@@ -58,8 +60,12 @@ export function watchAi(
 	};
 }
 
-/** Verbindet sich mit dem Status-Hub (nach dem Login aufrufen); erneute Aufrufe schaden nicht. */
-export function connectStatus() {
+/**
+ * Verbindet sich mit dem Status-Hub. Nach dem Login aufrufen. Mehrfache Aufrufe sind in Ordnung.
+ * @param onPermissionsChanged lädt die Daten der Seite neu, wenn sich Kamera-Rechte ändern
+ */
+export function connectStatus(onPermissionsChanged?: () => void) {
+	if (onPermissionsChanged) refreshPage = onPermissionsChanged;
 	if (connection) return;
 	connection = new HubConnectionBuilder()
 		.withUrl('/api/hubs/status')
@@ -72,6 +78,7 @@ export function connectStatus() {
 	connection.on('detections', (id: string, frame: AiLiveFrame) => {
 		aiListeners.get(id)?.forEach((_, listener) => listener(frame));
 	});
+	connection.on('permissionsChanged', () => refreshPage?.());
 	// Nach einem Abbruch hat der Server die Anmeldungen vergessen
 	connection.onreconnected(resendWatches);
 	connection.start().then(resendWatches, () => {

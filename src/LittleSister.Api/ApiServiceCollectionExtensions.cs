@@ -73,8 +73,12 @@ internal static class ApiServiceCollectionExtensions
         });
 
         services.AddSingleton<StoragePathChecker>();
+        services.AddScoped<CameraAccessService>();
 
-        // Kamerastatus live an die Oberfläche
+        // Kamera-Status geht live an die Oberfläche. Bei geänderten Rechten werden die Verbindungen sofort angepasst.
+        services.AddSingleton<CameraHubConnections>();
+        services.AddSingleton<LiveRelayRegistry>();
+        services.AddSingleton<CameraAccessHubSync>();
         services.AddSignalR();
         services.AddHostedService<StatusBroadcaster>();
         services.AddHostedService<AiLiveBroadcaster>();

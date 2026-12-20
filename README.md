@@ -29,7 +29,7 @@ Selbst gehosteter Dienst für Überwachungskameras: Kameras verwalten, live anse
 - **Aufnahme** dauerhaft oder **bei Bewegung** (eigene Bilderkennung oder ONVIF-Ereignisse, Vor- und Nachlauf, Erkennungsbereiche). Kameras mit eigener KI (z. B. Reolink) können per ONVIF nur bei Personen, Fahrzeugen oder Tieren auslösen. Ein ffmpeg-Prozess je Kamera, Segmente ohne Umwandlung, Neustart bei Ausfall.
 - **Ringspeicher** mit Kontingent je Kamera, maximaler Aufbewahrung und globaler Freispeichergrenze.
 - **Wiedergabe**: Zeitleiste je Tag mit Vorschaubildern und Bewegungsmarkern, 1×–8×, bis zu neun Kameras synchron, Export eines Zeitraums als MP4.
-- **Benutzer** mit Rollen Admin/Betrachter, Login per Cookie (Web) oder Token (Apps).
+- **Benutzer** haben die Rollen Admin oder Betrachter. Ein Admin wählt für jeden Betrachter einzelne Kameras aus. Für jede Kamera stellt der Admin extra ein, ob der Betrachter nur das Live-Bild sieht oder auch Aufnahmen. Ein Betrachter sieht nur seine Kameras und die passenden Status-Meldungen. Verbindungsdaten wie Stream-Adressen und Benutzername sieht nur der Admin. Admins sehen und verwalten immer alle Kameras und Aufnahmen. Anmeldung per Cookie im Browser oder per Token für Apps.
 
 Technik: ASP.NET Core (.NET 10) mit EF Core und SQLite, SvelteKit + TypeScript als statische Single-Page-App, go2rtc und ffmpeg als eigene Prozesse. Betrieb als systemd-Dienst auf einem Ubuntu-Server oder als Docker-Container (z. B. Unraid).
 

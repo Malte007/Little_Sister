@@ -91,6 +91,14 @@ export interface CurrentUser {
 	id: string;
 	userName: string;
 	roles: string[];
+	/** Darf der Benutzer Aufnahmen von mindestens einer Kamera sehen? */
+	canViewAnyRecordings: boolean;
+}
+
+/** Eine Kamera für einen Betrachter. canViewRecordings erlaubt zusätzlich Aufnahmen. */
+export interface CameraAccess {
+	cameraId: string;
+	canViewRecordings: boolean;
 }
 
 export interface UserInfo {
@@ -99,6 +107,8 @@ export interface UserInfo {
 	role: 'Admin' | 'Viewer';
 	lockedOut: boolean;
 	createdAtUtc: string;
+	/** Kameras für diesen Betrachter. Bei Admins leer, weil sie alle Kameras sehen. */
+	cameraAccess: CameraAccess[];
 }
 
 export interface SystemInfo {
@@ -148,6 +158,8 @@ export interface Camera {
 	name: string;
 	mainStreamUrl: string;
 	subStreamUrl: string | null;
+	/** Gibt es einen Substream? Bleibt auch für Betrachter sichtbar. */
+	hasSubStream: boolean;
 	username: string | null;
 	hasPassword: boolean;
 	onvifAddress: string | null;
@@ -182,6 +194,8 @@ export interface Camera {
 	groupId: string | null;
 	tileSize: 'Normal' | 'Large';
 	hiddenOnHome: boolean;
+	/** Darf der aktuelle Benutzer Aufnahmen von dieser Kamera sehen? */
+	canViewRecordings: boolean;
 	status: CameraStatus;
 	storage: {
 		usedBytes: number;

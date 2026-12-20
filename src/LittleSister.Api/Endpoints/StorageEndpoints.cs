@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using LittleSister.Api.Security;
 using LittleSister.Api.Storage;
 using LittleSister.Infrastructure.Recording;
@@ -25,7 +26,7 @@ internal static class StorageEndpoints
     /// <param name="ThumbnailsEnabled">Vorschaubilder erzeugen; null = unverändert.</param>
     internal sealed record StorageUpdate(double MinFreeGb, string? RecordingsPath = null, bool? ThumbnailsEnabled = null);
 
-    private static async Task<IResult> Get(LittleSisterDbContext db, IFreeSpaceProvider freeSpace)
+    private static async Task<IResult> Get(ClaimsPrincipal user, CameraAccessService access, LittleSisterDbContext db, IFreeSpaceProvider freeSpace)
     {
         var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId);
         if (settings is null)
@@ -39,7 +40,12 @@ internal static class StorageEndpoints
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { }
 
-        var used = await db.Segments.SumAsync(s => s.SizeBytes);
+        // Betrachter sehen nur den Speicher von Kameras mit Aufnahme-Recht. Ohne Aufnahme-Recht sehen sie 0.
+        var recordings = await access.AllowedCameraRecordingsAsync(user);
+        var cameraIds = recordings.Where(r => r.Value).Select(r => r.Key).ToList();
+        var used = cameraIds.Count == 0
+            ? 0L
+            : await db.Segments.Where(s => cameraIds.Contains(s.CameraId)).SumAsync(s => s.SizeBytes);
         return Results.Ok(new StorageInfo(
             settings.RecordingsPath, freeSpace.GetAvailableBytes(settings.RecordingsPath), total, used, settings.MinFreeGb, settings.ThumbnailsEnabled));
     }

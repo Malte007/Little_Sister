@@ -12,7 +12,7 @@
 	let { data }: PageProps = $props();
 	const camera = $derived(data.camera);
 	const status = $derived(statusOf(camera));
-	const hasSub = $derived(camera.subStreamUrl !== null);
+	const hasSub = $derived(camera.hasSubStream);
 
 	// Mit Substream startet die Einzelansicht in voller Auflösung, umschaltbar bei schwachem Netz
 	let hd = $state(true);
@@ -43,7 +43,20 @@
 	<div class="controls">
 		<StatusPill state={camera.recordingEnabled ? status.state : 'Idle'} motion={status.motion} />
 		{#if !liveUsable}
-			<a class="button secondary" href="/recordings?cameras={camera.id}">{t('nav.recordings')}</a>
+			{#if camera.canViewRecordings}
+				<a class="button secondary" href="/recordings?cameras={camera.id}">{t('nav.recordings')}</a>
+			{:else}
+				<span title={t('live.noRecordingsAccess')}>
+					<button
+						type="button"
+						class="secondary"
+						disabled
+						aria-label={`${t('nav.recordings')}: ${t('live.noRecordingsAccess')}`}
+					>
+						{t('nav.recordings')}
+					</button>
+				</span>
+			{/if}
 		{/if}
 	</div>
 </div>
@@ -103,9 +116,22 @@
 					/>
 				{/if}
 				<span class="divider" aria-hidden="true"></span>
-				<a class="button tool" href="/recordings?cameras={camera.id}">
-					<Icon name="clock" />{t('nav.recordings')}
-				</a>
+				{#if camera.canViewRecordings}
+					<a class="button tool" href="/recordings?cameras={camera.id}">
+						<Icon name="clock" />{t('nav.recordings')}
+					</a>
+				{:else}
+					<span class="tool-wrap" title={t('live.noRecordingsAccess')}>
+						<button
+							type="button"
+							class="button tool"
+							disabled
+							aria-label={`${t('nav.recordings')}: ${t('live.noRecordingsAccess')}`}
+						>
+							<Icon name="clock" />{t('nav.recordings')}
+						</button>
+					</span>
+				{/if}
 			</div>
 			{#if canFullscreen}
 				<button
@@ -198,6 +224,10 @@
 	.tool.square {
 		width: 2.75rem;
 		padding: 0;
+	}
+	.tool-wrap {
+		display: inline-flex;
+		flex: none;
 	}
 	/* Am Handy unter dem Bild statt darüber, damit nichts vom Bild verdeckt wird */
 	@media (max-width: 640px) {

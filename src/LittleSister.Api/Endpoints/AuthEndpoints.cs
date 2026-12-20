@@ -1,8 +1,11 @@
 using System.Security.Claims;
 using LittleSister.Api.Security;
+using LittleSister.Core.Security;
+using LittleSister.Infrastructure.Data;
 using LittleSister.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace LittleSister.Api.Endpoints;
@@ -24,7 +27,7 @@ internal static class AuthEndpoints
     internal sealed record LoginRequest(string UserName, string Password, bool RememberMe = false);
     internal sealed record RefreshRequest(string RefreshToken);
     internal sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
-    internal sealed record CurrentUser(Guid Id, string UserName, IReadOnlyList<string> Roles);
+    internal sealed record CurrentUser(Guid Id, string UserName, IReadOnlyList<string> Roles, bool CanViewAnyRecordings);
 
     /// <param name="useTokens">true: Antwort enthält Access-/Refresh-Token statt eines Cookies.</param>
     private static async Task<IResult> Login(LoginRequest request, bool? useTokens, SignInManager<AppUser> signIn)
@@ -65,12 +68,15 @@ internal static class AuthEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> Me(ClaimsPrincipal principal, UserManager<AppUser> users)
+    private static async Task<IResult> Me(ClaimsPrincipal principal, UserManager<AppUser> users, LittleSisterDbContext db)
     {
         var user = await users.GetUserAsync(principal);
         if (user is null)
             return Results.Unauthorized();
-        return Results.Ok(new CurrentUser(user.Id, user.UserName!, [.. await users.GetRolesAsync(user)]));
+        var roles = await users.GetRolesAsync(user);
+        var canViewAnyRecordings = roles.Contains(Roles.Admin)
+            || await db.UserCameraAccess.AnyAsync(a => a.UserId == user.Id && a.CanViewRecordings);
+        return Results.Ok(new CurrentUser(user.Id, user.UserName!, [.. roles], canViewAnyRecordings));
     }
 
     private static async Task<IResult> ChangePassword(ChangePasswordRequest request, ClaimsPrincipal principal, UserManager<AppUser> users, SignInManager<AppUser> signIn)

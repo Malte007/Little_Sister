@@ -55,10 +55,13 @@ public sealed class LittleSisterFactory : WebApplicationFactory<Program>
     }
 
     /// <summary>Legt einen Benutzer an und liefert einen per Cookie angemeldeten Client dafür.</summary>
-    public async Task<HttpClient> CreateUserClientAsync(HttpClient admin, string userName, string role)
+    /// <param name="cameraIds">Kameras für einen Betrachter. Ohne Angabe bekommt er keine Kamera.</param>
+    public async Task<HttpClient> CreateUserClientAsync(
+        HttpClient admin, string userName, string role, IReadOnlyCollection<Guid>? cameraIds = null)
     {
         const string password = "noch-geheimer-456";
-        (await admin.PostAsJsonAsync("/api/users", new { userName, password, role })).EnsureSuccessStatusCode();
+        var cameraAccess = (cameraIds ?? []).Select(id => new { cameraId = id, canViewRecordings = true }).ToArray();
+        (await admin.PostAsJsonAsync("/api/users", new { userName, password, role, cameraAccess })).EnsureSuccessStatusCode();
 
         var client = CreateClient();
         (await client.PostAsJsonAsync("/api/auth/login", new { userName, password })).EnsureSuccessStatusCode();

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using LittleSister.Api.Security;
 using LittleSister.Core.Cameras;
 using LittleSister.Core.Settings;
@@ -33,14 +34,21 @@ internal static class LayoutEndpoints
     /// <param name="Tiles">Kameras in Anzeigereihenfolge.</param>
     internal sealed record LayoutInput(int Columns, IReadOnlyList<GroupInput> Groups, IReadOnlyList<TileInput> Tiles);
 
-    private static async Task<LayoutDto> Get(LittleSisterDbContext db)
+    private static async Task<LayoutDto> Get(ClaimsPrincipal user, CameraAccessService access, LittleSisterDbContext db)
     {
         var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync();
         var groups = await db.CameraGroups.AsNoTracking().OrderBy(g => g.SortOrder).ThenBy(g => g.Name).ToListAsync();
+        if (!access.IsAdmin(user))
+        {
+            // Betrachter sehen nur Gruppen mit mindestens einer eigenen Kamera.
+            var visibleGroups = await access.VisibleCameras(user)
+                .Where(c => c.GroupId != null).Select(c => c.GroupId!.Value).Distinct().ToListAsync();
+            groups = [.. groups.Where(g => visibleGroups.Contains(g.Id))];
+        }
         return new LayoutDto(settings?.HomeColumns ?? HomeColumns.Auto, [.. groups.Select(g => new GroupDto(g.Id, g.Name))]);
     }
 
-    private static async Task<IResult> Save(LayoutInput input, LittleSisterDbContext db)
+    private static async Task<IResult> Save(LayoutInput input, ClaimsPrincipal user, CameraAccessService access, LittleSisterDbContext db)
     {
         var errors = Validate(input);
         if (errors.Count > 0)
@@ -92,7 +100,7 @@ internal static class LayoutEndpoints
 
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
-        return Results.Ok(await Get(db));
+        return Results.Ok(await Get(user, access, db));
     }
 
     internal static Dictionary<string, string[]> Validate(LayoutInput input)

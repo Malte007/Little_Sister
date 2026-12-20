@@ -20,6 +20,7 @@ public sealed class LittleSisterDbContext(DbContextOptions<LittleSisterDbContext
     public DbSet<Segment> Segments => Set<Segment>();
     public DbSet<CameraEvent> Events => Set<CameraEvent>();
     public DbSet<AiDetection> AiDetections => Set<AiDetection>();
+    public DbSet<UserCameraAccess> UserCameraAccess => Set<UserCameraAccess>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -97,6 +98,16 @@ public sealed class LittleSisterDbContext(DbContextOptions<LittleSisterDbContext
             e.Property(x => x.Label).HasMaxLength(50);
             // Wiedergabe und Ringspeicher suchen je Kamera nach Zeit
             e.HasIndex(x => new { x.CameraId, x.TimeUtc });
+            e.HasOne<Camera>().WithMany().HasForeignKey(x => x.CameraId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<UserCameraAccess>(e =>
+        {
+            e.ToTable("UserCameraAccess");
+            e.HasKey(x => new { x.UserId, x.CameraId });
+            e.HasIndex(x => x.CameraId);
+            // Wird ein Benutzer oder eine Kamera gelöscht, verschwindet die Freigabe automatisch.
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Camera>().WithMany().HasForeignKey(x => x.CameraId).OnDelete(DeleteBehavior.Cascade);
         });
     }
