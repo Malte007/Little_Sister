@@ -149,10 +149,12 @@ OpenVINO 2026.5.1 (Intel)
   runtime-third-party-programs.txt, onetbb_third-party-programs.txt,
   onednn_third-party-programs.txt).
 
-Intel-Grafiktreiber für OpenCL (nur Docker-Image)
-  Distributionspakete "intel-opencl-icd" (Intel Compute Runtime, MIT) samt
-  Abhängigkeiten (u. a. Intel Graphics Compiler, gmmlib, ocl-icd) aus den
-  Paketquellen des Basis-Images. Lizenztexte im Image unter
+Intel-Grafiktreiber für OpenCL und Level Zero (nur Docker-Image)
+  Pakete "intel-opencl-icd", "libze-intel-gpu1" und "libze1" (Intel Compute
+  Runtime bzw. oneAPI-Level-Zero-Loader, MIT) samt Abhängigkeiten (u. a. Intel
+  Graphics Compiler, gmmlib, ocl-icd) aus dem Intel-Graphics-PPA
+  (ppa:kobuk-team/intel-graphics), das beim Bau des Images zusätzlich zu den
+  Paketquellen des Basis-Images eingebunden wird. Lizenztexte im Image unter
   /usr/share/doc/*/copyright.
 
 KI-Modelle
