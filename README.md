@@ -271,7 +271,23 @@ Little Sister startet go2rtc selbst und hält dessen Streams mit den Kameras in 
 
 Normalerweise nie. Ausschalten hilft nur, wenn bei einer Kamera die Aufnahme damit nicht startet oder immer wieder abbricht. Dann holen Aufnahme und Erkennung das Bild wieder jeweils direkt von der Kamera, wie in älteren Versionen.
 
-Technisch: Aufnahme und Erkennung lesen den RTSP-Restream von go2rtc, der nur auf `127.0.0.1` (Port 18554, änderbar über `LittleSister__Live__RtspPort`) lauscht. Startet go2rtc neu, setzt die Aufnahme dieser Kameras für ein paar Sekunden aus. Fehlt go2rtc ganz, verbindet Little Sister direkt.
+</details>
+
+<details>
+<summary>Meine Kamera erlaubt nur eine einzige Verbindung. Was muss ich einstellen?</summary>
+
+Lass beim Bearbeiten der Kamera das Feld **Substream** leer und lass „Nur eine Verbindung zur Kamera“ eingeschaltet. Dann holt Little Sister nur den Hauptstream ab und nutzt ihn für alles: Aufnahme, Live-Bild, Kacheln in der Übersicht, Bewegungs- und KI-Erkennung.
+
+Warum: Mit eingetragenem Substream holt Little Sister zwei Streams von der Kamera ab, den Hauptstream (Aufnahme, HD-Live-Bild) und den Substream (Kacheln, Erkennung). Jeder Stream wird nur einmal abgeholt, auch wenn du im Live-Bild auf HD umschaltest. Das sind dann aber trotzdem zwei Verbindungen.
+
+Ohne Substream braucht das Live-Bild in der Übersicht mehr Bandbreite, und die Bewegungserkennung braucht etwas mehr Rechenzeit, weil sie das große Bild verkleinern muss.
+
+</details>
+
+<details>
+<summary>Wie funktioniert „Nur eine Verbindung zur Kamera“ technisch?</summary>
+
+Aufnahme und Erkennung lesen den RTSP-Restream von go2rtc, der nur auf `127.0.0.1` (Port 18554, änderbar über `LittleSister__Live__RtspPort`) lauscht. Startet go2rtc neu, setzt die Aufnahme dieser Kameras für ein paar Sekunden aus. Fehlt go2rtc ganz, verbindet Little Sister direkt.
 
 </details>
 
