@@ -15,6 +15,16 @@
 IMPORTANT: Before the first start, create the appdata folder (default /mnt/user/appdata/little-sister) and set its owner to nobody:users, e.g. with the built-in file manager. The container runs as nobody (99:100) and cannot write to folders owned by root. The same applies to the recordings share.
 
 The container uses host networking and occupies ports 8080 (web UI), 8555 TCP/UDP (WebRTC), 1984 and 18554 (both internal, localhost only). They can be changed under "Show more settings".</Overview>
+  <!-- Release notes shown in Community Apps (Markdown). Add a new block on top for every stable release (vX.Y.Z on main). -->
+  <Changes>
+### 1.2.2 (2026-12-20)
+- Docker: newer Intel GPU driver (OpenCL and Level Zero from the Intel Graphics PPA), so the AI detection also runs on newer Intel graphics such as N100/N150 (thanks to T1Software)
+- Ubuntu install script: offers the newer Intel driver only if the default one does not detect the GPU
+
+### 1.2.1 (2026-12-19)
+- ONVIF: camera-side AI events (e.g. Reolink person/vehicle detection) can trigger recordings; object groups selectable per camera
+- AI live check runs only in the single camera view, no longer in the overview
+  </Changes>
   <Category>Security: HomeAutomation: MediaServer:Video</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/Malte007/Little_Sister/main/templates/little-sister.xml</TemplateURL>

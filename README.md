@@ -428,7 +428,7 @@ Auf der KI-Seite gibt es außerdem **Erweitert → Recheneinheit**: **Automatisc
 | Weg | Intel-Grafik (iGPU) | CPU |
 | --- | --- | --- |
 | Docker (Unraid) | ja, Gerät `/dev/dri` freigeben, siehe [Docker auf Unraid](#docker-auf-unraid); fehlt eine Berechtigung, nennt die KI-Seite die nötige Einstellung | ja, ohne weitere Schritte |
-| Ubuntu-Server | ja: findet das Installationsskript eine Intel-Grafik, fragt es, ob der Grafiktreiber für die KI (`intel-opencl-icd`, ca. 250 MB) installiert werden soll, und gibt dem Dienst nur Zugriff auf die Grafik. In einer VM muss die iGPU an die VM durchgereicht sein. | ja, ohne weitere Schritte |
+| Ubuntu-Server | ja: findet das Installationsskript eine Intel-Grafik, fragt es, ob der Grafiktreiber für die KI (`intel-opencl-icd`, ca. 250 MB) installiert werden soll, und gibt dem Dienst nur Zugriff auf die Grafik. Erkennt der Treiber aus Ubuntu die Grafik nicht (z. B. bei N100/N150 auf Ubuntu 24.04), bietet es einen neueren Treiber aus dem Intel-Graphics-PPA an; bei Nein läuft die KI auf der CPU. In einer VM muss die iGPU an die VM durchgereicht sein. | ja, ohne weitere Schritte |
 
 AMD-Prozessoren laufen über die CPU. Nvidia- und AMD-Grafikkarten unterstützt Little Sister selbst noch nicht. Eine Nvidia-Karte lässt sich aber über einen [eigenen KI-Server](#ki-auf-einem-eigenen-ki-server-für-fortgeschrittene) mit NVIDIA Triton nutzen (noch ungetestet). Für AMD-Grafikkarten gibt es bisher keinen fertigen KI-Server.
 

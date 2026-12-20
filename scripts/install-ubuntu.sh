@@ -240,6 +240,48 @@ if [[ -n "$MOUNT_POINT" && "$MOUNT_POINT" != "/" ]]; then
 fi
 # Intel-Grafik für die KI-Erkennung: Nur wenn eine vorhanden ist und der OpenCL-Treiber installiert ist (bzw. nach
 # Rückfrage installiert wird), darf der Dienst die Grafik-Renderknoten öffnen; sonst bleiben ihm alle Geräte verborgen.
+# Der Treiber aus den Ubuntu-Paketquellen ist auf älteren Ubuntu-Versionen teils zu alt für neuere Grafik (z. B. N100/N150).
+# Deshalb prüft das Skript mit clinfo, ob der Treiber die Grafik wirklich erkennt, und bietet nur dann das
+# Intel-Graphics-PPA (neuerer Treiber) an. Schlägt dort etwas fehl, wird das PPA wieder entfernt (Standardweg bleibt).
+INTEL_PPA=kobuk-team/intel-graphics
+INTEL_PPA_URL="https://ppa.launchpadcontent.net/$INTEL_PPA/ubuntu"
+
+# Erkennt der installierte OpenCL-Treiber eine Intel-Grafik? (Gerät unter der Plattform "Intel(R) OpenCL Graphics";
+# CPU-Plattformen wie PoCL zählen nicht.) Als root, damit die Renderknoten unabhängig von Gruppen lesbar sind.
+opencl_sees_intel_gpu() {
+  command -v clinfo >/dev/null || return 1
+  sudo clinfo -l 2>/dev/null | awk '/^Platform/ { p = /Intel\(R\) OpenCL Graphics/ } p && /Device #/ { found = 1 } END { exit !found }'
+}
+
+# Ist das Intel-Graphics-PPA schon eingebunden? (alte .list- und neue .sources-Dateien)
+intel_ppa_enabled() {
+  grep -rqs "$INTEL_PPA_URL" /etc/apt/sources.list /etc/apt/sources.list.d/
+}
+
+# Bietet das PPA Pakete für diese Ubuntu-Version an? Nur echtes Ubuntu, nur x86_64, Release-Datei muss erreichbar sein.
+intel_ppa_available() {
+  local id codename
+  id="$(. /etc/os-release && echo "${ID:-}")"
+  codename="$(. /etc/os-release && echo "${VERSION_CODENAME:-}")"
+  [[ "$id" == ubuntu && -n "$codename" && "$(uname -m)" == x86_64 ]] || return 1
+  curl -fsI --max-time 15 "$INTEL_PPA_URL/dists/$codename/Release" >/dev/null 2>&1
+}
+
+# Treiber aus dem PPA installieren (apt installiert alle Pakete in einem Zug oder keins).
+# Bei einem Fehler wird das PPA wieder entfernt; der Standardtreiber bleibt dann unverändert.
+install_intel_ppa_driver() {
+  if (sudo apt-get install -y software-properties-common \
+      && sudo add-apt-repository -y "ppa:$INTEL_PPA" \
+      && sudo apt-get update \
+      && sudo apt-get install -y intel-opencl-icd libze-intel-gpu1 libze1); then
+    return 0
+  fi
+  echo "Treiber aus dem Intel-PPA ließ sich nicht installieren, nutze wieder den Treiber aus den Ubuntu-Paketquellen" >&2
+  sudo add-apt-repository -y --remove "ppa:$INTEL_PPA" || true
+  sudo apt-get update || true
+  return 1
+}
+
 DEVICES="PrivateDevices=yes"
 INTEL_GPU=""
 for node in /sys/class/drm/renderD*; do
@@ -250,9 +292,29 @@ done
 if [[ -n "$INTEL_GPU" ]]; then
   if ! dpkg -s intel-opencl-icd >/dev/null 2>&1 \
     && ask "Intel-Grafik gefunden. Für die KI-Erkennung nutzen? (installiert intel-opencl-icd, ca. 250 MB)"; then
-    sudo apt-get install -y intel-opencl-icd
+    # Erst der Standardweg aus den Ubuntu-Paketquellen; clinfo (klein) dient nur der Prüfung
+    sudo apt-get update || true
+    sudo apt-get install -y intel-opencl-icd clinfo || echo "Grafiktreiber konnte nicht installiert werden" >&2
   fi
   if dpkg -s intel-opencl-icd >/dev/null 2>&1; then
+    command -v clinfo >/dev/null || sudo apt-get install -y clinfo || true
+    if opencl_sees_intel_gpu; then
+      echo "Grafiktreiber erkennt die Intel-Grafik"
+    elif ! command -v clinfo >/dev/null; then
+      echo "Hinweis: clinfo fehlt, Grafiktreiber nicht geprüft. Ob die Grafik genutzt wird, zeigt die KI-Seite."
+    elif intel_ppa_enabled; then
+      echo "Hinweis: Auch der Treiber aus dem Intel-PPA erkennt die Grafik nicht. Die KI läuft dann auf der CPU."
+    elif ! intel_ppa_available; then
+      echo "Hinweis: Der Grafiktreiber erkennt die Intel-Grafik nicht, und für diese Ubuntu-Version gibt es keinen"
+      echo "         neueren Treiber im Intel-PPA (oder es ist nicht erreichbar). Die KI läuft dann auf der CPU."
+    elif ask "Der Grafiktreiber aus den Ubuntu-Paketquellen erkennt diese Intel-Grafik nicht (oft bei neueren Prozessoren).
+Neueren Treiber aus dem Intel-Graphics-PPA (ppa:$INTEL_PPA) installieren? Bei Nein läuft die KI auf der CPU."; then
+      if install_intel_ppa_driver && opencl_sees_intel_gpu; then
+        echo "Treiber aus dem Intel-PPA erkennt die Intel-Grafik"
+      else
+        echo "Hinweis: Die Grafik wird weiterhin nicht erkannt. Die KI läuft dann auf der CPU."
+      fi
+    fi
     DEVICES="PrivateDevices=no
 DevicePolicy=closed
 DeviceAllow=char-drm rw"
