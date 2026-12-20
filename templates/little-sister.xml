@@ -17,6 +17,11 @@ IMPORTANT: Before the first start, create the appdata folder (default /mnt/user/
 The container uses host networking and occupies ports 8080 (web UI), 8555 TCP/UDP (WebRTC), 1984 and 18554 (both internal, localhost only). They can be changed under "Show more settings".</Overview>
   <!-- Release notes shown in Community Apps (Markdown). Add a new block on top for every stable release (vX.Y.Z on main). -->
   <Changes>
+### 1.3.0
+- Only one connection per camera stream: recording, live view, motion and AI detection now share the picture via the built-in go2rtc instead of each connecting to the camera. Needed for cameras that allow only one stream at a time (thanks to T1Software). On by default, also for existing cameras; can be turned off per camera under "Advanced settings"
+- Cameras that allow only one connection in total: leave the substream empty
+- New internal port 18554 (localhost only, no port mapping needed); changeable under "Show more settings"
+
 ### 1.2.2 (2026-12-20)
 - Docker: newer Intel GPU driver (OpenCL and Level Zero from the Intel Graphics PPA), so the AI detection also runs on newer Intel graphics such as N100/N150 (thanks to T1Software)
 - Ubuntu install script: offers the newer Intel driver only if the default one does not detect the GPU
