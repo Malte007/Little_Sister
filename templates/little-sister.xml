@@ -15,6 +15,25 @@
 IMPORTANT: Before the first start, create the appdata folder (default /mnt/user/appdata/little-sister) and set its owner to nobody:users, e.g. with the built-in file manager. The container runs as nobody (99:100) and cannot write to folders owned by root. The same applies to the recordings share.
 
 The container uses host networking and occupies ports 8080 (web UI), 8555 TCP/UDP (WebRTC) and 1984 (internal, localhost only). They can be changed under "Show more settings".</Overview>
+  <!-- Release notes shown in Community Apps (Markdown). Add a new block on top for every stable release (vX.Y.Z on main). -->
+  <Changes>
+### 1.2.1 (2026-12-19)
+- ONVIF: camera-side AI events (e.g. Reolink person/vehicle detection) can trigger recordings; object groups selectable per camera
+- AI live check runs only in the single camera view, no longer in the overview
+
+### 1.2.0 (2026-12-18)
+- New look: toggle buttons, new icon, login page with background animation
+- Mobile: burger menu and a new recordings view for phones
+- Recordings: event list with filter (persons, vehicles, animals)
+- Overview: group and arrange cameras
+- Time zone can be changed later under Settings, General
+- Unraid Community Apps template
+
+### 1.1.2 (2026-12-18)
+- Optional local AI object detection (persons, vehicles, animals) on Intel iGPU or CPU
+- AI boxes in live view and playback, test button, downloadable models
+- Optional external AI server (KServe V2 / OpenVINO Model Server)
+  </Changes>
   <Category>Security: HomeAutomation: MediaServer:Video</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/Malte007/Little_Sister/main/templates/little-sister.xml</TemplateURL>
