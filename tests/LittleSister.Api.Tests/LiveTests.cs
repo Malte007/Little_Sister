@@ -339,6 +339,37 @@ public class LiveTests
         Assert.Equal("rtsp://10.0.0.5/sub", streams.Url(camera, main: false));
     }
 
+    /// <summary>Lehnt go2rtc die Quelle einer Kamera ab, müssen die übrigen Kameras trotzdem ankommen.</summary>
+    [Fact]
+    public async Task Abgleich_AbgelehnteQuelleHaeltAndereKamerasNichtAuf()
+    {
+        using var root = CreateFactoryWithGo2rtc();
+        using var factory = root.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<ILiveSourceFactory, RejectedSourceFactory>()));
+        var go2rtc = factory.Services.GetRequiredService<Go2rtcClient>();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<LittleSister.Infrastructure.Data.LittleSisterDbContext>();
+        // Die abgelehnte Kamera zuerst, damit die anderen im Abgleich nach ihr kommen
+        var cameras = Enumerable.Range(0, 3).Select(i => new LittleSister.Core.Cameras.Camera
+        {
+            Name = i == 0 ? "abgelehnt" : $"gut{i}", MainStreamUrl = "rtsp://127.0.0.1:9/nichts",
+        }).ToList();
+        foreach (var camera in cameras)
+        {
+            db.Cameras.Add(camera);
+            await db.SaveChangesAsync();
+        }
+        factory.Services.GetRequiredService<CameraChanges>().Notify();
+
+        var names = await EventuallyAsync(() => SafeStreamsAsync(go2rtc), s => s.Count == 2);
+        Assert.Equal(cameras.Skip(1).Select(c => LiveStreams.Name(c.Id)).Order(), names.Keys.Order());
+    }
+
+    private sealed class RejectedSourceFactory : ILiveSourceFactory
+    {
+        // exec-Quellen nimmt go2rtc über die API nicht an („insecure producer“)
+        public string CreateSource(LittleSister.Core.Cameras.Camera camera, string url) => camera.Name == "abgelehnt" ? "exec:true" : url;
+    }
+
     [Fact]
     public void NurEineVerbindung_HauptUndSubstreamHabenEigeneGo2rtcStreams()
     {
