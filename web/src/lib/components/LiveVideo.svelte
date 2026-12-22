@@ -67,6 +67,8 @@
 	const probeDelay = 2000;
 	const probeGrace = 1500; // Vorsprung für WebRTC: beide bekommen dasselbe Vollbild
 
+	const streamKey = $derived(`${cameraId}${hd ? '-hd' : ''}`);
+	let onScreen = true; // nur mit onlyWhenVisible beobachtet
 	let mode: Mode = 'webrtc';
 	let workingMode: Mode | null = null; // Verfahren, das zuletzt Bild geliefert hat
 	let played = $state(false); // schon einmal Bild gehabt: Standbild nicht mehr nötig
@@ -89,7 +91,6 @@
 		player = element;
 		connect(element);
 		awaitPicture();
-		if (next === 'webrtc' && workingMode === null) probeTimer = setTimeout(startProbe, probeDelay);
 	}
 
 	function createPlayer(next: Mode) {
@@ -118,7 +119,7 @@
 			stopProbe();
 			const video = player?.video;
 			if (video?.videoWidth && video.videoHeight) aspect = video.videoWidth / video.videoHeight;
-			if (mode === 'webrtc') forgetMse();
+			if (mode === 'webrtc') forgetMse(streamKey);
 			workingMode = mode;
 			played = true;
 			attempt = 0;
@@ -129,8 +130,13 @@
 		playerState = state;
 	}
 
-	/** Gegenprobe: MSE unsichtbar mitlaufen lassen, solange WebRTC noch kein Bild hat. */
+	/** Gegenprobe: MSE unsichtbar mitlaufen lassen, solange WebRTC kein Bild hat (Start oder Stocken). */
 	function startProbe() {
+		// Im Hintergrund oder außerhalb des Sichtbereichs ist kein Bild zu erwarten
+		if (paused()) {
+			probeTimer = setTimeout(startProbe, probeDelay);
+			return;
+		}
 		probeTimer = undefined;
 		probe = createPlayer('mse');
 		// Nur durchsichtig: mit display:none gälte er als außerhalb des Sichtbereichs und bliebe getrennt
@@ -143,7 +149,8 @@
 		if (state !== 'playing' || probeTimer) return;
 		// MSE hat Bild; kommt WebRTC nicht gleich nach, funktioniert es in diesem Browser nicht
 		probeTimer = setTimeout(() => {
-			rememberMse();
+			// Nur merken, wenn WebRTC hier nie Bild hatte; Stocken kann auch am WLAN liegen
+			if (workingMode !== 'webrtc') rememberMse(streamKey);
 			promoteProbe('playing');
 		}, probeGrace);
 	}
@@ -168,6 +175,11 @@
 		probe = undefined;
 	}
 
+	/** Tab im Hintergrund oder Kachel nicht im sichtbaren Bereich: Der Player ist dann absichtlich getrennt. */
+	function paused() {
+		return document.hidden || !onScreen;
+	}
+
 	/** Verbindung zum Server steht, es fehlt nur das erste Bild. */
 	function isConnected() {
 		if (mode === 'webrtc') return player?.pc?.connectionState === 'connected';
@@ -177,10 +189,14 @@
 	/** Kein Bild in angemessener Zeit gilt ebenfalls als Fehlschlag. */
 	function awaitPicture() {
 		clearTimeout(timer);
+		if (mode === 'webrtc') {
+			stopProbe();
+			probeTimer = setTimeout(startProbe, probeDelay);
+		}
 		let since = Date.now();
 		const check = () => {
-			// Im Hintergrund trennt der Player selbst; die Zeit zählt erst wieder, wenn der Tab sichtbar ist
-			if (document.hidden) since = Date.now();
+			// Unsichtbar trennt der Player selbst; die Zeit zählt erst wieder, wenn das Bild zu sehen ist
+			if (paused()) since = Date.now();
 			const waited = Date.now() - since;
 			if (waited >= (isConnected() ? keyframeTimeout : startTimeout)) failed(null);
 			else timer = setTimeout(check, 1000);
@@ -192,9 +208,10 @@
 		clearTimeout(timer);
 		if (mode === 'webrtc') webRtcError = detail ?? webRtcError;
 
-		// Erster Versuch per WebRTC ohne Erfolg: sofort MSE probieren
-		if (mode === 'webrtc' && workingMode === null)
-			return probe ? promoteProbe('connecting') : start('mse');
+		// WebRTC ohne Erfolg: läuft die Gegenprobe schon, übernimmt sie; beim ersten Versuch sofort MSE probieren
+		if (mode === 'webrtc' && probe) return promoteProbe('connecting');
+		if (mode === 'webrtc' && workingMode === null) return start('mse');
+		stopProbe();
 
 		// Sonst Fehler zeigen und mit wachsender Pause neu verbinden, bevorzugt mit dem bewährten Verfahren
 		playerState = 'error';
@@ -207,17 +224,19 @@
 
 	// Steht das Bild, obwohl eine Verbindung besteht (Kamera liefert nichts mehr), neu verbinden
 	function startWatchdog() {
-		let lastTime = -1;
+		let lastProgress = -1;
 		let lastChange = Date.now();
 		watchdog = setInterval(() => {
 			const video = player?.video;
 			const connected = !!(player?.ws || player?.pc);
-			if (!video || !connected || document.hidden || playerState !== 'playing') {
+			if (!video || !connected || paused() || playerState !== 'playing') {
 				lastChange = Date.now();
 				return;
 			}
-			if (video.currentTime !== lastTime) {
-				lastTime = video.currentTime;
+			// Bilder zählen: Bei WebRTC läuft currentTime weiter, auch wenn das Bild längst eingefroren ist
+			const progress = video.getVideoPlaybackQuality?.().totalVideoFrames || video.currentTime;
+			if (progress !== lastProgress) {
+				lastProgress = progress;
 				lastChange = Date.now();
 			} else if (Date.now() - lastChange > stallTimeout) {
 				lastChange = Date.now();
@@ -228,11 +247,21 @@
 
 	onMount(() => {
 		definePlayer();
-		start(prefersMse() ? 'mse' : 'webrtc');
+		let observer: IntersectionObserver | undefined;
+		if (onlyWhenVisible && 'IntersectionObserver' in window) {
+			onScreen = false;
+			observer = new IntersectionObserver(
+				(entries) => (onScreen = entries[entries.length - 1].isIntersecting),
+				{ threshold: 0.1 }
+			);
+			observer.observe(host);
+		}
+		start(prefersMse(streamKey) ? 'mse' : 'webrtc');
 		startWatchdog();
 		return () => {
 			clearTimeout(timer);
 			clearInterval(watchdog);
+			observer?.disconnect();
 			stopProbe();
 			player?.remove();
 		};

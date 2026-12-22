@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 using System.Threading.Channels;
 using LittleSister.Core.Cameras;
@@ -60,6 +62,7 @@ public sealed class LiveSupervisor(
             catch (Win32Exception ex)
             {
                 // Programm fehlt: Live-Ansicht aus, Aufnahme läuft unabhängig davon weiter
+                status.RelayAvailable = false;
                 status.Set(new LiveState(false, "go2rtcMissing"));
                 logger.LogWarning("go2rtc nicht gefunden ({Path}), Live-Ansicht ist abgeschaltet: {Message}", Live.Go2rtcPath, ex.Message);
             }
@@ -84,6 +87,18 @@ public sealed class LiveSupervisor(
 
     private async Task RunOnceAsync(CancellationToken ct)
     {
+        // Belegt ein fremdes go2rtc (z. B. Frigate) den API-Port, würde der Abgleich sonst dessen Streams ändern
+        if (!IsPortFree(Live.ApiPort))
+        {
+            status.RelayAvailable = false;
+            throw new InvalidOperationException($"Port {Live.ApiPort} (go2rtc-API) ist belegt");
+        }
+        // Ohne RTSP-Port läuft go2rtc trotzdem weiter, nur der Umweg für Aufnahme und Erkennung fehlt
+        var relay = IsPortFree(Live.RtspPort);
+        if (!relay)
+            logger.LogError("Port {RtspPort} (interner RTSP-Port von go2rtc) ist belegt: Aufnahme und Erkennung verbinden sich direkt mit den Kameras. " +
+                "Anderer Port: LittleSister__Live__RtspPort", Live.RtspPort);
+
         var psi = new ProcessStartInfo(Live.Go2rtcPath)
         {
             RedirectStandardOutput = true,
@@ -102,7 +117,16 @@ public sealed class LiveSupervisor(
         var logs = Task.WhenAll(ForwardLogAsync(process.StandardOutput), ForwardLogAsync(process.StandardError));
         try
         {
-            await WaitUntilAliveAsync(process, ct);
+            try
+            {
+                await WaitUntilAliveAsync(process, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                status.RelayAvailable = false;
+                throw;
+            }
+            status.RelayAvailable = relay;
             status.Set(new LiveState(true));
             logger.LogInformation("go2rtc gestartet (API 127.0.0.1:{ApiPort}, RTSP 127.0.0.1:{RtspPort}, WebRTC {WebRtcPort})", Live.ApiPort, Live.RtspPort, Live.WebRtcPort);
 
@@ -113,7 +137,9 @@ public sealed class LiveSupervisor(
                 {
                     await SyncAsync(ct);
                 }
-                catch (Exception ex) when (ex is HttpRequestException or JsonException)
+                // Zeitlimit (OperationCanceledException) heißt: go2rtc hängt, dann neu starten. Alles andere, z. B. eine
+                // gesperrte Datenbank, darf go2rtc nicht beenden: daran hängt auch die Aufnahme
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     logger.LogWarning(ex, "Abgleich der Live-Streams fehlgeschlagen");
                 }
@@ -158,15 +184,37 @@ public sealed class LiveSupervisor(
             // Nur bei echter Änderung löschen und neu anlegen, damit neue Zuschauer die neue Adresse bekommen.
             // Laufende Zuschauer behalten in go2rtc ihre alte Kameraverbindung, bis sie sich trennen:
             // Unnötiges Neuanlegen kostet deshalb jedes Mal eine zusätzliche Verbindung zur Kamera.
-            if (current.ContainsKey(name))
-                await go2rtc.DeleteStreamAsync(name, ct);
-            await go2rtc.SetStreamAsync(name, source, ct);
-            applied[name] = source;
+            try
+            {
+                if (current.ContainsKey(name))
+                    await go2rtc.DeleteStreamAsync(name, ct);
+                await go2rtc.SetStreamAsync(name, source, ct);
+                applied[name] = source;
+            }
+            catch (HttpRequestException ex)
+            {
+                // Eine abgelehnte Kamera darf die übrigen nicht aufhalten; nächster Versuch beim nächsten Abgleich
+                logger.LogWarning("go2rtc hat Stream {Stream} nicht angenommen: {Message}", name, ex.Message);
+            }
         }
         foreach (var name in current.Keys.Where(n => !wanted.ContainsKey(n)))
         {
             await go2rtc.DeleteStreamAsync(name, ct);
             applied.Remove(name);
+        }
+    }
+
+    private static bool IsPortFree(int port)
+    {
+        try
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, port);
+            listener.Start();
+            return true;
+        }
+        catch (SocketException)
+        {
+            return false;
         }
     }
 

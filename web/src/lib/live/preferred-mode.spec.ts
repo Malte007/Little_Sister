@@ -13,20 +13,25 @@ describe('Bevorzugtes Live-Verfahren', () => {
 	afterEach(() => vi.unstubAllGlobals());
 
 	it('beginnt ohne Vorwissen mit WebRTC', () => {
-		expect(prefersMse()).toBe(false);
+		expect(prefersMse('a')).toBe(false);
 	});
 
 	it('merkt sich MSE, probiert WebRTC aber nach einem Tag wieder', () => {
-		rememberMse(1000);
-		expect(prefersMse(1000)).toBe(true);
-		expect(prefersMse(1000 + preferMseFor - 1)).toBe(true);
-		expect(prefersMse(1000 + preferMseFor)).toBe(false);
+		rememberMse('a', 1000);
+		expect(prefersMse('a', 1000)).toBe(true);
+		expect(prefersMse('a', 1000 + preferMseFor - 1)).toBe(true);
+		expect(prefersMse('a', 1000 + preferMseFor)).toBe(false);
+	});
+
+	it('gilt nur für die eine Kamera', () => {
+		rememberMse('a', 1000);
+		expect(prefersMse('b', 1000)).toBe(false);
 	});
 
 	it('vergisst MSE wieder', () => {
-		rememberMse(1000);
-		forgetMse();
-		expect(prefersMse(1000)).toBe(false);
+		rememberMse('a', 1000);
+		forgetMse('a');
+		expect(prefersMse('a', 1000)).toBe(false);
 	});
 
 	it('kommt ohne localStorage aus', () => {
@@ -38,7 +43,7 @@ describe('Bevorzugtes Live-Verfahren', () => {
 				throw new Error('gesperrt');
 			}
 		});
-		rememberMse();
-		expect(prefersMse()).toBe(false);
+		rememberMse('a');
+		expect(prefersMse('a')).toBe(false);
 	});
 });

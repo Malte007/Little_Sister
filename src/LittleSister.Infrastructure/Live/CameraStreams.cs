@@ -25,10 +25,11 @@ public sealed class CameraStreams(
     }
 
     /// <summary>
-    /// Über go2rtc, wenn eingestellt. Fehlt go2rtc ganz, wird direkt verbunden, damit die Aufnahme trotzdem läuft.
+    /// Über go2rtc, wenn eingestellt. Lässt go2rtc sich nicht nutzen (fehlt, startet nicht, Port belegt), wird direkt
+    /// verbunden, damit die Aufnahme trotzdem läuft.
     /// Fällt go2rtc nur kurz aus, bleibt es beim Umweg: sonst hielte die Aufnahme die einzige Verbindung fest.
     /// </summary>
-    public bool UsesRelay(Camera camera) => camera.SingleConnection && status.Current.Error != "go2rtcMissing";
+    public bool UsesRelay(Camera camera) => camera.SingleConnection && status.RelayAvailable;
 
     /// <summary>go2rtc-Adresse ohne Zugangsdaten plus Anmeldung, z. B. für die Stream-Prüfung im Kameraformular.</summary>
     public (string Url, string Username, string Password) Relay(Camera camera, bool main) =>
