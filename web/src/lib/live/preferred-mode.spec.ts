@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { forgetMse, preferMseFor, prefersMse, rememberMse } from './preferred-mode.js';
+import {
+	preferMseFor,
+	prefersMse,
+	rememberMse,
+	stallWindow,
+	StallCounter
+} from './preferred-mode.js';
 
 describe('Bevorzugtes Live-Verfahren', () => {
 	beforeEach(() => {
@@ -13,25 +19,14 @@ describe('Bevorzugtes Live-Verfahren', () => {
 	afterEach(() => vi.unstubAllGlobals());
 
 	it('beginnt ohne Vorwissen mit WebRTC', () => {
-		expect(prefersMse('a')).toBe(false);
+		expect(prefersMse()).toBe(false);
 	});
 
 	it('merkt sich MSE, probiert WebRTC aber nach einem Tag wieder', () => {
-		rememberMse('a', 1000);
-		expect(prefersMse('a', 1000)).toBe(true);
-		expect(prefersMse('a', 1000 + preferMseFor - 1)).toBe(true);
-		expect(prefersMse('a', 1000 + preferMseFor)).toBe(false);
-	});
-
-	it('gilt nur für die eine Kamera', () => {
-		rememberMse('a', 1000);
-		expect(prefersMse('b', 1000)).toBe(false);
-	});
-
-	it('vergisst MSE wieder', () => {
-		rememberMse('a', 1000);
-		forgetMse('a');
-		expect(prefersMse('a', 1000)).toBe(false);
+		rememberMse(1000);
+		expect(prefersMse(1000)).toBe(true);
+		expect(prefersMse(1000 + preferMseFor - 1)).toBe(true);
+		expect(prefersMse(1000 + preferMseFor)).toBe(false);
 	});
 
 	it('kommt ohne localStorage aus', () => {
@@ -43,7 +38,31 @@ describe('Bevorzugtes Live-Verfahren', () => {
 				throw new Error('gesperrt');
 			}
 		});
-		rememberMse('a');
-		expect(prefersMse('a')).toBe(false);
+		rememberMse();
+		expect(prefersMse()).toBe(false);
+	});
+});
+
+describe('Aussetzer von WebRTC', () => {
+	it('meldet erst gehäufte Aussetzer', () => {
+		const stalls = new StallCounter();
+		expect(stalls.add(0)).toBe(false);
+		expect(stalls.add(10_000)).toBe(false);
+		expect(stalls.add(20_000)).toBe(true);
+	});
+
+	it('vergisst alte Aussetzer', () => {
+		const stalls = new StallCounter();
+		stalls.add(0);
+		stalls.add(1000);
+		expect(stalls.add(stallWindow + 2000)).toBe(false);
+	});
+
+	it('fängt nach dem Zurücksetzen neu an', () => {
+		const stalls = new StallCounter();
+		stalls.add(0);
+		stalls.add(1000);
+		stalls.reset();
+		expect(stalls.add(2000)).toBe(false);
 	});
 });
