@@ -1,6 +1,5 @@
-// Merkt sich, dass WebRTC in diesem Browser nicht zuverlässig Bild liefert, MSE aber schon.
-// Sonst müsste jedes neue Live-Bild den Fehlversuch erneut abwarten. Bewusst für alle Kameras zusammen:
-// Liegt es am Browser (z. B. Decoder in Firefox), sind die anderen ebenfalls betroffen, nur unauffälliger.
+// Merkt sich, dass WebRTC in diesem Browser kein Bild liefert, MSE aber schon.
+// Sonst müsste jedes neue Live-Bild den Fehlversuch erneut abwarten.
 const storageKey = 'little-sister.live-mse-since';
 
 /** So lange gilt das Ergebnis; danach wird WebRTC wieder probiert (z. B. nach einem Browser-Update). */
@@ -24,21 +23,10 @@ export function rememberMse(now = Date.now()) {
 	}
 }
 
-/** Ab so vielen Aussetzern innerhalb von {@link stallWindow} gilt WebRTC als unzuverlässig. */
-export const maxStalls = 3;
-export const stallWindow = 60_000;
-
-/** Zählt Aussetzer des laufenden Bildes; einzelne sind normal (WLAN), gehäufte nicht. */
-export class StallCounter {
-	private times: number[] = [];
-
-	/** Meldet einen Aussetzer; true, wenn es zu viele wurden. */
-	add(now = Date.now()): boolean {
-		this.times = [...this.times.filter((t) => now - t < stallWindow), now];
-		return this.times.length >= maxStalls;
-	}
-
-	reset() {
-		this.times = [];
+export function forgetMse() {
+	try {
+		localStorage.removeItem(storageKey);
+	} catch {
+		// siehe oben
 	}
 }
