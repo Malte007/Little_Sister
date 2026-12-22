@@ -23,6 +23,8 @@ The container uses host networking and occupies ports 8080 (web UI), 8555 TCP/UD
 - Fixed: with several viewers or restarts, more and more connections to a camera could pile up until it stopped sending video
 - Fixed: live view could stay on the loading spinner, especially with several tabs open
 - Fixed: live view kept stopping in browsers without H.264 over WebRTC (e.g. Firefox without the OpenH264 plugin)
+- Fixed: very high CPU load of the live view in Firefox in that case
+- Fixed: live view took about 30 seconds to start in browsers where WebRTC connects but shows no picture
 - New internal port 18554 (localhost only, no port mapping needed); changeable under "Show more settings"
 
 ### 1.2.2 (2026-12-20)
