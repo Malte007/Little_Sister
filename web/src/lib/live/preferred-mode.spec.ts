@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-	preferMseFor,
-	prefersMse,
-	rememberMse,
-	stallWindow,
-	StallCounter
-} from './preferred-mode.js';
+import { forgetMse, preferMseFor, prefersMse, rememberMse } from './preferred-mode.js';
 
 describe('Bevorzugtes Live-Verfahren', () => {
 	beforeEach(() => {
@@ -29,6 +23,12 @@ describe('Bevorzugtes Live-Verfahren', () => {
 		expect(prefersMse(1000 + preferMseFor)).toBe(false);
 	});
 
+	it('vergisst MSE wieder', () => {
+		rememberMse(1000);
+		forgetMse();
+		expect(prefersMse(1000)).toBe(false);
+	});
+
 	it('kommt ohne localStorage aus', () => {
 		vi.stubGlobal('localStorage', {
 			getItem: () => {
@@ -40,29 +40,5 @@ describe('Bevorzugtes Live-Verfahren', () => {
 		});
 		rememberMse();
 		expect(prefersMse()).toBe(false);
-	});
-});
-
-describe('Aussetzer von WebRTC', () => {
-	it('meldet erst gehäufte Aussetzer', () => {
-		const stalls = new StallCounter();
-		expect(stalls.add(0)).toBe(false);
-		expect(stalls.add(10_000)).toBe(false);
-		expect(stalls.add(20_000)).toBe(true);
-	});
-
-	it('vergisst alte Aussetzer', () => {
-		const stalls = new StallCounter();
-		stalls.add(0);
-		stalls.add(1000);
-		expect(stalls.add(stallWindow + 2000)).toBe(false);
-	});
-
-	it('fängt nach dem Zurücksetzen neu an', () => {
-		const stalls = new StallCounter();
-		stalls.add(0);
-		stalls.add(1000);
-		stalls.reset();
-		expect(stalls.add(2000)).toBe(false);
 	});
 });

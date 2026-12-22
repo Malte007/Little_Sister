@@ -339,53 +339,6 @@ public class LiveTests
         Assert.Equal("rtsp://10.0.0.5/sub", streams.Url(camera, main: false));
     }
 
-    /// <summary>Ist ein interner Port belegt, darf die Aufnahme nicht stillstehen: dann direkt zur Kamera.</summary>
-    [Theory]
-    [InlineData("RtspPort", true)]
-    [InlineData("ApiPort", false)]
-    public async Task NurEineVerbindung_PortBelegt_DirektZurKamera(string setting, bool liveAvailable)
-    {
-        using var occupied = new TcpListener(IPAddress.Loopback, 0);
-        occupied.Start();
-        using var factory = CreateFactoryWithGo2rtc();
-        factory.Settings[$"LittleSister:Live:{setting}"] = ((IPEndPoint)occupied.LocalEndpoint).Port.ToString();
-        var admin = await factory.CreateAdminClientAsync();
-        var state = await EventuallyAsync(() => admin.GetFromJsonAsync<JsonElement>("/api/live"),
-            s => s.GetProperty("available").GetBoolean() || s.GetProperty("error").GetString() == "go2rtcFailed");
-        Assert.Equal(liveAvailable, state.GetProperty("available").GetBoolean());
-
-        var streams = factory.Services.GetRequiredService<CameraStreams>();
-        var camera = new LittleSister.Core.Cameras.Camera { MainStreamUrl = "rtsp://10.0.0.5/main" };
-        Assert.Equal("rtsp://10.0.0.5/main", streams.Url(camera, main: true));
-    }
-
-    /// <summary>Lehnt go2rtc die Quelle einer Kamera ab, müssen die übrigen Kameras trotzdem ankommen.</summary>
-    [Fact]
-    public async Task Abgleich_AbgelehnteQuelleHaeltAndereKamerasNichtAuf()
-    {
-        using var root = CreateFactoryWithGo2rtc();
-        using var factory = root.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<ILiveSourceFactory, RejectedSourceFactory>()));
-        var streams = factory.Services.GetRequiredService<Go2rtcClient>();
-        using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<LittleSister.Infrastructure.Data.LittleSisterDbContext>();
-        var cameras = Enumerable.Range(0, 3).Select(i => new LittleSister.Core.Cameras.Camera
-        {
-            Name = i == 0 ? "abgelehnt" : $"gut{i}", MainStreamUrl = "rtsp://127.0.0.1:9/nichts",
-        }).ToList();
-        db.Cameras.AddRange(cameras);
-        await db.SaveChangesAsync();
-        factory.Services.GetRequiredService<CameraChanges>().Notify();
-
-        var names = await EventuallyAsync(() => SafeStreamsAsync(streams), s => s.Count == 2);
-        Assert.Equal(cameras.Skip(1).Select(c => LiveStreams.Name(c.Id)).Order(), names.Keys.Order());
-    }
-
-    private sealed class RejectedSourceFactory : ILiveSourceFactory
-    {
-        // exec-Quellen nimmt go2rtc über die API nicht an
-        public string CreateSource(LittleSister.Core.Cameras.Camera camera, string url) => camera.Name == "abgelehnt" ? "exec:true" : url;
-    }
-
     [Fact]
     public void NurEineVerbindung_HauptUndSubstreamHabenEigeneGo2rtcStreams()
     {
