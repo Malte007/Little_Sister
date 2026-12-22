@@ -158,10 +158,18 @@ public sealed class LiveSupervisor(
             // Nur bei echter Änderung löschen und neu anlegen, damit neue Zuschauer die neue Adresse bekommen.
             // Laufende Zuschauer behalten in go2rtc ihre alte Kameraverbindung, bis sie sich trennen:
             // Unnötiges Neuanlegen kostet deshalb jedes Mal eine zusätzliche Verbindung zur Kamera.
-            if (current.ContainsKey(name))
-                await go2rtc.DeleteStreamAsync(name, ct);
-            await go2rtc.SetStreamAsync(name, source, ct);
-            applied[name] = source;
+            try
+            {
+                if (current.ContainsKey(name))
+                    await go2rtc.DeleteStreamAsync(name, ct);
+                await go2rtc.SetStreamAsync(name, source, ct);
+                applied[name] = source;
+            }
+            catch (HttpRequestException ex)
+            {
+                // Eine abgelehnte Kamera darf die übrigen nicht aufhalten; nächster Versuch beim nächsten Abgleich
+                logger.LogWarning("go2rtc hat Stream {Stream} nicht angenommen: {Message}", name, ex.Message);
+            }
         }
         foreach (var name in current.Keys.Where(n => !wanted.ContainsKey(n)))
         {
