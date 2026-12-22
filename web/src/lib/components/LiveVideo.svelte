@@ -5,7 +5,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { aiBoxes } from '#lib/live/ai-boxes.svelte.js';
 	import { definePlayer, type LivePlayer, type PlayerState } from '#lib/live/player.js';
-	import { forgetMse, prefersMse, rememberMse } from '#lib/live/preferred-mode.js';
+	import { prefersMse, rememberMse, StallCounter } from '#lib/live/preferred-mode.js';
 	import AiBoxes from './AiBoxes.svelte';
 
 	let {
@@ -67,7 +67,11 @@
 	const probeDelay = 2000;
 	const probeGrace = 1500; // Vorsprung für WebRTC: beide bekommen dasselbe Vollbild
 
-	const streamKey = $derived(`${cameraId}${hd ? '-hd' : ''}`);
+	// WebRTC gilt nach dieser Zeit ohne neues Bild als stockend. Der Browser meldet das nicht zuverlässig:
+	// In Firefox laufen Abspielzeit und Status weiter, auch wenn das Bild steht.
+	const frameTimeout = 3000;
+	const stalls = new StallCounter();
+	let frames = 0; // gezeigte Bilder des aktuellen Players
 	let onScreen = true; // nur mit onlyWhenVisible beobachtet
 	let mode: Mode = 'webrtc';
 	let workingMode: Mode | null = null; // Verfahren, das zuletzt Bild geliefert hat
@@ -89,7 +93,9 @@
 
 		const element = createPlayer(next);
 		player = element;
+		frames = 0;
 		connect(element);
+		countFrames(element);
 		awaitPicture();
 	}
 
@@ -108,6 +114,20 @@
 		return element;
 	}
 
+	const canCountFrames = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+
+	/** Zählt die wirklich gezeigten Bilder; an ihnen hängt, ob das Live-Bild läuft. */
+	function countFrames(element: LivePlayer) {
+		if (!canCountFrames) return;
+		const next = () => {
+			if (element !== player) return;
+			frames++;
+			if (playerState === 'connecting') onPlayerState('playing');
+			element.video.requestVideoFrameCallback(next);
+		};
+		element.video.requestVideoFrameCallback(next);
+	}
+
 	function connect(element: LivePlayer) {
 		host.appendChild(element);
 		element.src = `/api/live/${cameraId}/ws?hd=${hd}`;
@@ -115,18 +135,26 @@
 
 	function onPlayerState(state: PlayerState, detail?: string) {
 		if (state === 'playing') {
+			// „playing“ meldet der Browser auch, wenn nur der Ton läuft
+			if (mode === 'webrtc' && canCountFrames && frames === 0) return;
 			clearTimeout(timer);
 			stopProbe();
 			const video = player?.video;
 			if (video?.videoWidth && video.videoHeight) aspect = video.videoWidth / video.videoHeight;
-			if (mode === 'webrtc') forgetMse(streamKey);
 			workingMode = mode;
 			played = true;
 			attempt = 0;
 		}
 		if (state === 'error') return failed(detail ?? null);
 		// Bild stockt oder der Player verbindet neu: auch das nicht endlos abwarten
-		if (state === 'connecting' && playerState === 'playing') awaitPicture();
+		if (state === 'connecting' && playerState === 'playing') {
+			if (mode === 'webrtc' && !paused() && stalls.add()) {
+				// Immer neue Aussetzer: nicht jedes Mal abwarten, sondern bei MSE bleiben
+				rememberMse();
+				return start('mse');
+			}
+			awaitPicture();
+		}
 		playerState = state;
 	}
 
@@ -150,7 +178,7 @@
 		// MSE hat Bild; kommt WebRTC nicht gleich nach, funktioniert es in diesem Browser nicht
 		probeTimer = setTimeout(() => {
 			// Nur merken, wenn WebRTC hier nie Bild hatte; Stocken kann auch am WLAN liegen
-			if (workingMode !== 'webrtc') rememberMse(streamKey);
+			if (workingMode !== 'webrtc') rememberMse();
 			promoteProbe('playing');
 		}, probeGrace);
 	}
@@ -163,6 +191,8 @@
 		player?.remove();
 		element.style.cssText = '';
 		player = element;
+		frames = 0;
+		countFrames(element);
 		mode = 'mse';
 		awaitPicture();
 		onPlayerState(state);
@@ -233,16 +263,26 @@
 				lastChange = Date.now();
 				return;
 			}
-			// Bilder zählen: Bei WebRTC läuft currentTime weiter, auch wenn das Bild längst eingefroren ist
-			const progress = video.getVideoPlaybackQuality?.().totalVideoFrames || video.currentTime;
+			const progress = canCountFrames ? frames : video.currentTime;
 			if (progress !== lastProgress) {
 				lastProgress = progress;
 				lastChange = Date.now();
-			} else if (Date.now() - lastChange > stallTimeout) {
+				return;
+			}
+			const waited = Date.now() - lastChange;
+			if (mode === 'webrtc' && canCountFrames && waited > frameTimeout) {
+				lastChange = Date.now();
+				onPlayerState('connecting');
+			} else if (waited > stallTimeout) {
 				lastChange = Date.now();
 				failed(null);
 			}
-		}, 2000);
+		}, 1000);
+	}
+
+	// Beim Tab-Wechsel oder Scrollen trennt der Player absichtlich; das zählt nicht als Aussetzer
+	function onPauseChange() {
+		stalls.reset();
 	}
 
 	onMount(() => {
@@ -251,14 +291,19 @@
 		if (onlyWhenVisible && 'IntersectionObserver' in window) {
 			onScreen = false;
 			observer = new IntersectionObserver(
-				(entries) => (onScreen = entries[entries.length - 1].isIntersecting),
+				(entries) => {
+					onScreen = entries[entries.length - 1].isIntersecting;
+					onPauseChange();
+				},
 				{ threshold: 0.1 }
 			);
 			observer.observe(host);
 		}
-		start(prefersMse(streamKey) ? 'mse' : 'webrtc');
+		start(prefersMse() ? 'mse' : 'webrtc');
 		startWatchdog();
+		document.addEventListener('visibilitychange', onPauseChange);
 		return () => {
+			document.removeEventListener('visibilitychange', onPauseChange);
 			clearTimeout(timer);
 			clearInterval(watchdog);
 			observer?.disconnect();
