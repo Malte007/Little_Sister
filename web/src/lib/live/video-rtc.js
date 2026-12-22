@@ -1,7 +1,12 @@
 // @ts-nocheck
-// Unverändert übernommen aus go2rtc 1.9.14 (www/video-rtc.js), MIT-Lizenz:
+// Übernommen aus go2rtc 1.9.14 (www/video-rtc.js), MIT-Lizenz:
 // Copyright (c) 2022 Alexey Khit – https://github.com/AlexxIT/go2rtc
-// Bei einem go2rtc-Update diese Datei mit aktualisieren.
+// Bei einem go2rtc-Update diese Datei mit aktualisieren und die einzige Abweichung übernehmen:
+// - onmse: Puffer behält MSE_KEEP_SECONDS statt 5 Sekunden (mit „Little Sister“ markiert)
+
+// Little Sister: Der Puffer muss länger sein als der Abstand der Vollbilder. Wird das Vollbild vor
+// der Abspielposition gelöscht, fehlen auch alle Bilder danach, und das Video stockt bis zum nächsten.
+const MSE_KEEP_SECONDS = 30;
 
 /**
  * VideoRTC v1.6.0 - Video player for go2rtc streaming application.
@@ -490,7 +495,9 @@ export class VideoRTC extends HTMLElement {
 					const start = end - 5;
 					const start0 = sb.buffered.start(0);
 					if (start > start0) {
-						sb.remove(start0, start);
+						// Little Sister: nur wirklich Altes löschen, siehe MSE_KEEP_SECONDS
+						const keep = end - MSE_KEEP_SECONDS;
+						if (keep > start0) sb.remove(start0, keep);
 						ms.setLiveSeekableRange(start, end);
 					}
 					if (this.video.currentTime < start) {
