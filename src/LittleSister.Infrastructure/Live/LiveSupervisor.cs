@@ -30,6 +30,12 @@ public sealed class LiveSupervisor(
     private static readonly TimeSpan[] Backoff = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(60)];
     private readonly ChannelReader<bool> reload = changes.Subscribe();
 
+    /// <summary>
+    /// Quellen, die im laufenden go2rtc gesetzt sind. Nicht aus der go2rtc-API ablesbar: Sobald eine Kamera verbunden ist,
+    /// meldet go2rtc dort die Adresse der Verbindung ohne "#backchannel=0", und jede Kamera sähe geändert aus.
+    /// </summary>
+    private readonly Dictionary<string, string> applied = [];
+
     private LiveOptions Live => options.Value.Live;
 
     private string PidFile => Path.Combine(options.Value.GetFullDataPath(), "go2rtc.pid");
@@ -90,6 +96,7 @@ public sealed class LiveSupervisor(
         psi.ArgumentList.Add("-config");
         psi.ArgumentList.Add(ConfigFile);
 
+        applied.Clear(); // ein neues go2rtc kennt noch keine Streams
         using var process = Process.Start(psi)!;
         await File.WriteAllTextAsync(PidFile, process.Id.ToString(), CancellationToken.None);
         var logs = Task.WhenAll(ForwardLogAsync(process.StandardOutput), ForwardLogAsync(process.StandardError));
@@ -146,15 +153,21 @@ public sealed class LiveSupervisor(
         }
 
         var current = await go2rtc.GetStreamsAsync(ct);
-        foreach (var (name, source) in wanted.Where(w => !current.TryGetValue(w.Key, out var s) || s != w.Value))
+        foreach (var (name, source) in wanted.Where(w => !current.ContainsKey(w.Key) || applied.GetValueOrDefault(w.Key) != w.Value))
         {
-            // Quelle geändert: erst löschen, damit go2rtc laufende Verbindungen zur alten Adresse beendet
+            // Nur bei echter Änderung löschen und neu anlegen, damit neue Zuschauer die neue Adresse bekommen.
+            // Laufende Zuschauer behalten in go2rtc ihre alte Kameraverbindung, bis sie sich trennen:
+            // Unnötiges Neuanlegen kostet deshalb jedes Mal eine zusätzliche Verbindung zur Kamera.
             if (current.ContainsKey(name))
                 await go2rtc.DeleteStreamAsync(name, ct);
             await go2rtc.SetStreamAsync(name, source, ct);
+            applied[name] = source;
         }
         foreach (var name in current.Keys.Where(n => !wanted.ContainsKey(n)))
+        {
             await go2rtc.DeleteStreamAsync(name, ct);
+            applied.Remove(name);
+        }
     }
 
     private async Task WaitUntilAliveAsync(Process process, CancellationToken ct)

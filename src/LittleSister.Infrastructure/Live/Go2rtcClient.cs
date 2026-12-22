@@ -89,11 +89,18 @@ public sealed class Go2rtcClient
     /// <summary>Aktuelles Standbild als JPEG oder null, wenn die Kamera keines liefert.</summary>
     public async Task<byte[]?> GetFrameAsync(string name, CancellationToken ct)
     {
-        using var response = await http.GetAsync($"api/frame.jpeg?src={Uri.EscapeDataString(name)}", ct);
-        if (!response.IsSuccessStatusCode)
-            return null;
-        // Kurz nach dem Verbindungsaufbau antwortet go2rtc teils mit leerem Inhalt; nur echte JPEGs weitergeben
-        var frame = await response.Content.ReadAsByteArrayAsync(ct);
-        return frame is [0xFF, 0xD8, ..] ? frame : null;
+        try
+        {
+            using var response = await http.GetAsync($"api/frame.jpeg?src={Uri.EscapeDataString(name)}", ct);
+            if (!response.IsSuccessStatusCode)
+                return null;
+            // Kurz nach dem Verbindungsaufbau antwortet go2rtc teils mit leerem Inhalt; nur echte JPEGs weitergeben
+            var frame = await response.Content.ReadAsByteArrayAsync(ct);
+            return frame is [0xFF, 0xD8, ..] ? frame : null;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return null; // Zeitlimit: Kamera liefert kein Bild
+        }
     }
 }

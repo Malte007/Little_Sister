@@ -272,6 +272,40 @@ public class LiveTests
         Assert.Equal(expected, await camera.ConnectionsAsync());
     }
 
+    /// <summary>
+    /// Der regelmäßige Abgleich darf laufende Streams nicht neu anlegen: go2rtc behielte die alte Verbindung,
+    /// und jeder neue Zuschauer öffnete eine weitere zur Kamera.
+    /// </summary>
+    [Fact]
+    public async Task Abgleich_LaesstLaufendeStreamsInRuhe_UndOeffnetKeineWeiterenVerbindungen()
+    {
+        using var camera = new FakeCamera();
+        using var factory = CreateFactoryWithGo2rtc();
+        var admin = await factory.CreateAdminClientAsync();
+        await EventuallyAsync(() => admin.GetFromJsonAsync<JsonElement>("/api/live"), s => s.GetProperty("available").GetBoolean());
+        var created = await admin.PostAsJsonAsync("/api/cameras", new { name = "Dauer", mainStreamUrl = camera.Url, recordingEnabled = true, quotaGb = 1 });
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        Assert.Equal(1, await EventuallyAsync(camera.ConnectionsAsync, n => n == 1, 30));
+
+        var go2rtc = factory.Services.GetRequiredService<Go2rtcClient>();
+        for (var i = 0; i < 3; i++)
+        {
+            // Eine weitere Kamera löst den Abgleich sofort aus; sie taucht in go2rtc auf, sobald er durch ist
+            var other = await CreateCameraAsync(admin, $"rtsp://127.0.0.1:9/nichts{i}");
+            var streams = await EventuallyAsync(() => SafeStreamsAsync(go2rtc), s => s.ContainsKey(LiveStreams.Name(other)));
+            Assert.Contains(LiveStreams.Name(other), streams.Keys);
+
+            // Neuer Zuschauer: hängt sich an die vorhandene Verbindung
+            var snapshot = await EventuallyAsync(() => admin.GetAsync($"/api/live/{id}/snapshot"), r => r.IsSuccessStatusCode, 30);
+            Assert.Equal(HttpStatusCode.OK, snapshot.StatusCode);
+            using var viewer = Process.Start(new ProcessStartInfo("ffmpeg",
+                $"-loglevel quiet -nostdin -rtsp_transport tcp -i {factory.Services.GetRequiredService<CameraStreams>().Url(new LittleSister.Core.Cameras.Camera { Id = id }, main: true)} -t 2 -c copy -f null -"))!;
+            await Task.Delay(1500);
+            Assert.Equal(1, await camera.ConnectionsAsync());
+            await viewer.WaitForExitAsync();
+        }
+    }
+
     [Fact]
     public async Task NurEineVerbindung_DaueraufnahmeUeberGo2rtcSchreibtSegmente()
     {
