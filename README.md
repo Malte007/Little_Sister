@@ -285,6 +285,13 @@ Ohne Substream braucht das Live-Bild in der Übersicht mehr Bandbreite, und die 
 </details>
 
 <details>
+<summary>Das Live-Bild erscheint erst nach vielen Sekunden. Was hilft?</summary>
+
+Kameras schicken nur ab und zu ein vollständiges Bild und dazwischen nur die Änderungen. Ein neuer Zuschauer muss auf das nächste vollständige Bild warten. Wie oft es kommt, stellst du in der Weboberfläche der Kamera ein, meist bei den Video-Einstellungen unter **I-Frame-Intervall**, **Keyframe-Intervall** oder **GOP**. Gut ist ein Vollbild alle 1 bis 2 Sekunden. Zählt die Kamera in Bildern statt Sekunden, nimm das Ein- bis Zweifache der Bildrate, zum Beispiel 25 bis 50 bei 25 Bildern pro Sekunde. Stelle es für Haupt- und Substream ein.
+
+</details>
+
+<details>
 <summary>Wie funktioniert „Nur eine Verbindung zur Kamera“ technisch?</summary>
 
 Aufnahme und Erkennung lesen den RTSP-Restream von go2rtc, der nur auf `127.0.0.1` (Port 18554, änderbar über `LittleSister__Live__RtspPort`) lauscht. Startet go2rtc neu, setzt die Aufnahme dieser Kameras für ein paar Sekunden aus. Fehlt go2rtc ganz, verbindet Little Sister direkt.

@@ -54,6 +54,10 @@
 	// Reißt die Verbindung später ab (Kamera weg, WLAN schlecht), baut der Player sie selbst neu auf.
 	type Mode = 'webrtc' | 'mse';
 	const startTimeout = 8000;
+	// Steht die Verbindung schon, fehlt nur noch das nächste Vollbild der Kamera. Weil sich alle Zuschauer eine
+	// Kameraverbindung teilen, kommt es erst im Takt der Kamera (je nach Einstellung alle 1 bis 20 s). Ein
+	// Wechsel des Verfahrens finge mit dem Warten nur von vorn an.
+	const keyframeTimeout = 30000;
 	const retryDelays = [3000, 5000, 10000, 20000, 30000];
 	const stallTimeout = 10000;
 
@@ -77,7 +81,10 @@
 		// Wie go2rtcs eigener Player: Bild und Ton anfordern
 		element.media = 'video,audio';
 		if (onlyWhenVisible) element.visibilityThreshold = 0.1;
+		player = element;
 		element.addEventListener('playerstate', (e) => {
+			// Ein ersetzter Player meldet sich noch, bis seine Verbindung abgebaut ist
+			if (element !== player) return;
 			const { state, detail } = (e as CustomEvent<{ state: PlayerState; detail?: string }>).detail;
 			if (state === 'playing') {
 				clearTimeout(timer);
@@ -88,16 +95,33 @@
 				attempt = 0;
 			}
 			if (state === 'error') return failed(detail ?? null);
+			// Bild stockt oder der Player verbindet neu: auch das nicht endlos abwarten
+			if (state === 'connecting' && playerState === 'playing') awaitPicture();
 			playerState = state;
 		});
 		host.appendChild(element);
 		element.src = `/api/live/${cameraId}/ws?hd=${hd}`;
-		player = element;
+		awaitPicture();
+	}
 
-		// Kein Bild in angemessener Zeit gilt ebenfalls als Fehlschlag
-		timer = setTimeout(() => {
-			if (playerState !== 'playing') failed(null);
-		}, startTimeout);
+	/** Verbindung zum Server steht, es fehlt nur das erste Bild. */
+	function isConnected() {
+		if (mode === 'webrtc') return player?.pc?.connectionState === 'connected';
+		return !!player?.ws && !!player.mseCodecs;
+	}
+
+	/** Kein Bild in angemessener Zeit gilt ebenfalls als Fehlschlag. */
+	function awaitPicture() {
+		clearTimeout(timer);
+		let since = Date.now();
+		const check = () => {
+			// Im Hintergrund trennt der Player selbst; die Zeit zählt erst wieder, wenn der Tab sichtbar ist
+			if (document.hidden) since = Date.now();
+			const waited = Date.now() - since;
+			if (waited >= (isConnected() ? keyframeTimeout : startTimeout)) failed(null);
+			else timer = setTimeout(check, 1000);
+		};
+		timer = setTimeout(check, 1000);
 	}
 
 	function failed(detail: string | null) {
