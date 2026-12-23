@@ -304,6 +304,9 @@ namespace LittleSister.Infrastructure.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("DebugLogging")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("HomeColumns")
                         .HasColumnType("INTEGER");
 

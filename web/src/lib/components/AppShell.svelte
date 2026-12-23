@@ -63,6 +63,12 @@
 						label: t('nav.ai'),
 						icon: 'boxes' as const,
 						active: path.startsWith('/settings/ai')
+					},
+					{
+						href: '/settings/log',
+						label: t('nav.log'),
+						icon: 'log' as const,
+						active: path.startsWith('/settings/log')
 					}
 				]
 			: [])

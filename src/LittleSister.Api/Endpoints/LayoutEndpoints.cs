@@ -35,7 +35,7 @@ internal static class LayoutEndpoints
 
     private static async Task<LayoutDto> Get(LittleSisterDbContext db)
     {
-        var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync();
+        var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId);
         var groups = await db.CameraGroups.AsNoTracking().OrderBy(g => g.SortOrder).ThenBy(g => g.Name).ToListAsync();
         return new LayoutDto(settings?.HomeColumns ?? HomeColumns.Auto, [.. groups.Select(g => new GroupDto(g.Id, g.Name))]);
     }
@@ -86,7 +86,7 @@ internal static class LayoutEndpoints
         }
 
         db.CameraGroups.RemoveRange(existing.Values);
-        var settings = await db.SystemSettings.FirstOrDefaultAsync();
+        var settings = await db.SystemSettings.FindAsync(SystemSettings.SingletonId);
         if (settings is not null)
             settings.HomeColumns = input.Columns;
 

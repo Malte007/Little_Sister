@@ -24,7 +24,8 @@
 		"main": "Hauptmenü",
 		"openMenu": "Menü öffnen",
 		"closeMenu": "Menü schließen",
-		"general": "Allgemein"
+		"general": "Allgemein",
+		"log": "Protokoll"
 	},
 	"roles": {
 		"Admin": "Administrator",
@@ -538,5 +539,36 @@
 		"useBrowserZone": "Übernehmen",
 		"saved": "Gespeichert",
 		"saveFailed": "Die Einstellung konnte nicht gespeichert werden."
+	},
+	"log": {
+		"title": "Protokoll",
+		"subtitle": "Meldungen des Servers seit dem letzten Start. Passwörter in Kamera-Adressen werden ausgeblendet.",
+		"debugHint": "Zeigt zusätzlich die Meldungen von ffmpeg, go2rtc und der Erkennung. Hilft bei der Fehlersuche, lässt das Protokoll aber stark wachsen. Danach wieder ausschalten.",
+		"debugShort": "Debug",
+		"debugOn": "Debug ist an, das Protokoll wächst dadurch stark. Nach der Fehlersuche wieder ausschalten.",
+		"show": "Anzeigen",
+		"levelAll": "Alles",
+		"levelWarning": "Warnungen und Fehler",
+		"levelError": "Nur Fehler",
+		"search": "Suchen …",
+		"pause": "Anhalten",
+		"resume": "Weiter",
+		"download": "Herunterladen",
+		"count": "{shown} von {total} Einträgen",
+		"capacityHint": "Es werden höchstens die letzten {capacity} Einträge aufbewahrt. Meldungen von vor einem Neustart stehen im Docker-Log bzw. im Systemprotokoll (journald).",
+		"paused": "Angehalten, neue Meldungen werden nicht geholt.",
+		"empty": "Keine passenden Einträge.",
+		"loadFailed": "Das Protokoll konnte nicht geladen werden.",
+		"saveFailed": "Die Einstellung konnte nicht gespeichert werden.",
+		"more": "Details anzeigen",
+		"less": "Details ausblenden",
+		"levels": {
+			"Trace": "Debug",
+			"Debug": "Debug",
+			"Information": "Info",
+			"Warning": "Warnung",
+			"Error": "Fehler",
+			"Critical": "Fehler"
+		}
 	}
 }

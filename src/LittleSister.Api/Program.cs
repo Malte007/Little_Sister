@@ -1,9 +1,14 @@
 using LittleSister.Api;
 using LittleSister.Api.Endpoints;
 using LittleSister.Infrastructure;
+using LittleSister.Core.Settings;
 using LittleSister.Infrastructure.Data;
+using LittleSister.Infrastructure.Logging;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Protokoll zusätzlich im Speicher halten (Seite „Protokoll“) und Debug zur Laufzeit umschaltbar machen
+builder.AddLittleSisterLogging();
 
 builder.Services.AddLittleSisterInfrastructure(builder.Configuration);
 builder.Services.AddLittleSisterApi(builder.Configuration);
@@ -14,6 +19,12 @@ var app = builder.Build();
 await using (var scope = app.Services.CreateAsyncScope())
 {
     await scope.ServiceProvider.GetRequiredService<DatabaseMigrator>().MigrateAsync();
+
+    // Gespeicherten Debug-Schalter anwenden; vor der Einrichtung gibt es noch keine Einstellungen
+    var settings = await scope.ServiceProvider.GetRequiredService<LittleSisterDbContext>()
+        .SystemSettings.FindAsync(SystemSettings.SingletonId);
+    if (settings is not null)
+        app.Services.GetRequiredService<LogLevelSwitch>().Set(settings.DebugLogging);
 }
 
 app.UseExceptionHandler();
@@ -38,6 +49,7 @@ api.MapSetupEndpoints();
 api.MapAuthEndpoints();
 api.MapUserEndpoints();
 api.MapSystemEndpoints();
+api.MapLogEndpoints();
 api.MapCameraEndpoints();
 api.MapOnvifEndpoints();
 api.MapStorageEndpoints();

@@ -44,6 +44,9 @@ public sealed class SystemSettings
     /// <summary>Spalten der Startansicht: 0 = automatisch, sonst 2, 3 oder 4 (siehe Cameras.HomeColumns).</summary>
     public int HomeColumns { get; set; }
 
+    /// <summary>Ausführliches Protokoll (Stufe Debug) für Little Sister; hat Vorrang vor appsettings/Umgebungsvariablen.</summary>
+    public bool DebugLogging { get; set; }
+
     /// <summary>Zeitpunkt, zu dem die Ersteinrichtung abgeschlossen wurde.</summary>
     public DateTimeOffset SetupCompletedAtUtc { get; set; }
 }

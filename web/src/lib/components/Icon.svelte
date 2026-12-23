@@ -35,7 +35,9 @@
 		expand: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7',
 		shrink: 'M20 4l-6 6M14 5v5h5M4 20l6-6M10 19v-5H5',
 		up: 'M6 15l6-6 6 6',
-		down: 'M6 9l6 6 6-6'
+		down: 'M6 9l6 6 6-6',
+		bug: 'M9 7a3 3 0 0 1 6 0M8 9h8v5a4 4 0 0 1-8 0zM12 11v7M4 10l4 1M20 10l-4 1M4 18l4-2M20 18l-4-2M5 14h3M19 14h-3',
+		log: 'M6 3h9l4 4v14H6zM15 3v4h4M9 11h7M9 14.5h7M9 18h4'
 	} as const;
 
 	export type IconName = keyof typeof paths;

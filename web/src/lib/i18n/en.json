@@ -24,7 +24,8 @@
 		"main": "Main menu",
 		"openMenu": "Open menu",
 		"closeMenu": "Close menu",
-		"general": "General"
+		"general": "General",
+		"log": "Log"
 	},
 	"roles": {
 		"Admin": "Administrator",
@@ -538,5 +539,36 @@
 		"useBrowserZone": "Use it",
 		"saved": "Saved",
 		"saveFailed": "The setting could not be saved."
+	},
+	"log": {
+		"title": "Log",
+		"subtitle": "Server messages since the last start. Passwords in camera addresses are hidden.",
+		"debugHint": "Also shows messages from ffmpeg, go2rtc and detection. Helps with troubleshooting but makes the log grow quickly. Turn it off again afterwards.",
+		"debugShort": "Debug",
+		"debugOn": "Debug is on, so the log grows quickly. Turn it off again after troubleshooting.",
+		"show": "Show",
+		"levelAll": "Everything",
+		"levelWarning": "Warnings and errors",
+		"levelError": "Errors only",
+		"search": "Search …",
+		"pause": "Pause",
+		"resume": "Resume",
+		"download": "Download",
+		"count": "{shown} of {total} entries",
+		"capacityHint": "Only the last {capacity} entries are kept. Messages from before a restart are in the Docker log or the system journal (journald).",
+		"paused": "Paused, new messages are not fetched.",
+		"empty": "No matching entries.",
+		"loadFailed": "The log could not be loaded.",
+		"saveFailed": "The setting could not be saved.",
+		"more": "Show details",
+		"less": "Hide details",
+		"levels": {
+			"Trace": "Debug",
+			"Debug": "Debug",
+			"Information": "Info",
+			"Warning": "Warning",
+			"Error": "Error",
+			"Critical": "Error"
+		}
 	}
 }

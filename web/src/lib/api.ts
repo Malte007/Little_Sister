@@ -107,6 +107,25 @@ export interface SystemInfo {
 	timeZoneId: string;
 }
 
+/** Stufe wie in .NET (Microsoft.Extensions.Logging.LogLevel). */
+export type LogLevel = 'Trace' | 'Debug' | 'Information' | 'Warning' | 'Error' | 'Critical';
+
+/** Ein Eintrag im Server-Protokoll; Zugangsdaten hat der Server bereits entfernt. */
+export interface LogEntry {
+	id: number;
+	time: string;
+	level: LogLevel;
+	category: string;
+	message: string;
+}
+
+/** Antwort von GET /api/system/log. */
+export interface ServerLog {
+	debug: boolean;
+	capacity: number;
+	entries: LogEntry[];
+}
+
 /** Standby = wartet auf Bewegung, speichert nichts */
 export type CameraState = 'Idle' | 'Standby' | 'Connecting' | 'Recording' | 'Error';
 
