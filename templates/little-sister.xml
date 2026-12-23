@@ -22,7 +22,7 @@ The container uses host networking and occupies ports 8080 (web UI), 8555 TCP/UD
 - Cameras that allow only one connection in total: leave the substream empty
 - Live view: starts faster and runs more smoothly, especially in Firefox and with several tabs open
 - Live view: much lower CPU load in Firefox
-- More reliable: the live view recovers by itself after interruptions, and recording continues even if the live service cannot start
+- More reliable: the live view recovers by itself after interruptions
 
 ### 1.2.2 (2026-12-20)
 - Docker: newer Intel GPU driver (OpenCL and Level Zero from the Intel Graphics PPA), so the AI detection also runs on newer Intel graphics such as N100/N150 (thanks to T1Software)
