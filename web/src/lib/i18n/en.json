@@ -543,8 +543,9 @@
 	"log": {
 		"title": "Log",
 		"subtitle": "Server messages since the last start. Passwords in camera addresses are hidden.",
-		"debug": "Detailed log (debug)",
 		"debugHint": "Also shows messages from ffmpeg, go2rtc and detection. Helps with troubleshooting but makes the log grow quickly. Turn it off again afterwards.",
+		"debugShort": "Debug",
+		"debugOn": "Debug is on, so the log grows quickly. Turn it off again after troubleshooting.",
 		"show": "Show",
 		"levelAll": "Everything",
 		"levelWarning": "Warnings and errors",

@@ -543,8 +543,9 @@
 	"log": {
 		"title": "Protokoll",
 		"subtitle": "Meldungen des Servers seit dem letzten Start. Passwörter in Kamera-Adressen werden ausgeblendet.",
-		"debug": "Ausführliches Protokoll (Debug)",
 		"debugHint": "Zeigt zusätzlich die Meldungen von ffmpeg, go2rtc und der Erkennung. Hilft bei der Fehlersuche, lässt das Protokoll aber stark wachsen. Danach wieder ausschalten.",
+		"debugShort": "Debug",
+		"debugOn": "Debug ist an, das Protokoll wächst dadurch stark. Nach der Fehlersuche wieder ausschalten.",
 		"show": "Anzeigen",
 		"levelAll": "Alles",
 		"levelWarning": "Warnungen und Fehler",

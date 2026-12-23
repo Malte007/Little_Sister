@@ -104,21 +104,6 @@
 
 	{#if error}<div class="alert" role="alert">{error}</div>{/if}
 
-	<section class="card">
-		<label class="switch">
-			<input
-				type="checkbox"
-				checked={debug}
-				disabled={savingDebug}
-				onchange={(e) => setDebug(e.currentTarget.checked)}
-			/>
-			<span>
-				<strong>{t('log.debug')}</strong>
-				<span class="muted small">{t('log.debugHint')}</span>
-			</span>
-		</label>
-	</section>
-
 	<section class="card log">
 		<div class="toolbar">
 			<div class="segmented" role="group" aria-label={t('log.show')}>
@@ -140,16 +125,33 @@
 			/>
 			<div class="buttons">
 				<ToggleButton
+					pressed={debug}
+					icon="bug"
+					label={t('log.debugShort')}
+					title={t('log.debugHint')}
+					onclick={() => !savingDebug && setDebug(!debug)}
+				/>
+				<ToggleButton
 					pressed={paused}
 					icon={paused ? 'play' : 'pause'}
 					label={paused ? t('log.resume') : t('log.pause')}
 					onclick={() => (paused = !paused)}
 				/>
-				<a class="button secondary" href="/api/system/log/download" download>
-					<Icon name="download" /><span>{t('log.download')}</span>
+				<a
+					class="button secondary"
+					href="/api/system/log/download"
+					download
+					aria-label={t('log.download')}
+					title={t('log.download')}
+				>
+					<Icon name="download" /><span class="label">{t('log.download')}</span>
 				</a>
 			</div>
 		</div>
+
+		{#if debug}
+			<p class="debug-on small" role="status">{t('log.debugOn')}</p>
+		{/if}
 
 		<p class="muted small meta">
 			{t('log.count', { shown: shown.length, total: entries.length })} ·
@@ -191,24 +193,6 @@
 	}
 	.card {
 		margin-top: 1.5rem;
-	}
-	.card:not(.log) {
-		max-width: 40rem;
-	}
-	.switch {
-		display: flex;
-		gap: 0.75rem;
-		align-items: flex-start;
-		font-weight: 400;
-		cursor: pointer;
-	}
-	.switch input {
-		margin-top: 0.25rem;
-	}
-	.switch > span {
-		display: flex;
-		flex-direction: column;
-		gap: 0.2rem;
 	}
 	.small {
 		font-size: 0.875rem;
@@ -263,6 +247,13 @@
 	}
 	a.button:hover {
 		border-color: var(--accent);
+	}
+	.debug-on {
+		margin: 0.75rem 0 0;
+		padding: 0.4rem 0.75rem;
+		border-left: 3px solid var(--motion);
+		border-radius: 6px;
+		background: color-mix(in srgb, var(--motion) 12%, transparent);
 	}
 	.meta {
 		margin: 0.75rem 0 0.5rem;
@@ -362,7 +353,15 @@
 		}
 		.buttons > :global(*) {
 			flex: 1;
+			min-width: 0;
 			justify-content: center;
+		}
+		/* Herunterladen nur als Symbol, damit alle drei Knöpfe in eine Zeile passen */
+		.buttons > a.button {
+			flex: 0 0 auto;
+		}
+		.buttons .label {
+			display: none;
 		}
 		.segmented {
 			width: 100%;
