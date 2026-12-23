@@ -555,7 +555,7 @@
 		"resume": "Resume",
 		"download": "Download",
 		"count": "{shown} of {total} entries",
-		"capacityHint": "Only the last {capacity} entries are kept.",
+		"capacityHint": "Only the last {capacity} entries are kept. Messages from before a restart are in the Docker log or the system journal (journald).",
 		"paused": "Paused, new messages are not fetched.",
 		"empty": "No matching entries.",
 		"loadFailed": "The log could not be loaded.",

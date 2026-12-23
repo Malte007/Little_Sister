@@ -555,7 +555,7 @@
 		"resume": "Weiter",
 		"download": "Herunterladen",
 		"count": "{shown} von {total} Einträgen",
-		"capacityHint": "Es werden höchstens die letzten {capacity} Einträge aufbewahrt.",
+		"capacityHint": "Es werden höchstens die letzten {capacity} Einträge aufbewahrt. Meldungen von vor einem Neustart stehen im Docker-Log bzw. im Systemprotokoll (journald).",
 		"paused": "Angehalten, neue Meldungen werden nicht geholt.",
 		"empty": "Keine passenden Einträge.",
 		"loadFailed": "Das Protokoll konnte nicht geladen werden.",
