@@ -57,6 +57,7 @@
 			aiUseMainStream: false,
 			// ONVIF: ab Werk jede Bewegung der Kamera
 			onvifObjects: [],
+			singleConnection: true,
 			quotaGb: 200,
 			maxRetentionDays: null,
 			rotation: 0

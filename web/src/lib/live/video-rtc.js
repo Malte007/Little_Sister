@@ -1,7 +1,19 @@
 // @ts-nocheck
-// Unverändert übernommen aus go2rtc 1.9.14 (www/video-rtc.js), MIT-Lizenz:
+// Übernommen aus go2rtc 1.9.14 (www/video-rtc.js), MIT-Lizenz:
 // Copyright (c) 2022 Alexey Khit – https://github.com/AlexxIT/go2rtc
-// Bei einem go2rtc-Update diese Datei mit aktualisieren.
+// Bei einem go2rtc-Update diese Datei mit aktualisieren und die Abweichungen in onmse übernehmen
+// (mit „Little Sister“ markiert):
+// - Puffer behält MSE_KEEP_SECONDS statt 5 Sekunden
+// - Bild läuft MSE_DELAY_SECONDS statt 1 Sekunde hinter dem Ende des Puffers
+
+// Little Sister: Der Puffer muss länger sein als der Abstand der Vollbilder. Wird das Vollbild vor
+// der Abspielposition gelöscht, fehlen auch alle Bilder danach, und das Video stockt bis zum nächsten.
+const MSE_KEEP_SECONDS = 30;
+
+// Little Sister: Firefox dekodiert etwa 10 Bilder voraus. Geht ihm dabei der Puffer aus, dekodiert er nach
+// jedem neuen Stück wieder ab dem letzten Vollbild, und die CPU-Last steigt auf das Vielfache. 3 Sekunden
+// Vorrat reichen dafür ab etwa 5 Bildern/s; WebRTC bleibt ohne diese Verzögerung.
+const MSE_DELAY_SECONDS = 3;
 
 /**
  * VideoRTC v1.6.0 - Video player for go2rtc streaming application.
@@ -490,14 +502,17 @@ export class VideoRTC extends HTMLElement {
 					const start = end - 5;
 					const start0 = sb.buffered.start(0);
 					if (start > start0) {
-						sb.remove(start0, start);
+						// Little Sister: nur wirklich Altes löschen, siehe MSE_KEEP_SECONDS
+						const keep = end - MSE_KEEP_SECONDS;
+						if (keep > start0) sb.remove(start0, keep);
 						ms.setLiveSeekableRange(start, end);
 					}
 					if (this.video.currentTime < start) {
 						this.video.currentTime = start;
 					}
 					const gap = end - this.video.currentTime;
-					this.video.playbackRate = gap > 0.1 ? gap : 0.1;
+					// Little Sister: auf MSE_DELAY_SECONDS einpendeln statt auf 1 Sekunde
+					this.video.playbackRate = Math.max(gap / MSE_DELAY_SECONDS, 0.1);
 					// console.debug('VideoRTC.buffered', gap, this.video.playbackRate, this.video.readyState);
 				}
 			});

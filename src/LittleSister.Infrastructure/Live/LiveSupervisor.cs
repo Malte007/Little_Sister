@@ -30,6 +30,12 @@ public sealed class LiveSupervisor(
     private static readonly TimeSpan[] Backoff = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(60)];
     private readonly ChannelReader<bool> reload = changes.Subscribe();
 
+    /// <summary>
+    /// Quellen, die im laufenden go2rtc gesetzt sind. Nicht aus der go2rtc-API ablesbar: Sobald eine Kamera verbunden ist,
+    /// meldet go2rtc dort die Adresse der Verbindung ohne "#backchannel=0", und jede Kamera sähe geändert aus.
+    /// </summary>
+    private readonly Dictionary<string, string> applied = [];
+
     private LiveOptions Live => options.Value.Live;
 
     private string PidFile => Path.Combine(options.Value.GetFullDataPath(), "go2rtc.pid");
@@ -90,6 +96,7 @@ public sealed class LiveSupervisor(
         psi.ArgumentList.Add("-config");
         psi.ArgumentList.Add(ConfigFile);
 
+        applied.Clear(); // ein neues go2rtc kennt noch keine Streams
         using var process = Process.Start(psi)!;
         await File.WriteAllTextAsync(PidFile, process.Id.ToString(), CancellationToken.None);
         var logs = Task.WhenAll(ForwardLogAsync(process.StandardOutput), ForwardLogAsync(process.StandardError));
@@ -97,7 +104,7 @@ public sealed class LiveSupervisor(
         {
             await WaitUntilAliveAsync(process, ct);
             status.Set(new LiveState(true));
-            logger.LogInformation("go2rtc gestartet (API 127.0.0.1:{ApiPort}, WebRTC {WebRtcPort})", Live.ApiPort, Live.WebRtcPort);
+            logger.LogInformation("go2rtc gestartet (API 127.0.0.1:{ApiPort}, RTSP 127.0.0.1:{RtspPort}, WebRTC {WebRtcPort})", Live.ApiPort, Live.RtspPort, Live.WebRtcPort);
 
             var exited = process.WaitForExitAsync(CancellationToken.None);
             while (!exited.IsCompleted)
@@ -146,15 +153,29 @@ public sealed class LiveSupervisor(
         }
 
         var current = await go2rtc.GetStreamsAsync(ct);
-        foreach (var (name, source) in wanted.Where(w => !current.TryGetValue(w.Key, out var s) || s != w.Value))
+        foreach (var (name, source) in wanted.Where(w => !current.ContainsKey(w.Key) || applied.GetValueOrDefault(w.Key) != w.Value))
         {
-            // Quelle geändert: erst löschen, damit go2rtc laufende Verbindungen zur alten Adresse beendet
-            if (current.ContainsKey(name))
-                await go2rtc.DeleteStreamAsync(name, ct);
-            await go2rtc.SetStreamAsync(name, source, ct);
+            // Nur bei echter Änderung löschen und neu anlegen, damit neue Zuschauer die neue Adresse bekommen.
+            // Laufende Zuschauer behalten in go2rtc ihre alte Kameraverbindung, bis sie sich trennen:
+            // Unnötiges Neuanlegen kostet deshalb jedes Mal eine zusätzliche Verbindung zur Kamera.
+            try
+            {
+                if (current.ContainsKey(name))
+                    await go2rtc.DeleteStreamAsync(name, ct);
+                await go2rtc.SetStreamAsync(name, source, ct);
+                applied[name] = source;
+            }
+            catch (HttpRequestException ex)
+            {
+                // Eine abgelehnte Kamera darf die übrigen nicht aufhalten; nächster Versuch beim nächsten Abgleich
+                logger.LogWarning("go2rtc hat Stream {Stream} nicht angenommen: {Message}", name, ex.Message);
+            }
         }
         foreach (var name in current.Keys.Where(n => !wanted.ContainsKey(n)))
+        {
             await go2rtc.DeleteStreamAsync(name, ct);
+            applied.Remove(name);
+        }
     }
 
     private async Task WaitUntilAliveAsync(Process process, CancellationToken ct)
@@ -162,7 +183,7 @@ public sealed class LiveSupervisor(
         for (var i = 0; i < 100; i++)
         {
             if (process.HasExited)
-                throw new InvalidOperationException($"go2rtc beim Start beendet (Code {process.ExitCode}), Port {Live.ApiPort} oder {Live.WebRtcPort} belegt?");
+                throw new InvalidOperationException($"go2rtc beim Start beendet (Code {process.ExitCode}), Port {Live.ApiPort}, {Live.RtspPort} oder {Live.WebRtcPort} belegt?");
             if (await go2rtc.IsAliveAsync(ct))
                 return;
             await Task.Delay(100, ct);
@@ -228,8 +249,11 @@ public sealed class LiveSupervisor(
             allow_paths = ApiPaths,
         },
         ["exec"] = new { allow_paths = new[] { ffmpegPath } },
-        // Kein ungeschützter RTSP-Restream und kein HomeKit-Port nach außen
-        ["rtsp"] = new { listen = "" },
+        // RTSP-Restream nur intern: Aufnahme und Erkennung teilen sich so eine Verbindung zur Kamera.
+        // go2rtc 1.9.14 verlangt das Passwort nur von fremden Rechnern, nicht von 127.0.0.1; lokal schützt nur der
+        // nicht erratbare Streamname (Kamera-GUID). Das ist nicht schwächer als bisher: Die direkten Kamera-Adressen
+        // samt Passwort stehen ohnehin in den ffmpeg-Argumenten. Kein HomeKit-Port nach außen
+        ["rtsp"] = new { listen = $"127.0.0.1:{live.RtspPort}", username = credentials.Username, password = credentials.Password },
         ["srtp"] = new { listen = "" },
         // Keine fremden STUN-Server: im LAN reichen die lokalen Adressen, zusätzliche per Konfiguration
         ["webrtc"] = new { listen = $":{live.WebRtcPort}", candidates = live.WebRtcCandidates, ice_servers = Array.Empty<object>() },

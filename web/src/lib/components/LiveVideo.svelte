@@ -5,6 +5,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { aiBoxes } from '#lib/live/ai-boxes.svelte.js';
 	import { definePlayer, type LivePlayer, type PlayerState } from '#lib/live/player.js';
+	import { forgetMse, prefersMse, rememberMse } from '#lib/live/preferred-mode.js';
 	import AiBoxes from './AiBoxes.svelte';
 
 	let {
@@ -48,14 +49,23 @@
 		return codec ? t('live.codecUnsupported', { codec }) : t('live.cameraError');
 	});
 
-	// Erst nur WebRTC (geringe Latenz), wie go2rtcs eigener Player. Liefert das beim ersten Versuch
-	// kein Bild, folgt MSE über die normale Verbindung. Beides gleichzeitig geht nicht gut: scheitert
-	// MSE, schließt der Player die gemeinsame Verbindung und reißt WebRTC mit.
+	// Erst nur WebRTC (geringe Latenz), wie go2rtcs eigener Player. Scheitert das beim ersten Versuch,
+	// folgt MSE über die normale Verbindung. Beides in einem Player geht nicht gut: scheitert MSE, schließt
+	// er die gemeinsame Verbindung und reißt WebRTC mit. Deshalb läuft die Gegenprobe (siehe startProbe)
+	// in einem eigenen, unsichtbaren Player.
 	// Reißt die Verbindung später ab (Kamera weg, WLAN schlecht), baut der Player sie selbst neu auf.
 	type Mode = 'webrtc' | 'mse';
 	const startTimeout = 8000;
+	// Steht die Verbindung schon, fehlt nur noch das nächste Vollbild der Kamera. Weil sich alle Zuschauer eine
+	// Kameraverbindung teilen, kommt es erst im Takt der Kamera (je nach Einstellung alle 1 bis 20 s). Ein
+	// Wechsel des Verfahrens finge mit dem Warten nur von vorn an.
+	const keyframeTimeout = 30000;
 	const retryDelays = [3000, 5000, 10000, 20000, 30000];
 	const stallTimeout = 10000;
+	// WebRTC kann verbunden sein und trotzdem nie ein Bild zeigen (z. B. Firefox, dessen Decoder den Stream
+	// nicht verträgt). Von „wartet auf das Vollbild“ ist das nur zu unterscheiden, wenn MSE schon Bild hat.
+	const probeDelay = 2000;
+	const probeGrace = 1500; // Vorsprung für WebRTC: beide bekommen dasselbe Vollbild
 
 	let mode: Mode = 'webrtc';
 	let workingMode: Mode | null = null; // Verfahren, das zuletzt Bild geliefert hat
@@ -64,14 +74,25 @@
 	let webRtcError: string | null = null;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let watchdog: ReturnType<typeof setInterval> | undefined;
+	let probe: LivePlayer | undefined;
+	let probeTimer: ReturnType<typeof setTimeout> | undefined;
 
 	function start(next: Mode) {
 		clearTimeout(timer);
+		stopProbe();
 		player?.remove();
 		mode = next;
 		playerState = 'connecting';
 		error = null;
 
+		const element = createPlayer(next);
+		player = element;
+		connect(element);
+		awaitPicture();
+		if (next === 'webrtc' && workingMode === null) probeTimer = setTimeout(startProbe, probeDelay);
+	}
+
+	function createPlayer(next: Mode) {
 		const element = document.createElement('ls-live-video') as LivePlayer;
 		element.mode = next;
 		// Wie go2rtcs eigener Player: Bild und Ton anfordern
@@ -79,25 +100,92 @@
 		if (onlyWhenVisible) element.visibilityThreshold = 0.1;
 		element.addEventListener('playerstate', (e) => {
 			const { state, detail } = (e as CustomEvent<{ state: PlayerState; detail?: string }>).detail;
-			if (state === 'playing') {
-				clearTimeout(timer);
-				const video = element.video;
-				if (video?.videoWidth && video.videoHeight) aspect = video.videoWidth / video.videoHeight;
-				workingMode = next;
-				played = true;
-				attempt = 0;
-			}
-			if (state === 'error') return failed(detail ?? null);
-			playerState = state;
+			if (element === probe) return onProbeState(state);
+			// Ein ersetzter Player meldet sich noch, bis seine Verbindung abgebaut ist
+			if (element === player) onPlayerState(state, detail);
 		});
+		return element;
+	}
+
+	function connect(element: LivePlayer) {
 		host.appendChild(element);
 		element.src = `/api/live/${cameraId}/ws?hd=${hd}`;
-		player = element;
+	}
 
-		// Kein Bild in angemessener Zeit gilt ebenfalls als Fehlschlag
-		timer = setTimeout(() => {
-			if (playerState !== 'playing') failed(null);
-		}, startTimeout);
+	function onPlayerState(state: PlayerState, detail?: string) {
+		if (state === 'playing') {
+			clearTimeout(timer);
+			stopProbe();
+			const video = player?.video;
+			if (video?.videoWidth && video.videoHeight) aspect = video.videoWidth / video.videoHeight;
+			if (mode === 'webrtc') forgetMse();
+			workingMode = mode;
+			played = true;
+			attempt = 0;
+		}
+		if (state === 'error') return failed(detail ?? null);
+		// Bild stockt oder der Player verbindet neu: auch das nicht endlos abwarten
+		if (state === 'connecting' && playerState === 'playing') awaitPicture();
+		playerState = state;
+	}
+
+	/** Gegenprobe: MSE unsichtbar mitlaufen lassen, solange WebRTC noch kein Bild hat. */
+	function startProbe() {
+		probeTimer = undefined;
+		probe = createPlayer('mse');
+		// Nur durchsichtig: mit display:none gälte er als außerhalb des Sichtbereichs und bliebe getrennt
+		probe.style.cssText = 'position: absolute; inset: 0; opacity: 0';
+		connect(probe);
+	}
+
+	function onProbeState(state: PlayerState) {
+		if (state === 'error') return stopProbe();
+		if (state !== 'playing' || probeTimer) return;
+		// MSE hat Bild; kommt WebRTC nicht gleich nach, funktioniert es in diesem Browser nicht
+		probeTimer = setTimeout(() => {
+			rememberMse();
+			promoteProbe('playing');
+		}, probeGrace);
+	}
+
+	/** Die Gegenprobe ersetzt WebRTC, ohne neu zu verbinden und erneut auf ein Vollbild zu warten. */
+	function promoteProbe(state: PlayerState) {
+		const element = probe!;
+		probe = undefined;
+		stopProbe();
+		player?.remove();
+		element.style.cssText = '';
+		player = element;
+		mode = 'mse';
+		awaitPicture();
+		onPlayerState(state);
+	}
+
+	function stopProbe() {
+		clearTimeout(probeTimer);
+		probeTimer = undefined;
+		probe?.remove();
+		probe = undefined;
+	}
+
+	/** Verbindung zum Server steht, es fehlt nur das erste Bild. */
+	function isConnected() {
+		if (mode === 'webrtc') return player?.pc?.connectionState === 'connected';
+		return !!player?.ws && !!player.mseCodecs;
+	}
+
+	/** Kein Bild in angemessener Zeit gilt ebenfalls als Fehlschlag. */
+	function awaitPicture() {
+		clearTimeout(timer);
+		let since = Date.now();
+		const check = () => {
+			// Im Hintergrund trennt der Player selbst; die Zeit zählt erst wieder, wenn der Tab sichtbar ist
+			if (document.hidden) since = Date.now();
+			const waited = Date.now() - since;
+			if (waited >= (isConnected() ? keyframeTimeout : startTimeout)) failed(null);
+			else timer = setTimeout(check, 1000);
+		};
+		timer = setTimeout(check, 1000);
 	}
 
 	function failed(detail: string | null) {
@@ -105,7 +193,8 @@
 		if (mode === 'webrtc') webRtcError = detail ?? webRtcError;
 
 		// Erster Versuch per WebRTC ohne Erfolg: sofort MSE probieren
-		if (mode === 'webrtc' && workingMode === null) return start('mse');
+		if (mode === 'webrtc' && workingMode === null)
+			return probe ? promoteProbe('connecting') : start('mse');
 
 		// Sonst Fehler zeigen und mit wachsender Pause neu verbinden, bevorzugt mit dem bewährten Verfahren
 		playerState = 'error';
@@ -139,11 +228,12 @@
 
 	onMount(() => {
 		definePlayer();
-		start('webrtc');
+		start(prefersMse() ? 'mse' : 'webrtc');
 		startWatchdog();
 		return () => {
 			clearTimeout(timer);
 			clearInterval(watchdog);
+			stopProbe();
 			player?.remove();
 		};
 	});
