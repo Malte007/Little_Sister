@@ -25,11 +25,11 @@ public class UserTests
         var admin = await factory.CreateAdminClientAsync();
         foreach (var role in new[] { "Viewer", "Admin" })
             (await admin.PostAsJsonAsync("/api/users", new { userName = $"ohne{role}", password = "abcdefghijk", role, mailAllowed = false })).EnsureSuccessStatusCode();
-        // Ohne Angabe sind sie erlaubt
+        // Ohne Angabe sind sie erlaubt, bei Admins immer
         (await admin.PostAsJsonAsync("/api/users", new { userName = "mit", password = "abcdefghijk", role = "Viewer" })).EnsureSuccessStatusCode();
 
         var users = await admin.GetFromJsonAsync<UserDto[]>("/api/users");
-        Assert.Equal(["ohneAdmin", "ohneViewer"], users!.Where(u => !u.MailAllowed).Select(u => u.UserName).Order());
+        Assert.Equal(["ohneViewer"], users!.Where(u => !u.MailAllowed).Select(u => u.UserName));
     }
 
     [Fact]
