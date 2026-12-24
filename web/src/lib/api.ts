@@ -107,6 +107,31 @@ export interface UserInfo {
 	lockedOut: boolean;
 	createdAtUtc: string;
 	limits: CameraLimit[];
+	/** Vom Admin erlaubt; aus = keine Mails */
+	mailAllowed: boolean;
+	email: string | null;
+}
+
+/** Eigene Mail-Wünsche; blocked = warum gerade keine Mails möglich sind */
+export interface MyMails {
+	blocked: 'mailOff' | 'mailNotAllowed' | null;
+	enabled: boolean;
+	email: string | null;
+	mutedCameras: string[];
+}
+
+/** Mailserver und Versand (Admin); das Passwort liefert der Server nie aus */
+export interface MailServer {
+	enabled: boolean;
+	host: string | null;
+	port: number;
+	security: 'Auto' | 'Ssl' | 'StartTls' | 'None';
+	username: string | null;
+	hasPassword: boolean;
+	from: string | null;
+	lockMinutes: number;
+	drawBoxes: boolean;
+	bcc: boolean;
 }
 
 export interface SystemInfo {

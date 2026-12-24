@@ -1,6 +1,7 @@
 using LittleSister.Core.Cameras;
 using LittleSister.Core.Events;
 using LittleSister.Infrastructure.Data;
+using LittleSister.Infrastructure.Mail;
 using LittleSister.Infrastructure.Onvif;
 using LittleSister.Infrastructure.Recording;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +22,7 @@ public sealed class MotionEventService(
     IMotionSource source,
     CameraStatusRegistry statuses,
     MotionSignals signals,
+    MailNotifier mails,
     TimeProvider time,
     ILogger<MotionEventService> logger) : BackgroundService
 {
@@ -117,7 +119,11 @@ public sealed class MotionEventService(
                     signals.Set(camera.Id, motion, now);
                     logger.LogDebug("Bewegung {Camera}: {State}", camera.Name, motion ? "ja" : "nein");
                     if (motion)
-                        await BeginAsync(camera.Id, now, ct);
+                    {
+                        // Nur wenn dadurch eine Aufnahme beginnt; bei Daueraufnahme gibt es keine Mail
+                        if (await BeginAsync(camera.Id, now, ct) && camera.RecordingMode == RecordingMode.Motion)
+                            mails.RecordingStarted(camera, now);
+                    }
                     else
                         await EndAsync(camera.Id, now, ct);
                 }
@@ -152,7 +158,8 @@ public sealed class MotionEventService(
     }
 
     /// <summary>Bewegung beginnt: neues Ereignis, oder das gerade beendete fortsetzen.</summary>
-    internal async Task BeginAsync(Guid cameraId, DateTimeOffset now, CancellationToken ct)
+    /// <returns>true, wenn ein neues Ereignis entstanden ist.</returns>
+    internal async Task<bool> BeginAsync(Guid cameraId, DateTimeOffset now, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LittleSisterDbContext>();
@@ -160,12 +167,14 @@ public sealed class MotionEventService(
             .OrderByDescending(e => e.StartUtc).FirstOrDefaultAsync(ct);
 
         if (last is { EndUtc: null })
-            return;
-        if (last is { EndUtc: { } end } && now - end <= MergeGap)
-            last.EndUtc = null;
+            return false;
+        var merged = last is { EndUtc: { } end } && now - end <= MergeGap;
+        if (merged)
+            last!.EndUtc = null;
         else
             db.Events.Add(new CameraEvent { CameraId = cameraId, Kind = CameraEvent.Motion, StartUtc = now });
         await db.SaveChangesAsync(ct);
+        return !merged;
     }
 
     /// <summary>Bewegung endet: offene Ereignisse der Kamera abschließen.</summary>

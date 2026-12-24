@@ -5,7 +5,7 @@
 	import { api, ApiError, type CameraLimit, type UserInfo } from '#lib/api.js';
 	import Field from '#lib/components/Field.svelte';
 	import RightsTable, { type RightsMap } from '#lib/components/RightsTable.svelte';
-	import { i18n, t, tError } from '#lib/i18n/index.svelte.js';
+	import { t, tError } from '#lib/i18n/index.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -20,6 +20,7 @@
 	let newRights = $state<RightsMap>({});
 	let editing = $state<string>();
 	let editRights = $state<RightsMap>({});
+	let editMail = $state(true);
 
 	const toLimits = (rights: RightsMap): CameraLimit[] =>
 		Object.entries(rights)
@@ -28,6 +29,7 @@
 
 	function toggleEdit(user: UserInfo) {
 		editing = editing === user.id ? undefined : user.id;
+		editMail = user.mailAllowed;
 		editRights = Object.fromEntries(
 			user.limits.map((l) => [l.cameraId, { live: l.live, recordings: l.recordings }])
 		);
@@ -38,6 +40,7 @@
 		error = undefined;
 		try {
 			await api(`/api/users/${id}/cameras`, { method: 'PUT', body: toLimits(editRights) });
+			await api(`/api/users/${id}/mail`, { method: 'PUT', body: { allowed: editMail } });
 			editing = undefined;
 			await reload();
 		} catch (e) {
@@ -55,8 +58,6 @@
 			? t('users.seesAll')
 			: t('users.seesSome', { count, total });
 	}
-
-	const dateFormat = $derived(new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }));
 
 	async function reload() {
 		await invalidate((url) => url.pathname === '/api/users');
@@ -157,12 +158,12 @@
 				{#if user.id === data.user?.id}<span class="badge">{t('users.you')}</span>{/if}
 				{#if user.lockedOut}<span class="badge warn">{t('users.lockedOut')}</span>{/if}
 				<div class="muted small">
-					{t(`roles.${user.role}`)} · {cameraSummary(user)} · {t('users.createdAt')}
-					{dateFormat.format(new Date(user.createdAtUtc))}
+					{t(`roles.${user.role}`)} · {cameraSummary(user)} ·
+					{user.mailAllowed ? (user.email ?? t('users.mailNone')) : t('users.mailBlocked')}
 				</div>
 			</div>
 			<div class="actions">
-				{#if user.role === 'Viewer' && data.cameras.length > 0}
+				{#if user.role === 'Viewer'}
 					<button
 						class="secondary"
 						aria-expanded={editing === user.id}
@@ -178,14 +179,20 @@
 			</div>
 			{#if editing === user.id}
 				<div class="edit" transition:slide={{ duration: 200 }}>
-					<h2>{t('users.camerasTitle')}</h2>
-					<RightsTable
-						rows={data.cameras}
-						bind:rights={editRights}
-						label={t('rights.camera')}
-						allLabel={t('users.allCameras')}
-					/>
-					<p class="muted small hint">{t('rights.hint')}</p>
+					<label class="switch">
+						<input type="checkbox" bind:checked={editMail} />
+						<strong>{t('users.mailAllowed')}</strong>
+					</label>
+					{#if data.cameras.length > 0}
+						<h2>{t('users.camerasTitle')}</h2>
+						<RightsTable
+							rows={data.cameras}
+							bind:rights={editRights}
+							label={t('rights.camera')}
+							allLabel={t('users.allCameras')}
+						/>
+						<p class="muted small hint">{t('rights.hint')}</p>
+					{/if}
 					<button disabled={busy} onclick={() => saveEdit(user.id)}>{t('common.save')}</button>
 				</div>
 			{/if}
@@ -246,6 +253,12 @@
 		border: 1px solid var(--border);
 		border-radius: 12px;
 		background: var(--bg);
+	}
+	.switch {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		margin-bottom: 1.25rem;
 	}
 	.hint {
 		margin: 0.6rem 0 1rem;
