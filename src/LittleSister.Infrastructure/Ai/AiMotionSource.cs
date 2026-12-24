@@ -17,7 +17,7 @@ namespace LittleSister.Infrastructure.Ai;
 /// </summary>
 public sealed class AiMotionSource(
     IMotionSource prefilter, IObjectDetector detector, IAiFrameSource frames, CameraStatusRegistry statuses,
-    AiLiveDetections live, AiDetectionRecorder recorder, TimeProvider time, ILogger<AiMotionSource> logger) : IMotionSource
+    AiLiveDetections live, AiDetectionRecorder recorder, AiMatches matches, TimeProvider time, ILogger<AiMotionSource> logger) : IMotionSource
 {
     /// <summary>So lange nach der letzten passenden Erkennung gilt das Objekt noch als da.</summary>
     public static readonly TimeSpan Hold = TimeSpan.FromSeconds(5);
@@ -34,6 +34,7 @@ public sealed class AiMotionSource(
     private CameraStatusRegistry Statuses => statuses;
     private AiLiveDetections Live => live;
     private AiDetectionRecorder Recorder => recorder;
+    private AiMatches Matches => matches;
     private TimeProvider Time => time;
     private ILogger Logger => logger;
 
@@ -196,7 +197,10 @@ public sealed class AiMotionSource(
                 if (MotionWindow && trigger.FirstMatch(detections) is { } match)
                 {
                     if (Now - lastMatch > Hold)
+                    {
                         owner.Logger.LogDebug("KI {Camera}: {Label} {Confidence:P0}", camera.Name, match.Label, match.Confidence);
+                        owner.Matches.Set(camera.Id, new AiMatch(frame, trigger.Boxes(detections), Now));
+                    }
                     lastMatch = Now;
                     owner.Statuses.Update(camera.Id, s => s with { AiObject = match.Label });
                 }

@@ -57,6 +57,7 @@ api.MapLiveEndpoints();
 api.MapRecordingEndpoints();
 api.MapAiEndpoints();
 api.MapLayoutEndpoints();
+api.MapMailEndpoints();
 
 // Unbekannte API-Pfade liefern 404 statt der Oberfläche
 api.MapFallback(() => Results.NotFound());

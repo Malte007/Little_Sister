@@ -63,7 +63,17 @@
 						label: t('nav.ai'),
 						icon: 'boxes' as const,
 						active: path.startsWith('/settings/ai')
-					},
+					}
+				]
+			: []),
+		{
+			href: '/settings/notifications',
+			label: t('nav.notifications'),
+			icon: 'mail',
+			active: path.startsWith('/settings/notifications')
+		},
+		...(isAdmin
+			? [
 					{
 						href: '/settings/log',
 						label: t('nav.log'),

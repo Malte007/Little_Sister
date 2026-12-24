@@ -22,6 +22,7 @@ public sealed class LittleSisterDbContext(DbContextOptions<LittleSisterDbContext
     public DbSet<CameraEvent> Events => Set<CameraEvent>();
     public DbSet<AiDetection> AiDetections => Set<AiDetection>();
     public DbSet<UserCameraLimit> UserCameraLimits => Set<UserCameraLimit>();
+    public DbSet<UserMutedCamera> UserMutedCameras => Set<UserMutedCamera>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -40,6 +41,10 @@ public sealed class LittleSisterDbContext(DbContextOptions<LittleSisterDbContext
             e.Property(s => s.AiEngine).HasMaxLength(20);
             e.Property(s => s.AiExternalUrl).HasMaxLength(500);
             e.Property(s => s.AiExternalModel).HasMaxLength(200);
+            e.Property(s => s.SmtpHost).HasMaxLength(255);
+            e.Property(s => s.SmtpSecurity).HasMaxLength(20);
+            e.Property(s => s.SmtpUsername).HasMaxLength(200);
+            e.Property(s => s.MailFrom).HasMaxLength(254);
         });
 
         builder.Entity<Camera>(e =>
@@ -108,6 +113,14 @@ public sealed class LittleSisterDbContext(DbContextOptions<LittleSisterDbContext
             e.HasKey(l => new { l.UserId, l.CameraId });
             e.HasOne<AppUser>().WithMany().HasForeignKey(l => l.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Camera>().WithMany().HasForeignKey(l => l.CameraId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<UserMutedCamera>(e =>
+        {
+            e.ToTable("UserMutedCameras");
+            e.HasKey(m => new { m.UserId, m.CameraId });
+            e.HasOne<AppUser>().WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Camera>().WithMany().HasForeignKey(m => m.CameraId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 

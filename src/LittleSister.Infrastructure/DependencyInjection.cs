@@ -2,6 +2,7 @@ using LittleSister.Infrastructure.Ai;
 using LittleSister.Infrastructure.Data;
 using LittleSister.Infrastructure.Events;
 using LittleSister.Infrastructure.Live;
+using LittleSister.Infrastructure.Mail;
 using LittleSister.Infrastructure.Onvif;
 using LittleSister.Infrastructure.Playback;
 using LittleSister.Infrastructure.Recording;
@@ -92,6 +93,15 @@ public static class DependencyInjection
         services.AddHostedService(sp => sp.GetRequiredService<AiDetectionRecorder>());
         // Vorfilter ist immer die Bilderkennung, nicht die Auswahl je Kamera (sonst Kreis)
         services.AddSingleton(sp => ActivatorUtilities.CreateInstance<AiMotionSource>(sp, (IMotionSource)sp.GetRequiredService<VideoMotionSource>()));
+
+        // Benachrichtigung per E-Mail
+        services.AddSingleton<SmtpPasswordProtector>();
+        services.AddSingleton<AiMatches>();
+        services.AddSingleton<MailPhoto>();
+        services.AddSingleton<MailSender>();
+        services.AddSingleton<MailNotifier>();
+        services.AddHostedService(sp => sp.GetRequiredService<MailNotifier>());
+
         services.AddSingleton<MotionEventService>();
         services.AddHostedService(sp => sp.GetRequiredService<MotionEventService>());
 

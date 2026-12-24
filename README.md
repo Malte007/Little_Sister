@@ -29,6 +29,7 @@ Selbst gehosteter Dienst für Überwachungskameras: Kameras verwalten, live anse
 - **Aufnahme** dauerhaft oder **bei Bewegung** (eigene Bilderkennung oder ONVIF-Ereignisse, Vor- und Nachlauf, Erkennungsbereiche). Kameras mit eigener KI (z. B. Reolink) können per ONVIF nur bei Personen, Fahrzeugen oder Tieren auslösen. Ein ffmpeg-Prozess je Kamera, Segmente ohne Umwandlung, Neustart bei Ausfall.
 - **Ringspeicher** mit Kontingent je Kamera, maximaler Aufbewahrung und globaler Freispeichergrenze.
 - **Wiedergabe**: Zeitleiste je Tag mit Vorschaubildern und Bewegungsmarkern, 1×–8×, bis zu neun Kameras synchron, Export eines Zeitraums als MP4.
+- **Benachrichtigung per E-Mail**, sobald eine Aufnahme beginnt: mit Foto und dem, was erkannt wurde; jeder Benutzer wählt seine Kameras selbst.
 - **Benutzer** mit Rollen Admin/Betrachter, Live-Bild und Aufnahmen je Kamera einzeln freigeben, Login per Cookie (Web) oder Token (Apps).
 
 Technik: ASP.NET Core (.NET 10) mit EF Core und SQLite, SvelteKit + TypeScript als statische Single-Page-App, go2rtc und ffmpeg als eigene Prozesse. Betrieb als systemd-Dienst auf einem Ubuntu-Server oder als Docker-Container (z. B. Unraid).
@@ -262,6 +263,37 @@ Betrachter sehen zunächst alle Kameras. Ein Administrator kann das unter **Benu
 - **Nur Aufnahmen aus:** Der Benutzer sieht das Live-Bild, aber keine gespeicherten Aufnahmen.
 
 Beim Hinzufügen einer Kamera steht im Formular **Sichtbar für: alle Nutzer**. Ein Klick darauf öffnet die Auswahl. Administratoren sehen immer alle Kameras.
+
+### Benachrichtigung per E-Mail
+
+Little Sister schickt auf Wunsch eine Mail, sobald eine Aufnahme beginnt, zum Beispiel „Person erkannt – Einfahrt“ mit Foto und Uhrzeit. Bei Kameras mit Daueraufnahme gibt es keine Mails.
+
+**Einrichten (Administrator):** Unter **Einstellungen → Benachrichtigung → Mailserver und Versand** die Zugangsdaten eines Mailkontos eintragen, **Mails verschicken** einschalten und speichern. Die Daten stehen in der Hilfe deines Mail-Anbieters, meist unter „SMTP“ oder „Postausgang“. **Testmail senden** prüft die Angaben. Die Testmail geht an deine eigene Adresse, die du vorher unter **Meine Mails** einträgst.
+
+**Mails bekommen (jeder Benutzer):** Unter **Einstellungen → Benachrichtigung** die eigene E-Mail-Adresse eintragen und speichern. Dort lassen sich die Mails auch ganz oder für einzelne Kameras abschalten. Mails gibt es nur von Kameras, die der Benutzer sehen darf. Ein Administrator kann sie unter **Benutzer → Bearbeiten** auch ganz sperren.
+
+<details>
+<summary>Warum bekomme ich nicht für jede Aufnahme eine Mail?</summary>
+
+Nach einer Mail macht Little Sister für diese Kamera eine Pause, ab Werk 5 Minuten. So füllt ein Baum im Wind nicht dein Postfach. Ein Administrator stellt die Dauer unter **Mailserver und Versand** als **Sperrzeit je Kamera** ein.
+
+</details>
+
+<details>
+<summary>Der Mailserver lehnt mein Passwort ab. Was hilft?</summary>
+
+Viele Anbieter erlauben fremden Programmen nicht das normale Passwort. Lege dann in deinem Mailkonto ein eigenes **App-Passwort** an und trage es in Little Sister ein. Manchmal muss der Versand über SMTP dort auch erst eingeschaltet werden.
+
+</details>
+
+<details>
+<summary>Wie funktioniert der Versand technisch?</summary>
+
+Mails laufen über eine eigene Warteschlange, Aufnahme und Erkennung warten nie darauf. Bei Kameras mit KI-Erkennung ist das Foto genau das Bild, in dem die KI etwas gefunden hat. Bei den übrigen ist es ein Standbild aus dem Substream. Ist der Mailserver nicht erreichbar, versucht Little Sister es noch zweimal; danach steht der Grund im Protokoll.
+
+Das SMTP-Passwort liegt verschlüsselt in der Datenbank und wird weder angezeigt noch protokolliert. Mit der Verschlüsselung **Automatisch** sendet Little Sister es nur über eine gesicherte Verbindung. Bei **Eine Mail an alle (BCC)** sehen die Empfänger die Adressen der anderen nicht.
+
+</details>
 
 ### Live-Ansicht
 

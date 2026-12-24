@@ -40,6 +40,13 @@ Quelle: https://github.com/microsoft/OpenAPI.NET
 
   Microsoft.OpenApi                                   2.12.2
 
+Lizenz: MIT (Volltext in Abschnitt A)
+Copyright (c) .NET Foundation and Contributors
+Quelle: https://github.com/jstedfast/MailKit, https://github.com/jstedfast/MimeKit
+
+  MailKit                                             5.2.0
+  MimeKit.Core                                        5.2.0
+
 Lizenz: Apache License 2.0 (Volltext in Abschnitt B)
 Copyright 2014-2024 SourceGear, LLC
 Quelle: https://github.com/ericsink/SQLitePCL.raw
