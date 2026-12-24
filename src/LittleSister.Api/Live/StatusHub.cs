@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
 using LittleSister.Api.Endpoints;
+using LittleSister.Core.Security;
 using LittleSister.Infrastructure.Ai;
 using LittleSister.Infrastructure.Recording;
 using LittleSister.Infrastructure.Security;
@@ -12,9 +13,14 @@ namespace LittleSister.Api.Live;
 /// Meldet Statusänderungen der Kameras sofort an alle angemeldeten Oberflächen, die die Kamera sehen dürfen.
 /// Nachricht "status": Kamera-Id und neuer Status (null = Kamera gelöscht).
 /// Nachricht "detections": Kamera-Id und Rahmen der KI, nur an Oberflächen, die das Live-Bild dieser Kamera zeigen (WatchAi).
+/// Nachricht "access": Kamerarechte geändert; die Oberfläche lädt neu. Nötig, weil WebRTC-Bilder nach dem
+/// Verbindungsaufbau direkt von go2rtc kommen und go2rtc einzelne Zuschauer nicht trennen kann.
 /// </summary>
 internal sealed class StatusHub(AiLiveDetections live, HubConnections connections, CameraAccess access) : Hub
 {
+    /// <summary>Alle außer Admins, denn nur sie können eingeschränkt sein.</summary>
+    internal const string Viewers = "viewers";
+
     internal static string AiGroup(Guid cameraId) => $"ai:{cameraId}";
 
     /// <summary>
@@ -36,10 +42,12 @@ internal sealed class StatusHub(AiLiveDetections live, HubConnections connection
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, AiGroup(cameraId));
     }
 
-    public override Task OnConnectedAsync()
+    public override async Task OnConnectedAsync()
     {
         connections.Add(Context.ConnectionId, CameraAccess.UserId(Context.User));
-        return base.OnConnectedAsync();
+        if (Context.User?.IsInRole(Roles.Admin) != true)
+            await Groups.AddToGroupAsync(Context.ConnectionId, Viewers);
+        await base.OnConnectedAsync();
     }
 
     public override Task OnDisconnectedAsync(Exception? exception)
@@ -112,7 +120,7 @@ internal sealed class AiLiveBroadcaster(
 
 /// <summary>Leitet Änderungen aus der <see cref="CameraStatusRegistry"/> der Reihe nach an den Hub weiter.</summary>
 internal sealed class StatusBroadcaster(
-    CameraStatusRegistry statuses, IHubContext<StatusHub> hub, HubConnections connections, ILogger<StatusBroadcaster> logger)
+    CameraStatusRegistry statuses, IHubContext<StatusHub> hub, HubConnections connections, CameraAccess access, ILogger<StatusBroadcaster> logger)
     : BackgroundService
 {
     private readonly Channel<(Guid Id, CameraStatus? Status)> queue = Channel.CreateUnbounded<(Guid, CameraStatus?)>();
@@ -120,13 +128,29 @@ internal sealed class StatusBroadcaster(
     public override Task StartAsync(CancellationToken cancellationToken)
     {
         statuses.Changed += OnChanged;
+        access.Changed += OnAccessChanged;
         return base.StartAsync(cancellationToken);
     }
 
     public override Task StopAsync(CancellationToken cancellationToken)
     {
         statuses.Changed -= OnChanged;
+        access.Changed -= OnAccessChanged;
         return base.StopAsync(cancellationToken);
+    }
+
+    private void OnAccessChanged() => _ = SendAccessAsync();
+
+    private async Task SendAccessAsync()
+    {
+        try
+        {
+            await hub.Clients.Group(StatusHub.Viewers).SendAsync("access");
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Geänderte Kamerarechte nicht gemeldet");
+        }
     }
 
     private void OnChanged(Guid id, CameraStatus? status) => queue.Writer.TryWrite((id, status));

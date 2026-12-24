@@ -446,6 +446,33 @@ public class LiveTests
     }
 
     [Fact]
+    public async Task GeaenderteKamerarechte_LassenOberflaecheNeuLaden()
+    {
+        using var factory = new LittleSisterFactory();
+        var admin = await factory.CreateAdminClientAsync();
+        var id = await CreateCameraAsync(admin, "rtsp://127.0.0.1:9/nichts");
+        var viewer = await factory.CreateUserClientAsync(admin, "anna", "Viewer");
+        var user = (await viewer.GetFromJsonAsync<JsonElement>("/api/auth/me")).GetProperty("id").GetGuid();
+        var login = await factory.CreateClient().PostAsJsonAsync("/api/auth/login?useTokens=true", new { userName = "anna", password = "noch-geheimer-456" });
+        var token = (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString();
+
+        var received = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var hub = new HubConnectionBuilder()
+            .WithUrl(new Uri(factory.Server.BaseAddress, "/api/hubs/status"), o =>
+            {
+                o.HttpMessageHandlerFactory = _ => factory.Server.CreateHandler();
+                o.Transports = HttpTransportType.LongPolling;
+                o.AccessTokenProvider = () => Task.FromResult(token);
+            })
+            .Build();
+        hub.On("access", () => received.TrySetResult());
+        await hub.StartAsync();
+
+        (await admin.PutAsJsonAsync($"/api/users/{user}/cameras", new[] { new { cameraId = id, live = false, recordings = false } })).EnsureSuccessStatusCode();
+        await received.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public async Task KiRahmen_NurAnZuschauer_UndAbmeldenBeimTrennen()
     {
         using var factory = new LittleSisterFactory();
