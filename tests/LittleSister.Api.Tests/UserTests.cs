@@ -5,7 +5,7 @@ namespace LittleSister.Api.Tests;
 
 public class UserTests
 {
-    private sealed record UserDto(Guid Id, string UserName, string Role);
+    private sealed record UserDto(Guid Id, string UserName, string Role, bool MailAllowed);
 
     [Fact]
     public async Task Admin_KannBetrachterAnlegenUndAuflisten()
@@ -16,6 +16,20 @@ public class UserTests
 
         var users = await admin.GetFromJsonAsync<UserDto[]>("/api/users");
         Assert.Contains(users!, u => u.UserName == "oma" && u.Role == "Viewer");
+    }
+
+    [Fact]
+    public async Task Benachrichtigungen_LassenSichBeimAnlegenSperren()
+    {
+        using var factory = new LittleSisterFactory();
+        var admin = await factory.CreateAdminClientAsync();
+        foreach (var role in new[] { "Viewer", "Admin" })
+            (await admin.PostAsJsonAsync("/api/users", new { userName = $"ohne{role}", password = "abcdefghijk", role, mailAllowed = false })).EnsureSuccessStatusCode();
+        // Ohne Angabe sind sie erlaubt
+        (await admin.PostAsJsonAsync("/api/users", new { userName = "mit", password = "abcdefghijk", role = "Viewer" })).EnsureSuccessStatusCode();
+
+        var users = await admin.GetFromJsonAsync<UserDto[]>("/api/users");
+        Assert.Equal(["ohneAdmin", "ohneViewer"], users!.Where(u => !u.MailAllowed).Select(u => u.UserName).Order());
     }
 
     [Fact]

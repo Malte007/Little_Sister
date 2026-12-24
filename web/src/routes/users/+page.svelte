@@ -11,7 +11,7 @@
 	let { data }: PageProps = $props();
 
 	let showForm = $state(false);
-	const form = $state({ userName: '', password: '', role: 'Viewer' });
+	const form = $state({ userName: '', password: '', role: 'Viewer', mailAllowed: true });
 	let errors = $state<Record<string, string>>({});
 	let error = $state<string>();
 	let busy = $state(false);
@@ -35,11 +35,13 @@
 		);
 	}
 
-	async function saveEdit(id: string) {
+	async function saveEdit({ id, role }: UserInfo) {
 		busy = true;
 		error = undefined;
 		try {
-			await api(`/api/users/${id}/cameras`, { method: 'PUT', body: toLimits(editRights) });
+			// Admins sehen immer alle Kameras
+			if (role === 'Viewer')
+				await api(`/api/users/${id}/cameras`, { method: 'PUT', body: toLimits(editRights) });
 			await api(`/api/users/${id}/mail`, { method: 'PUT', body: { allowed: editMail } });
 			editing = undefined;
 			await reload();
@@ -72,6 +74,7 @@
 			await api('/api/users', { method: 'POST', body: { ...form, limits: toLimits(newRights) } });
 			form.userName = '';
 			form.password = '';
+			form.mailAllowed = true;
 			newRights = {};
 			showForm = false;
 			await reload();
@@ -134,6 +137,10 @@
 				<option value="Admin">{t('roles.Admin')}</option>
 			</select>
 		</div>
+		<label class="switch">
+			<input type="checkbox" bind:checked={form.mailAllowed} />
+			<strong>{t('users.mailAllowed')}</strong>
+		</label>
 		{#if form.role === 'Viewer' && data.cameras.length > 0}
 			<div class="field">
 				<h2>{t('users.camerasTitle')}</h2>
@@ -163,14 +170,12 @@
 				</div>
 			</div>
 			<div class="actions">
-				{#if user.role === 'Viewer'}
-					<button
-						class="secondary"
-						aria-expanded={editing === user.id}
-						onclick={() => toggleEdit(user)}
-						>{editing === user.id ? t('common.close') : t('users.edit')}</button
-					>
-				{/if}
+				<button
+					class="secondary"
+					aria-expanded={editing === user.id}
+					onclick={() => toggleEdit(user)}
+					>{editing === user.id ? t('common.close') : t('users.edit')}</button
+				>
 				{#if user.id !== data.user?.id}
 					<button class="danger" onclick={() => remove(user.id, user.userName)}
 						>{t('common.delete')}</button
@@ -183,7 +188,7 @@
 						<input type="checkbox" bind:checked={editMail} />
 						<strong>{t('users.mailAllowed')}</strong>
 					</label>
-					{#if data.cameras.length > 0}
+					{#if user.role === 'Viewer' && data.cameras.length > 0}
 						<h2>{t('users.camerasTitle')}</h2>
 						<RightsTable
 							rows={data.cameras}
@@ -193,7 +198,7 @@
 						/>
 						<p class="muted small hint">{t('rights.hint')}</p>
 					{/if}
-					<button disabled={busy} onclick={() => saveEdit(user.id)}>{t('common.save')}</button>
+					<button disabled={busy} onclick={() => saveEdit(user)}>{t('common.save')}</button>
 				</div>
 			{/if}
 		</li>
