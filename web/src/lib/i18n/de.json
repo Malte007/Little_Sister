@@ -98,7 +98,6 @@
 	},
 	"users": {
 		"title": "Benutzer",
-		"subtitle": "Administratoren dürfen alles, Betrachter nur ansehen und herunterladen.",
 		"add": "Benutzer hinzufügen",
 		"userName": "Benutzername",
 		"password": "Passwort",
@@ -107,7 +106,23 @@
 		"lockedOut": "Vorübergehend gesperrt",
 		"you": "Du",
 		"deleteConfirm": "{name} wirklich löschen?",
-		"empty": "Noch keine weiteren Benutzer."
+		"empty": "Noch keine weiteren Benutzer.",
+		"edit": "Bearbeiten",
+		"camerasTitle": "Freigegebene Kameras",
+		"allCameras": "Alle Kameras",
+		"seesAll": "alle Kameras",
+		"seesSome": "{count} von {total} Kameras"
+	},
+	"rights": {
+		"live": "Live",
+		"recordings": "Aufnahmen",
+		"camera": "Kamera",
+		"user": "Benutzer",
+		"hint": "Ohne „Live“ ist die Kamera unsichtbar.",
+		"visibleTo": "Sichtbar für",
+		"everyone": "alle Nutzer",
+		"adminsOnly": "nur Admins",
+		"some": "{count} von {total} Nutzern"
 	},
 	"errors": {
 		"importInvalidFile": "Das ist keine Kamera-Exportdatei von Little Sister.",
@@ -393,6 +408,7 @@
 		"toLive": "Live-Ansicht",
 		"noRecordings": "An diesem Tag gibt es keine Aufnahmen.",
 		"noCameras": "Noch keine Kameras eingerichtet.",
+		"noAccess": "Für dich sind keine Aufnahmen freigegeben.",
 		"failed": "Die Aufnahme lässt sich in diesem Browser nicht abspielen.",
 		"play": "Abspielen",
 		"pause": "Pause",

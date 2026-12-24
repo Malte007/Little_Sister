@@ -11,21 +11,26 @@
 		type MotionDetection,
 		type RecordingMode,
 		type StreamProbeResult,
-		type StreamTarget
+		type StreamTarget,
+		type UserInfo
 	} from '#lib/api.js';
 	import { t, tError } from '#lib/i18n/index.svelte.js';
 	import Field from './Field.svelte';
 	import MotionZoneEditor from './MotionZoneEditor.svelte';
+	import RightsTable, { type RightsMap } from './RightsTable.svelte';
 
 	let {
 		initial,
 		cameraId,
 		hasPassword = false,
+		viewers = [],
 		onsave
 	}: {
 		initial: CameraInput;
 		cameraId?: string;
 		hasPassword?: boolean;
+		/** Nur beim Anlegen: Betrachter für die Auswahl „Sichtbar für“ */
+		viewers?: UserInfo[];
 		onsave: (input: CameraInput) => Promise<void>;
 	} = $props();
 
@@ -43,6 +48,16 @@
 		aiMinOverlapPercent: String(start.aiMinOverlapPercent),
 		quotaGb: String(start.quotaGb),
 		maxRetentionDays: start.maxRetentionDays?.toString() ?? ''
+	});
+
+	// Sichtbar für: ohne Änderung alle Benutzer
+	let rights = $state<RightsMap>({});
+	const viewerRows = $derived(viewers.map((u) => ({ id: u.id, name: u.userName })));
+	const visibleText = $derived.by(() => {
+		const total = viewers.length;
+		const count = viewers.filter((u) => rights[u.id]?.live ?? true).length;
+		if (count === total) return t('rights.everyone');
+		return count === 0 ? t('rights.adminsOnly') : t('rights.some', { count, total });
 	});
 
 	// Erweiterter Modus: Erkennung nur in markierten Bereichen
@@ -169,7 +184,12 @@
 			aiMinOverlapPercent: Number(form.aiMinOverlapPercent),
 			motionZones: zonesEnabled ? form.motionZones : null,
 			quotaGb: Number(form.quotaGb),
-			maxRetentionDays: form.maxRetentionDays ? Number(form.maxRetentionDays) : null
+			maxRetentionDays: form.maxRetentionDays ? Number(form.maxRetentionDays) : null,
+			...(viewers.length > 0 && {
+				userLimits: Object.entries(rights)
+					.filter(([, r]) => !(r.live && r.recordings))
+					.map(([userId, r]) => ({ userId, live: r.live, recordings: r.recordings }))
+			})
 		};
 	}
 
@@ -608,6 +628,13 @@
 		/>
 	</div>
 
+	{#if viewers.length > 0}
+		<details class="visible">
+			<summary>{t('rights.visibleTo')}: <strong>{visibleText}</strong></summary>
+			<RightsTable rows={viewerRows} bind:rights label={t('rights.user')} />
+		</details>
+	{/if}
+
 	<!-- Technisches für Fortgeschrittene, eingeklappt; die Vorgaben passen für fast alle Kameras -->
 	<details class="advanced">
 		<summary>{t('cameras.advanced')}</summary>
@@ -715,6 +742,16 @@
 	}
 	.dimmed {
 		opacity: 0.55;
+	}
+	.visible {
+		margin-bottom: 1.25rem;
+		padding: 0 1rem;
+		border: 1px solid var(--border);
+		border-radius: 10px;
+	}
+	.visible summary {
+		padding: 0.8rem 0;
+		cursor: pointer;
 	}
 	.advanced {
 		margin-bottom: 1.25rem;

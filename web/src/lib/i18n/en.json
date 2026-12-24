@@ -98,7 +98,6 @@
 	},
 	"users": {
 		"title": "Users",
-		"subtitle": "Administrators can do everything, viewers can only watch and download.",
 		"add": "Add user",
 		"userName": "User name",
 		"password": "Password",
@@ -107,7 +106,23 @@
 		"lockedOut": "Temporarily locked",
 		"you": "You",
 		"deleteConfirm": "Really delete {name}?",
-		"empty": "No other users yet."
+		"empty": "No other users yet.",
+		"edit": "Edit",
+		"camerasTitle": "Shared cameras",
+		"allCameras": "All cameras",
+		"seesAll": "all cameras",
+		"seesSome": "{count} of {total} cameras"
+	},
+	"rights": {
+		"live": "Live",
+		"recordings": "Recordings",
+		"camera": "Camera",
+		"user": "User",
+		"hint": "Without “Live” the camera is invisible.",
+		"visibleTo": "Visible to",
+		"everyone": "all users",
+		"adminsOnly": "admins only",
+		"some": "{count} of {total} users"
 	},
 	"errors": {
 		"importInvalidFile": "This is not a Little Sister camera export file.",
@@ -393,6 +408,7 @@
 		"toLive": "Live view",
 		"noRecordings": "There are no recordings on this day.",
 		"noCameras": "No cameras set up yet.",
+		"noAccess": "No recordings have been shared with you.",
 		"failed": "This browser cannot play the recording.",
 		"play": "Play",
 		"pause": "Pause",

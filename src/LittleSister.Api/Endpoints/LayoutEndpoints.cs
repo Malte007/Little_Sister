@@ -1,7 +1,9 @@
+using System.Security.Claims;
 using LittleSister.Api.Security;
 using LittleSister.Core.Cameras;
 using LittleSister.Core.Settings;
 using LittleSister.Infrastructure.Data;
+using LittleSister.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace LittleSister.Api.Endpoints;
@@ -33,14 +35,18 @@ internal static class LayoutEndpoints
     /// <param name="Tiles">Kameras in Anzeigereihenfolge.</param>
     internal sealed record LayoutInput(int Columns, IReadOnlyList<GroupInput> Groups, IReadOnlyList<TileInput> Tiles);
 
-    private static async Task<LayoutDto> Get(LittleSisterDbContext db)
+    private static async Task<LayoutDto> Get(ClaimsPrincipal user, CameraAccess access, LittleSisterDbContext db)
     {
+        // Gruppen, von denen der Benutzer keine Kamera sehen darf, auch nicht dem Namen nach zeigen
+        var rights = await access.ForAsync(user);
+        var hidden = (await db.Cameras.Where(c => c.GroupId != null).Select(c => new { c.Id, c.GroupId }).ToListAsync())
+            .GroupBy(c => c.GroupId).Where(g => !g.Any(c => rights.CanSee(c.Id))).Select(g => g.Key).ToHashSet();
         var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId);
         var groups = await db.CameraGroups.AsNoTracking().OrderBy(g => g.SortOrder).ThenBy(g => g.Name).ToListAsync();
-        return new LayoutDto(settings?.HomeColumns ?? HomeColumns.Auto, [.. groups.Select(g => new GroupDto(g.Id, g.Name))]);
+        return new LayoutDto(settings?.HomeColumns ?? HomeColumns.Auto, [.. groups.Where(g => !hidden.Contains(g.Id)).Select(g => new GroupDto(g.Id, g.Name))]);
     }
 
-    private static async Task<IResult> Save(LayoutInput input, LittleSisterDbContext db)
+    private static async Task<IResult> Save(LayoutInput input, ClaimsPrincipal user, CameraAccess access, LittleSisterDbContext db)
     {
         var errors = Validate(input);
         if (errors.Count > 0)
@@ -92,7 +98,7 @@ internal static class LayoutEndpoints
 
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
-        return Results.Ok(await Get(db));
+        return Results.Ok(await Get(user, access, db));
     }
 
     internal static Dictionary<string, string[]> Validate(LayoutInput input)

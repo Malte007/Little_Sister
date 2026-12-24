@@ -1,6 +1,7 @@
 using LittleSister.Core.Cameras;
 using LittleSister.Core.Events;
 using LittleSister.Core.Recording;
+using LittleSister.Core.Security;
 using LittleSister.Core.Settings;
 using LittleSister.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -20,6 +21,7 @@ public sealed class LittleSisterDbContext(DbContextOptions<LittleSisterDbContext
     public DbSet<Segment> Segments => Set<Segment>();
     public DbSet<CameraEvent> Events => Set<CameraEvent>();
     public DbSet<AiDetection> AiDetections => Set<AiDetection>();
+    public DbSet<UserCameraLimit> UserCameraLimits => Set<UserCameraLimit>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -98,6 +100,14 @@ public sealed class LittleSisterDbContext(DbContextOptions<LittleSisterDbContext
             // Wiedergabe und Ringspeicher suchen je Kamera nach Zeit
             e.HasIndex(x => new { x.CameraId, x.TimeUtc });
             e.HasOne<Camera>().WithMany().HasForeignKey(x => x.CameraId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<UserCameraLimit>(e =>
+        {
+            e.ToTable("UserCameraLimits");
+            e.HasKey(l => new { l.UserId, l.CameraId });
+            e.HasOne<AppUser>().WithMany().HasForeignKey(l => l.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Camera>().WithMany().HasForeignKey(l => l.CameraId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 

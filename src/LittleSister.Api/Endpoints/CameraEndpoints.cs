@@ -1,6 +1,9 @@
+using System.Security.Claims;
+using System.Text.Json.Serialization;
 using LittleSister.Api.Security;
 using LittleSister.Core.Cameras;
 using LittleSister.Core.Recording;
+using LittleSister.Core.Security;
 using LittleSister.Core.Settings;
 using LittleSister.Core.Storage;
 using LittleSister.Infrastructure;
@@ -67,6 +70,10 @@ internal static class CameraEndpoints
         IReadOnlyList<string>? OnvifObjects = null,
         bool SingleConnection = true)
     {
+        /// <summary>Nur beim Anlegen: Benutzer, die diese Kamera nicht oder ohne Aufnahmen sehen sollen. Nicht Teil der Exportdatei.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<UserLimit>? UserLimits { get; init; }
+
         /// <summary>Gewählter Modus; null bei unbekanntem Wert.</summary>
         public RecordingMode? Mode => RecordingMode is null
             ? RecordingEnabled ? Core.Cameras.RecordingMode.Continuous : Core.Cameras.RecordingMode.Off
@@ -91,6 +98,9 @@ internal static class CameraEndpoints
         /// <summary>Objektarten als gespeicherte Liste.</summary>
         public string AiObjectList => AiObjects is null ? AiDefaults.Objects : string.Join(',', AiObjects.Select(o => o.Trim()).Where(o => o.Length > 0).Distinct());
     }
+
+    /// <summary>Rechte eines Betrachters an der neuen Kamera; Aufnahmen gibt es nur zusammen mit dem Live-Bild.</summary>
+    internal sealed record UserLimit(Guid UserId, bool Live, bool Recordings);
 
     /// <summary>Exportdatei mit Kamera-Konfigurationen; ohne Aufnahmen und Ereignisse, Passwörter nur auf Wunsch (Klartext).</summary>
     /// <param name="Format">Immer <see cref="ExportFormat"/>, damit fremde Dateien erkannt werden.</param>
@@ -120,34 +130,40 @@ internal static class CameraEndpoints
     }
 
     /// <summary>Kamera für die Oberfläche; das Passwort wird nie ausgeliefert, nur ob eines gesetzt ist.</summary>
+    /// <param name="CanViewRecordings">Darf der angemeldete Benutzer die Aufnahmen ansehen?</param>
     internal sealed record CameraDto(
         Guid Id, string Name, string MainStreamUrl, string? SubStreamUrl, string? Username, bool HasPassword,
         string? OnvifAddress, string? Manufacturer, string? Model, bool RecordingEnabled, double QuotaGb, int? MaxRetentionDays,
         int Rotation, string RecordingMode, int PreRollSeconds, int PostRollSeconds, string MotionDetection, int MotionSensitivity,
         string? MotionZones, IReadOnlyList<string> AiObjects, string AiSensitivity, int AiFramesPerSecond, int AiMinOverlapPercent,
-        bool AiUseMainStream, IReadOnlyList<string> OnvifObjects, bool SingleConnection, Guid? GroupId, string TileSize, bool HiddenOnHome, CameraStatusDto Status, StorageUsage Storage);
+        bool AiUseMainStream, IReadOnlyList<string> OnvifObjects, bool SingleConnection, Guid? GroupId, string TileSize, bool HiddenOnHome, CameraStatusDto Status, StorageUsage Storage,
+        bool CanViewRecordings);
 
     internal sealed record TestStreamRequest(string Url, string? Username, string? Password, Guid? CameraId);
 
-    private static async Task<IReadOnlyList<CameraDto>> List(LittleSisterDbContext db, CameraStatusRegistry statuses)
+    private static async Task<IReadOnlyList<CameraDto>> List(
+        ClaimsPrincipal user, CameraAccess access, LittleSisterDbContext db, CameraStatusRegistry statuses)
     {
+        var rights = await access.ForAsync(user);
         var cameras = await db.Cameras.AsNoTracking().OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ToListAsync();
         var usage = await UsageAsync(db, null);
-        return [.. cameras.Select(c => ToDto(c, statuses, usage.GetValueOrDefault(c.Id)))];
+        return [.. cameras.Where(c => rights.CanSee(c.Id)).Select(c => ToDto(c, statuses, usage.GetValueOrDefault(c.Id), rights.CanSeeRecordings(c.Id)))];
     }
 
-    private static async Task<IResult> Get(Guid id, LittleSisterDbContext db, CameraStatusRegistry statuses)
+    private static async Task<IResult> Get(
+        Guid id, ClaimsPrincipal user, CameraAccess access, LittleSisterDbContext db, CameraStatusRegistry statuses)
     {
+        var rights = await access.ForAsync(user);
         var camera = await db.Cameras.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id);
-        if (camera is null)
+        if (camera is null || !rights.CanSee(id))
             return Results.NotFound();
         var usage = await UsageAsync(db, id);
-        return Results.Ok(ToDto(camera, statuses, usage.GetValueOrDefault(id)));
+        return Results.Ok(ToDto(camera, statuses, usage.GetValueOrDefault(id), rights.CanSeeRecordings(id)));
     }
 
     private static async Task<IResult> Create(
         CameraRequest request, LittleSisterDbContext db, CameraCredentialProtector credentials,
-        CameraChanges changes, CameraStatusRegistry statuses, TimeProvider time)
+        CameraChanges changes, CameraStatusRegistry statuses, CameraAccess access, TimeProvider time)
     {
         var (normalized, errors) = Normalize(request);
         if (errors.Count > 0)
@@ -156,7 +172,17 @@ internal static class CameraEndpoints
         var camera = new Camera { CreatedAtUtc = time.GetUtcNow(), SortOrder = await NextSortOrderAsync(db) };
         Apply(camera, normalized, credentials, keepPasswordIfNull: false);
         db.Cameras.Add(camera);
+        // Zusammen mit der Kamera speichern, damit sie nie kurz für alle sichtbar ist
+        var limits = (request.UserLimits ?? []).Where(l => !(l.Live && l.Recordings)).DistinctBy(l => l.UserId).ToList();
+        if (limits.Count > 0)
+        {
+            var users = (await db.Users.Select(u => u.Id).ToListAsync()).ToHashSet();
+            db.UserCameraLimits.AddRange(limits.Where(l => users.Contains(l.UserId))
+                .Select(l => new UserCameraLimit { UserId = l.UserId, CameraId = camera.Id, Live = l.Live }));
+        }
         await db.SaveChangesAsync();
+        if (limits.Count > 0)
+            await access.ReloadAsync();
 
         changes.Notify();
         return Results.Created($"/api/cameras/{camera.Id}", ToDto(camera, statuses, null));
@@ -437,7 +463,7 @@ internal static class CameraEndpoints
         camera.Rotation = r.Rotation;
     }
 
-    private static CameraDto ToDto(Camera c, CameraStatusRegistry statuses, StorageUsage? usage)
+    private static CameraDto ToDto(Camera c, CameraStatusRegistry statuses, StorageUsage? usage, bool canViewRecordings = true)
     {
         var s = statuses.Get(c.Id);
         return new CameraDto(
@@ -447,12 +473,13 @@ internal static class CameraEndpoints
             AiDefaults.ParseObjects(c.AiObjects), c.AiSensitivity.ToString(), c.AiFramesPerSecond, c.AiMinOverlapPercent, c.AiUseMainStream,
             Core.Cameras.OnvifObjects.Parse(c.OnvifObjects), c.SingleConnection, c.GroupId, c.TileSize.ToString(), c.HiddenOnHome,
             CameraStatusDto.From(c.RecordingEnabled ? s : s with { State = CameraState.Idle }),
-            usage is null ? new StorageUsage(0, 0, null, null, null) : usage with
+            usage is null || !canViewRecordings ? new StorageUsage(0, 0, null, null, null) : usage with
             {
                 EstimatedDays = usage.OldestUtc is { } from && usage.NewestUtc is { } to
                     ? RetentionPolicy.EstimateDays(usage.UsedBytes, to - from, c.QuotaBytes)
                     : null,
-            });
+            },
+            canViewRecordings);
     }
 
     /// <summary>Speicherbelegung je Kamera per SQL-Aggregation (ohne alle Segmente zu laden).</summary>

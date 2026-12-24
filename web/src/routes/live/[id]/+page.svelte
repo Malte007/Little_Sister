@@ -42,7 +42,7 @@
 	</div>
 	<div class="controls">
 		<StatusPill state={camera.recordingEnabled ? status.state : 'Idle'} motion={status.motion} />
-		{#if !liveUsable}
+		{#if !liveUsable && camera.canViewRecordings}
 			<a class="button secondary" href="/recordings?cameras={camera.id}">{t('nav.recordings')}</a>
 		{/if}
 	</div>
@@ -102,10 +102,12 @@
 						onclick={() => (hd = !hd)}
 					/>
 				{/if}
-				<span class="divider" aria-hidden="true"></span>
-				<a class="button tool" href="/recordings?cameras={camera.id}">
-					<Icon name="clock" />{t('nav.recordings')}
-				</a>
+				{#if camera.canViewRecordings}
+					<span class="divider" aria-hidden="true"></span>
+					<a class="button tool" href="/recordings?cameras={camera.id}">
+						<Icon name="clock" />{t('nav.recordings')}
+					</a>
+				{/if}
 			</div>
 			{#if canFullscreen}
 				<button

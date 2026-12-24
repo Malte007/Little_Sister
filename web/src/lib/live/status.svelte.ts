@@ -1,5 +1,6 @@
 // Kamerastatus live per SignalR; ohne Verbindung gelten die zuletzt geladenen Daten.
 import { HubConnectionBuilder, LogLevel, type HubConnection } from '@microsoft/signalr';
+import { invalidateAll } from '$app/navigation';
 import type { AiLiveFrame, Camera, CameraStatus } from '#lib/api.js';
 
 const statuses = $state<Record<string, CameraStatus | null>>({});
@@ -72,6 +73,8 @@ export function connectStatus() {
 	connection.on('detections', (id: string, frame: AiLiveFrame) => {
 		aiListeners.get(id)?.forEach((_, listener) => listener(frame));
 	});
+	// Kamerarechte geändert: neu laden, damit entzogene Kameras samt laufendem Live-Bild verschwinden
+	connection.on('access', () => void invalidateAll());
 	// Nach einem Abbruch hat der Server die Anmeldungen vergessen
 	connection.onreconnected(resendWatches);
 	connection.start().then(resendWatches, () => {

@@ -2,8 +2,9 @@
 	import { invalidate } from '$app/navigation';
 	import { flip } from 'svelte/animate';
 	import { fade, slide } from 'svelte/transition';
-	import { api, ApiError } from '#lib/api.js';
+	import { api, ApiError, type CameraLimit, type UserInfo } from '#lib/api.js';
 	import Field from '#lib/components/Field.svelte';
+	import RightsTable, { type RightsMap } from '#lib/components/RightsTable.svelte';
 	import { i18n, t, tError } from '#lib/i18n/index.svelte.js';
 	import type { PageProps } from './$types';
 
@@ -14,6 +15,46 @@
 	let errors = $state<Record<string, string>>({});
 	let error = $state<string>();
 	let busy = $state(false);
+
+	// Kamerarechte: beim Anlegen und im aufgeklappten Eintrag, jeweils erst mit „Speichern“ gültig
+	let newRights = $state<RightsMap>({});
+	let editing = $state<string>();
+	let editRights = $state<RightsMap>({});
+
+	const toLimits = (rights: RightsMap): CameraLimit[] =>
+		Object.entries(rights)
+			.filter(([, r]) => !(r.live && r.recordings))
+			.map(([cameraId, r]) => ({ cameraId, live: r.live, recordings: r.recordings }));
+
+	function toggleEdit(user: UserInfo) {
+		editing = editing === user.id ? undefined : user.id;
+		editRights = Object.fromEntries(
+			user.limits.map((l) => [l.cameraId, { live: l.live, recordings: l.recordings }])
+		);
+	}
+
+	async function saveEdit(id: string) {
+		busy = true;
+		error = undefined;
+		try {
+			await api(`/api/users/${id}/cameras`, { method: 'PUT', body: toLimits(editRights) });
+			editing = undefined;
+			await reload();
+		} catch (e) {
+			error = e instanceof ApiError ? tError(e.code) : t('errors.network');
+		} finally {
+			busy = false;
+		}
+	}
+
+	/** Kurzfassung der Freigaben für die Liste, z. B. „2 von 3 Kameras“ */
+	function cameraSummary(user: UserInfo): string {
+		const total = data.cameras.length;
+		const count = total - user.limits.filter((l) => !l.live).length;
+		return user.role === 'Admin' || count === total
+			? t('users.seesAll')
+			: t('users.seesSome', { count, total });
+	}
 
 	const dateFormat = $derived(new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }));
 
@@ -27,9 +68,10 @@
 		errors = {};
 		error = undefined;
 		try {
-			await api('/api/users', { method: 'POST', body: form });
+			await api('/api/users', { method: 'POST', body: { ...form, limits: toLimits(newRights) } });
 			form.userName = '';
 			form.password = '';
+			newRights = {};
 			showForm = false;
 			await reload();
 		} catch (e) {
@@ -57,10 +99,7 @@
 </script>
 
 <div class="head">
-	<div>
-		<h1>{t('users.title')}</h1>
-		<p class="muted">{t('users.subtitle')}</p>
-	</div>
+	<h1>{t('users.title')}</h1>
 	<button onclick={() => (showForm = !showForm)}
 		>{showForm ? t('common.cancel') : t('users.add')}</button
 	>
@@ -94,6 +133,18 @@
 				<option value="Admin">{t('roles.Admin')}</option>
 			</select>
 		</div>
+		{#if form.role === 'Viewer' && data.cameras.length > 0}
+			<div class="field">
+				<h2>{t('users.camerasTitle')}</h2>
+				<RightsTable
+					rows={data.cameras}
+					bind:rights={newRights}
+					label={t('rights.camera')}
+					allLabel={t('users.allCameras')}
+				/>
+				<p class="muted small hint">{t('rights.hint')}</p>
+			</div>
+		{/if}
 		<button type="submit" disabled={busy}>{t('common.save')}</button>
 	</form>
 {/if}
@@ -101,19 +152,42 @@
 <ul class="card list">
 	{#each data.users as user (user.id)}
 		<li animate:flip={{ duration: 250 }} transition:fade={{ duration: 200 }}>
-			<div>
+			<div class="who">
 				<strong>{user.userName}</strong>
 				{#if user.id === data.user?.id}<span class="badge">{t('users.you')}</span>{/if}
 				{#if user.lockedOut}<span class="badge warn">{t('users.lockedOut')}</span>{/if}
 				<div class="muted small">
-					{t(`roles.${user.role}`)} · {t('users.createdAt')}
+					{t(`roles.${user.role}`)} · {cameraSummary(user)} · {t('users.createdAt')}
 					{dateFormat.format(new Date(user.createdAtUtc))}
 				</div>
 			</div>
-			{#if user.id !== data.user?.id}
-				<button class="danger" onclick={() => remove(user.id, user.userName)}
-					>{t('common.delete')}</button
-				>
+			<div class="actions">
+				{#if user.role === 'Viewer' && data.cameras.length > 0}
+					<button
+						class="secondary"
+						aria-expanded={editing === user.id}
+						onclick={() => toggleEdit(user)}
+						>{editing === user.id ? t('common.close') : t('users.edit')}</button
+					>
+				{/if}
+				{#if user.id !== data.user?.id}
+					<button class="danger" onclick={() => remove(user.id, user.userName)}
+						>{t('common.delete')}</button
+					>
+				{/if}
+			</div>
+			{#if editing === user.id}
+				<div class="edit" transition:slide={{ duration: 200 }}>
+					<h2>{t('users.camerasTitle')}</h2>
+					<RightsTable
+						rows={data.cameras}
+						bind:rights={editRights}
+						label={t('rights.camera')}
+						allLabel={t('users.allCameras')}
+					/>
+					<p class="muted small hint">{t('rights.hint')}</p>
+					<button disabled={busy} onclick={() => saveEdit(user.id)}>{t('common.save')}</button>
+				</div>
 			{/if}
 		</li>
 	{/each}
@@ -123,7 +197,7 @@
 	.head {
 		display: flex;
 		justify-content: space-between;
-		align-items: flex-start;
+		align-items: center;
 		gap: 1rem;
 		margin-bottom: 1.5rem;
 		flex-wrap: wrap;
@@ -140,8 +214,15 @@
 		margin: 0;
 		padding: 0.5rem 0;
 	}
+	h1 {
+		margin: 0;
+	}
+	h2 {
+		font-size: 1.05rem;
+	}
 	li {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
 		align-items: center;
 		gap: 1rem;
@@ -150,7 +231,26 @@
 	li + li {
 		border-top: 1px solid var(--border);
 	}
-	li button {
+	.who {
+		flex: 1 1 14rem;
+		min-width: 0;
+	}
+	.actions {
+		display: flex;
+		gap: 0.5rem;
+	}
+	.edit {
+		flex: 1 1 100%;
+		max-width: 40rem;
+		padding: 1.25rem;
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		background: var(--bg);
+	}
+	.hint {
+		margin: 0.6rem 0 1rem;
+	}
+	.actions button {
 		padding: 0.4rem 0.9rem;
 	}
 	.small {
