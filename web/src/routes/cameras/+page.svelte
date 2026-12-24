@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { flip } from 'svelte/animate';
-	import { fade, fly } from 'svelte/transition';
+	import { fade } from 'svelte/transition';
 	import { invalidate } from '$app/navigation';
 	import { api, ApiError } from '#lib/api.js';
 	import { importCameras, type ImportedCamera } from '#lib/cameraTransfer.js';
@@ -9,12 +8,22 @@
 	import CameraExport from '#lib/components/CameraExport.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import StorageBar from '#lib/components/StorageBar.svelte';
+	import Switch from '#lib/components/Switch.svelte';
+	import Tabs from '#lib/components/Tabs.svelte';
 	import { formatBytes } from '#lib/format.js';
 	import { i18n, t, tError } from '#lib/i18n/index.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const isAdmin = $derived(data.user?.roles.includes('Admin') ?? false);
+
+	type Tab = 'cameras' | 'storage' | 'transfer';
+	let tab = $state<Tab>('cameras');
+	const tabs = $derived<{ value: Tab; label: string }[]>([
+		{ value: 'cameras', label: t('cameras.title') },
+		{ value: 'storage', label: t('cameras.tabStorage') },
+		...(isAdmin ? [{ value: 'transfer' as const, label: t('cameras.tabTransfer') }] : [])
+	]);
 
 	// Status kommt live per SignalR; Speicherbelegung alle 30 s auffrischen
 	onMount(() => {
@@ -96,35 +105,99 @@
 	const used = $derived(total - (data.storage.freeBytes ?? 0));
 </script>
 
-<div class="head">
-	<div>
+<div class="page">
+	<div class="head">
 		<h1>{t('cameras.title')}</h1>
-		<p class="muted">{t('cameras.subtitle')}</p>
+		{#if isAdmin}<a class="button" href="/cameras/new">{t('cameras.add')}</a>{/if}
 	</div>
-	{#if isAdmin}<a class="button" href="/cameras/new">{t('cameras.add')}</a>{/if}
-</div>
 
-{#if data.cameras.length === 0}
-	<p class="card empty muted">{t('cameras.empty')}</p>
-{:else}
-	<div class="grid">
-		{#each data.cameras as camera, i (camera.id)}
-			<div animate:flip={{ duration: 250 }} in:fly={{ y: 12, delay: i * 40, duration: 350 }}>
-				<CameraCard {camera} editable={isAdmin} />
+	<Tabs bind:value={tab} {tabs} />
+
+	{#if tab === 'cameras'}
+		{#if data.cameras.length === 0}
+			<p class="card empty muted">{t('cameras.empty')}</p>
+		{:else}
+			<div class="card parts">
+				{#each data.cameras as camera (camera.id)}
+					<div class="part"><CameraCard {camera} row editable={isAdmin} /></div>
+				{/each}
 			</div>
-		{/each}
-	</div>
-{/if}
-
-{#if isAdmin}
-	<section class="card transfer">
-		<h2>{t('cameras.transferTitle')}</h2>
-		<p class="muted small">{t('cameras.transferHint')}</p>
-		<div class="transfer-grid">
-			{#if data.cameras.length > 0}
-				<CameraExport name="kameras" />
+		{/if}
+	{:else if tab === 'storage'}
+		<form class="card parts" novalidate onsubmit={saveStorage} oninput={() => (saved = false)}>
+			{#if data.storage.totalBytes}
+				<div class="part">
+					<h2>{t('storage.used')}</h2>
+					<StorageBar
+						value={used}
+						max={total}
+						label={t('storage.free', {
+							free: formatBytes(data.storage.freeBytes, i18n.language),
+							total: formatBytes(total, i18n.language)
+						})}
+					/>
+				</div>
 			{/if}
-			<div>
+			{#if isAdmin}
+				<div class="part">
+					<Field
+						heading
+						label={t('storage.path')}
+						bind:value={recordingsPath}
+						spellcheck="false"
+						hint={pathChanged ? t('storage.pathChangeHint') : undefined}
+						error={errors.recordingsPath}
+					/>
+				</div>
+				<div class="part">
+					<Field
+						heading
+						label={t('storage.minFree')}
+						unit="GB"
+						type="number"
+						min="0"
+						step="1"
+						bind:value={minFree}
+						hint={t('storage.minFreeHint')}
+						error={errors.minFreeGb}
+					/>
+				</div>
+				<div class="part">
+					<h2>{t('storage.timeline')}</h2>
+					<div class="rows">
+						<Switch
+							label={t('storage.thumbnails')}
+							bind:checked={thumbnails}
+							info={t('storage.thumbnailsHint')}
+						/>
+					</div>
+				</div>
+				<div class="part">
+					{#if errors.general}<div class="alert" role="alert">{errors.general}</div>{/if}
+					<div class="save">
+						<button type="submit">{t('common.save')}</button>
+						<span class="saved" role="status">{saved ? t('storage.saved') : ''}</span>
+					</div>
+				</div>
+			{:else}
+				<div class="part">
+					<h2>{t('storage.path')}</h2>
+					<code>{data.storage.recordingsPath}</code>
+				</div>
+			{/if}
+		</form>
+	{:else}
+		<div class="card parts">
+			{#if data.cameras.length > 0}
+				<div class="part">
+					<h2>{t('cameras.exportAllTitle')}</h2>
+					<p class="muted small">{t('cameras.exportAllHint')}</p>
+					<CameraExport name="kameras" />
+				</div>
+			{/if}
+			<div class="part">
+				<h2>{t('cameras.importTitle')}</h2>
+				<p class="muted small">{t('cameras.importHint')}</p>
 				<input
 					bind:this={importInput}
 					type="file"
@@ -134,113 +207,54 @@
 				/>
 				<button class="secondary" onclick={() => importInput?.click()}>{t('cameras.import')}</button
 				>
+				{#if importError}<div class="alert result" role="alert">{importError}</div>{/if}
+				{#if imported}
+					<div class="result" transition:fade>
+						<p>{t('cameras.importDone', { count: imported.length })}</p>
+						<ul>
+							{#each imported as camera (camera.id)}
+								<li>
+									<a href="/cameras/{camera.id}">{camera.name}</a>
+									{#if camera.needsPassword}<span class="needs"
+											>{t('cameras.importNeedsPassword')}</span
+										>{/if}
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
 			</div>
 		</div>
-		{#if importError}<div class="alert">{importError}</div>{/if}
-		{#if imported}
-			<div class="imported" transition:fade>
-				<p>{t('cameras.importDone', { count: imported.length })}</p>
-				<ul>
-					{#each imported as camera (camera.id)}
-						<li>
-							<a href="/cameras/{camera.id}">{camera.name}</a>
-							{#if camera.needsPassword}<span class="needs">{t('cameras.importNeedsPassword')}</span
-								>{/if}
-						</li>
-					{/each}
-				</ul>
-			</div>
-		{/if}
-	</section>
-{/if}
-
-<section class="card storage">
-	<h2>{t('storage.title')}</h2>
-	{#if data.storage.totalBytes}
-		<StorageBar
-			value={used}
-			max={total}
-			label={t('storage.free', {
-				free: formatBytes(data.storage.freeBytes, i18n.language),
-				total: formatBytes(total, i18n.language)
-			})}
-		/>
 	{/if}
-
-	{#if isAdmin}
-		<form class="settings" onsubmit={saveStorage}>
-			{#if errors.general}<div class="alert">{errors.general}</div>{/if}
-			<Field
-				label={t('storage.path')}
-				bind:value={recordingsPath}
-				spellcheck="false"
-				hint={pathChanged ? t('storage.pathChangeHint') : t('storage.pathHint')}
-				error={errors.recordingsPath}
-			/>
-			<Field
-				label={t('storage.minFree')}
-				type="number"
-				min="0"
-				step="1"
-				bind:value={minFree}
-				hint={t('storage.minFreeHint')}
-				error={errors.minFreeGb}
-			/>
-			<label class="toggle">
-				<input type="checkbox" bind:checked={thumbnails} />
-				<span>
-					<strong>{t('storage.thumbnails')}</strong>
-					<span class="muted small">{t('storage.thumbnailsHint')}</span>
-				</span>
-			</label>
-			<div class="save">
-				<button type="submit" class="secondary">{t('common.save')}</button>
-				{#if saved}<span class="saved" transition:fade>{t('storage.saved')}</span>{/if}
-			</div>
-		</form>
-	{:else}
-		<p class="muted small">{t('storage.path')}: <code>{data.storage.recordingsPath}</code></p>
-	{/if}
-</section>
+</div>
 
 <style>
+	.page {
+		max-width: 42.5rem;
+	}
+	h1 {
+		margin: 0;
+		font-size: 1.8rem;
+	}
 	.head {
 		display: flex;
 		justify-content: space-between;
-		align-items: flex-start;
-		gap: 1rem;
+		align-items: center;
+		gap: 0.75rem 1rem;
 		flex-wrap: wrap;
-		margin-bottom: 1.5rem;
-	}
-	.grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-		gap: 1rem;
 	}
 	.empty {
 		text-align: center;
 		padding: 2.5rem;
 	}
-	.transfer {
-		margin-top: 2rem;
-		padding: 1.5rem;
+	.result {
+		margin: 1rem 0 0;
 	}
-	.transfer h2 {
-		font-size: 1.1rem;
-		margin-bottom: 0.25rem;
+	.result p {
+		margin-bottom: 0.5rem;
 	}
-	.transfer-grid {
-		display: flex;
-		gap: 2rem;
-		flex-wrap: wrap;
-		align-items: flex-end;
-		margin-top: 1rem;
-	}
-	.imported {
-		margin-top: 1rem;
-	}
-	.imported ul {
-		margin: 0.5rem 0 0;
+	.result ul {
+		margin: 0;
 		padding-left: 1.25rem;
 	}
 	.needs {
@@ -248,41 +262,9 @@
 		font-size: 0.8rem;
 		color: var(--danger);
 	}
-	.storage {
-		margin-top: 2rem;
-		padding: 1.5rem;
-	}
-	.storage h2 {
-		font-size: 1.1rem;
-		margin-bottom: 1rem;
-	}
-	.small {
-		font-size: 0.8rem;
-	}
 	code {
-		font-size: 0.8rem;
-	}
-	.settings {
-		margin-top: 1.5rem;
-		max-width: 36rem;
-	}
-	.toggle {
-		display: flex;
-		gap: 0.75rem;
-		align-items: flex-start;
-		font-weight: 400;
-		margin-bottom: 1.25rem;
-		padding: 0.9rem 1rem;
-		border: 1px solid var(--border);
-		border-radius: 10px;
-		cursor: pointer;
-	}
-	.toggle input {
-		margin-top: 0.25rem;
-	}
-	.toggle span {
-		display: flex;
-		flex-direction: column;
+		font-size: 0.875rem;
+		overflow-wrap: anywhere;
 	}
 	.save {
 		display: flex;

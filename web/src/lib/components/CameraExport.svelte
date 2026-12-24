@@ -4,6 +4,7 @@
 	import { ApiError } from '#lib/api.js';
 	import { exportCameras, exportFileName } from '#lib/cameraTransfer.js';
 	import { t, tError } from '#lib/i18n/index.svelte.js';
+	import Switch from './Switch.svelte';
 
 	let { ids, name }: { ids?: string[]; name: string } = $props();
 
@@ -25,10 +26,9 @@
 </script>
 
 <div class="export">
-	<label class="check">
-		<input type="checkbox" bind:checked={includePasswords} />
-		<span>{t('cameras.exportPasswords')}</span>
-	</label>
+	<div class="rows">
+		<Switch label={t('cameras.exportPasswords')} bind:checked={includePasswords} />
+	</div>
 	{#if includePasswords}
 		<p class="warning" transition:slide={{ duration: 180 }}>
 			{t('cameras.exportPasswordsWarning')}
@@ -41,13 +41,8 @@
 </div>
 
 <style>
-	.check {
-		display: flex;
-		gap: 0.5rem;
-		align-items: center;
-		font-weight: 400;
+	.rows {
 		margin-bottom: 0.75rem;
-		cursor: pointer;
 	}
 	.warning {
 		font-size: 0.85rem;

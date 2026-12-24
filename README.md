@@ -312,7 +312,7 @@ Tipp fürs Handy: Öffne Little Sister im Browser und wähle im Browser-Menü **
 
 Little Sister startet go2rtc selbst und hält dessen Streams mit den Kameras in Sync. Die go2rtc-API lauscht nur auf `127.0.0.1` und ist mit einem Passwort geschützt, das bei jedem Start neu entsteht (dafür ist go2rtc ab 1.9.12 nötig; Skript und Docker-Image bringen 1.9.14 mit). Nur die benötigten go2rtc-Module sind aktiv, Befehlsquellen wie `exec:` lassen sich über die API nicht anlegen. Der Browser bekommt Bilder ausschließlich über die angemeldete Little-Sister-API. Für WebRTC (Latenz unter einer Sekunde) muss Port **8555 TCP und UDP** erreichbar sein, sonst fällt der Player auf MSE zurück (etwas mehr Verzögerung). Fehlt go2rtc, ist nur die Live-Ansicht aus; die Aufnahme läuft weiter.
 
-**Nur eine Verbindung zur Kamera:** Little Sister holt das Bild jeder Kamera nur einmal ab und verteilt es selbst an Aufnahme, Live-Bild, Bewegungs- und KI-Erkennung. Das schont die Kamera und ihr Netzwerk, und Kameras, die nur einen Zugriff gleichzeitig erlauben, funktionieren damit überhaupt erst. Die Einstellung ist ab Werk an und steht beim Bearbeiten einer Kamera ganz unten unter **Erweiterte Einstellungen**.
+**Nur eine Verbindung zur Kamera:** Little Sister holt das Bild jeder Kamera nur einmal ab und verteilt es selbst an Aufnahme, Live-Bild, Bewegungs- und KI-Erkennung. Das schont die Kamera und ihr Netzwerk, und Kameras, die nur einen Zugriff gleichzeitig erlauben, funktionieren damit überhaupt erst. Die Einstellung ist ab Werk an und steht beim Bearbeiten einer Kamera im Reiter **Kamera** ganz unten unter **Erweitert**.
 
 <details>
 <summary>Wann sollte ich „Nur eine Verbindung zur Kamera“ ausschalten?</summary>
@@ -358,12 +358,12 @@ Unter **Aufnahmen** zeigt die Zeitleiste je Kamera und Tag, wann aufgenommen wur
 
 ### Aufnahme bei Bewegung
 
-Je Kamera unter **Einstellungen → Kameras → Bearbeiten**: Aufnahmeart **Dauerhaft**, **Bei Bewegung** oder **Aus**. Bewegung wird auf zwei Arten erkannt:
+Je Kamera unter **Einstellungen → Kameras → Bearbeiten → Aufnahme**: **Dauerhaft**, **Bei Bewegung** oder **Aus**. Bewegung wird auf zwei Arten erkannt:
 
 | Erkennung | Wie | Voraussetzung |
 | --- | --- | --- |
-| **Im Bild** (Standard) | ffmpeg dekodiert den Substream (5 Bilder/s, 80×60 Graustufen); Little Sister zählt Pixel, die deutlich vom gleitenden Hintergrund abweichen. Regler **Empfindlichkeit**: 1 = 10 % des Bildes, 50 ≈ 1,4 %, 100 = 0,2 %. Nach 3 s Ruhe endet die Bewegung; ändert sich fast das ganze Bild (Licht, Nachtsicht), zählt das nicht. | jede Kamera; Substream empfohlen. CPU: ca. 3 % eines Kerns bei 640×360, 6 % bei 1280×720 |
-| **Von der Kamera (ONVIF)** | Die Kamera meldet Bewegung per ONVIF-Ereignis. | ONVIF-Adresse (`http://IP:Port`) und eingeschaltete Erkennung in der Kamera; viele günstige Kameras können das nur teilweise |
+| **Im Bild** (Standard) | ffmpeg dekodiert den Substream (5 Bilder/s, 80×60 Graustufen); Little Sister zählt Pixel, die deutlich vom gleitenden Hintergrund abweichen. Regler unter **Empfindlichkeit**: 1 = 10 % des Bildes, 50 ≈ 1,4 %, 100 = 0,2 %. Nach 3 s Ruhe endet die Bewegung; ändert sich fast das ganze Bild (Licht, Nachtsicht), zählt das nicht. | jede Kamera; Substream empfohlen. CPU: ca. 3 % eines Kerns bei 640×360, 6 % bei 1280×720 |
+| **Von der Kamera** | Die Kamera meldet Bewegung per ONVIF-Ereignis. | ONVIF-Adresse (`http://IP:Port`) und eingeschaltete Erkennung in der Kamera; viele günstige Kameras können das nur teilweise |
 
 
 Mit **Nur in bestimmten Bereichen erkennen** wird das Standbild in 16×12 Felder geteilt; per Klicken und Ziehen markierte Felder werden überwacht, der Rest (Straße, Baum, Nachbargrundstück) ignoriert.
@@ -384,12 +384,12 @@ Manche Kameras erkennen selbst, ob eine Person, ein Auto oder ein Tier im Bild i
 So richtest du es ein:
 
 1. In der App oder Weboberfläche der Kamera die gewünschte Erkennung einschalten (z. B. „Person“).
-2. In Little Sister unter **Einstellungen → Kameras** bei der Kamera **Bearbeiten** wählen.
-3. Aufnahme **Bei Bewegung** und Erkennungsart **Von der Kamera (ONVIF)** wählen; die ONVIF-Adresse muss eingetragen sein.
-4. Little Sister fragt jetzt kurz bei der Kamera nach, was sie erkennen kann. Nach ein paar Sekunden erscheint **Nur bei diesen Objekten (Erkennung der Kamera)**.
-5. Ankreuzen, wobei aufgenommen werden soll, z. B. **Personen**, und **Speichern**.
+2. In Little Sister unter **Einstellungen → Kameras** bei der Kamera **Bearbeiten** wählen und den Reiter **Aufnahme** öffnen.
+3. **Bei Bewegung** und darunter **Von der Kamera** wählen; die ONVIF-Adresse muss eingetragen sein.
+4. Little Sister fragt jetzt kurz bei der Kamera nach, was sie erkennen kann. Nach ein paar Sekunden erscheint **Auslösen bei**.
+5. Einschalten, wobei aufgenommen werden soll, z. B. **Personen**, und **Speichern**.
 
-| Angekreuzt | Aufnahme startet |
+| Eingeschaltet | Aufnahme startet |
 | --- | --- |
 | nichts | bei jeder Bewegung, die die Kamera meldet (wie bisher) |
 | z. B. **Personen** | nur, wenn die Kamera eine Person erkennt; reine Bewegung zählt dann nicht mehr |
@@ -415,7 +415,7 @@ Die normale Bewegungserkennung startet bei jeder Veränderung im Bild eine Aufna
 1. Im Menü **Einstellungen → KI-Erkennung** öffnen.
 2. Unter **Modell** den empfohlenen Eintrag **Ausgewogen** auswählen und **Herunterladen** klicken. Das Modell ist die Datei, mit der die KI Dinge erkennt; sie wird einmal geladen (rund 40 MB).
 3. **KI-Erkennung einschalten** klicken. Oben steht dann „Bereit“.
-4. Unter **Einstellungen → Kameras** bei der gewünschten Kamera **Bearbeiten** wählen: Aufnahme **Bei Bewegung**, Erkennungsart **KI-Erkennung**, ankreuzen, was erkannt werden soll, und **Speichern**.
+4. Unter **Einstellungen → Kameras** bei der gewünschten Kamera **Bearbeiten** wählen und den Reiter **Aufnahme** öffnen: **Bei Bewegung**, darunter **Mit KI**, einschalten, was erkannt werden soll, und **Speichern**.
 
 Fertig. Im Live-Bild dieser Kamera erscheinen jetzt Rahmen um erkannte Personen, Fahrzeuge und Tiere.
 
@@ -591,7 +591,7 @@ Little Sister fragt beim Start `GET /v2/models/<Name>` ab und erkennt an Ein- un
 
 ### Kamera-Konfiguration exportieren und importieren
 
-Admins sichern Kameras unter **Einstellungen → Kameras → Alle Kameras exportieren** (oder einzeln beim Bearbeiten) als JSON und spielen sie über **Datei importieren …** wieder ein. Enthalten sind alle Einstellungen samt Erkennungsbereichen, aber keine Aufnahmen. Passwörter nur mit Haken **Passwörter mitexportieren**, dann im **Klartext** – die Datei also wie ein Passwort behandeln. Der Import legt immer neue Kameras an (bei gleichem Namen mit „(2)“ usw.); ist eine Kamera ungültig, wird keine angelegt.
+Admins sichern Kameras unter **Einstellungen → Kameras → Export/Import** mit **Alle Kameras exportieren** als JSON (oder einzeln beim Bearbeiten im Reiter **Verwalten**) und spielen sie dort über **Datei auswählen** wieder ein. Enthalten sind alle Einstellungen samt Erkennungsbereichen, aber keine Aufnahmen. Passwörter nur mit dem Schalter **Passwörter mitexportieren**, dann im **Klartext** – die Datei also wie ein Passwort behandeln. Der Import legt immer neue Kameras an (bei gleichem Namen mit „(2)“ usw.); ist eine Kamera ungültig, wird keine angelegt.
 
 ### Ablage der Aufnahmen
 
@@ -603,7 +603,7 @@ recordings/<kamera-id>/.buffer/                   Zwischenspeicher für den Vorl
 recordings/.little-sister                         Kennung des Aufnahmeordners, nicht löschen
 ```
 
-Segmente sind fragmentierte MP4-Dateien und lassen sich mit jedem Player öffnen. Beim Start liest Little Sister Segmente nach diesem Schema ein, die in der Datenbank fehlen (z. B. nach einer wiederhergestellten Datenbank); danach greift der Ringspeicher wie gewohnt. Alle Aufnahmen einer Kamera löscht ein Admin unter **Einstellungen → Kameras → Kamera bearbeiten → Aufnahmen → Alle Aufnahmen löschen** (Bestätigung durch Eintippen des Kameranamens).
+Segmente sind fragmentierte MP4-Dateien und lassen sich mit jedem Player öffnen. Beim Start liest Little Sister Segmente nach diesem Schema ein, die in der Datenbank fehlen (z. B. nach einer wiederhergestellten Datenbank); danach greift der Ringspeicher wie gewohnt. Alle Aufnahmen einer Kamera löscht ein Admin unter **Einstellungen → Kameras → Bearbeiten → Verwalten → Aufnahmen löschen** (Bestätigung durch Eintippen des Kameranamens).
 
 ### Aufnahmeordner auf Netzfreigabe oder eigener Platte
 
