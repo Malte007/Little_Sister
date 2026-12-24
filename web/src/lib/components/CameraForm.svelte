@@ -17,7 +17,7 @@
 	import { t, tError } from '#lib/i18n/index.svelte.js';
 	import Field from './Field.svelte';
 	import Fold from './Fold.svelte';
-	import HelpButton from './HelpButton.svelte';
+	import Heading from './Heading.svelte';
 	import MotionZoneEditor from './MotionZoneEditor.svelte';
 	import RightsTable, { type RightsMap } from './RightsTable.svelte';
 	import Segments from './Segments.svelte';
@@ -121,6 +121,14 @@
 			checkingGroups = false;
 			clearTimeout(timer);
 		};
+	});
+
+	// Adresse eingeklappt, sie kommt meist aus der Kamerasuche; offen, wenn sie fehlt oder abgelehnt wurde
+	let onvifOpen = $state(false);
+	$effect(() => {
+		if (form.motionDetection !== 'Onvif') return;
+		if (errors.onvifAddress || errors.recordingMode || untrack(() => !form.onvifAddress.trim()))
+			onvifOpen = true;
 	});
 
 	function toggleOnvifGroup(group: string, on: boolean) {
@@ -283,7 +291,6 @@
 		value,
 		label: t(`cameras.aiLevel.${value}`)
 	}));
-	let rotationHelp = $state(false);
 
 	// Felder außerhalb des ersten Reiters, um bei einem Fehler dorthin zu wechseln
 	const storageFields = ['quotaGb', 'maxRetentionDays'];
@@ -417,13 +424,7 @@
 		</div>
 
 		<div class="part">
-			<div class="title">
-				<h2>{t('cameras.rotation')}</h2>
-				<HelpButton about={t('cameras.rotation')} bind:open={rotationHelp} />
-			</div>
-			{#if rotationHelp}
-				<p class="info" transition:slide={{ duration: 180 }}>{t('cameras.rotationHint')}</p>
-			{/if}
+			<Heading title={t('cameras.rotation')} info={t('cameras.rotationHint')} />
 			<Segments label={t('cameras.rotation')} bind:value={form.rotation} options={rotations} />
 		</div>
 
@@ -480,14 +481,16 @@
 
 			{#if form.motionDetection === 'Onvif'}
 				<div class="part">
-					<Field
-						label={t('cameras.onvifAddress')}
-						bind:value={form.onvifAddress}
-						placeholder="http://192.168.1.20:8080"
-						info={t('cameras.onvifAddressHint')}
-						spellcheck="false"
-						error={errors.onvifAddress ?? errors.recordingMode}
-					/>
+					<Fold title={t('cameras.onvifAddress')} value={form.onvifAddress} bind:open={onvifOpen}>
+						<Field
+							label={t('cameras.onvifAddress')}
+							bind:value={form.onvifAddress}
+							placeholder="http://192.168.1.20:8080"
+							info={t('cameras.onvifAddressHint')}
+							spellcheck="false"
+							error={errors.onvifAddress ?? errors.recordingMode}
+						/>
+					</Fold>
 				</div>
 				{#if onvifGroups.length > 0}
 					<div class="part">
@@ -731,16 +734,6 @@
 	}
 	.field {
 		margin-bottom: 1.1rem;
-	}
-	.title {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin-bottom: 0.75rem;
-	}
-	.title h2 {
-		margin: 0;
-		font-size: 1.15rem;
 	}
 	.hint,
 	.result {

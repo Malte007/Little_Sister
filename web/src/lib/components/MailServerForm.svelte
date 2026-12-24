@@ -5,6 +5,7 @@
 	import { api, ApiError, type MailServer } from '#lib/api.js';
 	import { t, tError } from '#lib/i18n/index.svelte.js';
 	import Field from './Field.svelte';
+	import Switch from './Switch.svelte';
 
 	let { server }: { server: MailServer } = $props();
 
@@ -61,22 +62,21 @@
 </script>
 
 <form
+	class="card parts"
 	onsubmit={(e) => {
 		e.preventDefault();
 		void send(false);
 	}}
 	oninput={() => (message = '')}
 >
-	<div class="card">
-		<label class="switch only">
-			<input type="checkbox" bind:checked={form.enabled} />
-			<strong>{t('mail.send')}</strong>
-		</label>
+	<div class="part">
+		<h2>{t('mail.send')}</h2>
+		<div class="rows"><Switch label={t('mail.sendOn')} bind:checked={form.enabled} /></div>
 	</div>
 
-	<div class="card">
+	<div class="part">
 		<h2>{t('mail.server')}</h2>
-		<div class="two">
+		<div class="two server">
 			<Field
 				label={t('mail.host')}
 				bind:value={form.host}
@@ -100,7 +100,7 @@
 				<option value="None">{t('mail.securityNone')}</option>
 			</select>
 		</div>
-		<div class="two even">
+		<div class="two">
 			<Field
 				label={t('mail.userName')}
 				bind:value={form.username}
@@ -113,8 +113,7 @@
 				type="password"
 				bind:value={form.password}
 				autocomplete="new-password"
-				placeholder={server.hasPassword ? '••••••••' : ''}
-				hint={server.hasPassword ? t('mail.passwordStored') : undefined}
+				placeholder={server.hasPassword ? t('mail.passwordStored') : ''}
 			/>
 		</div>
 		<Field
@@ -122,92 +121,62 @@
 			type="email"
 			bind:value={form.from}
 			placeholder="kamera@example.com"
+			info={t('mail.privacy')}
 			error={errors.from}
 		/>
-		<p class="muted small">{t('mail.privacy')}</p>
 	</div>
 
-	<div class="card">
+	<div class="part">
 		<h2>{t('mail.delivery')}</h2>
-		<div class="numbers">
+		<div class="two">
 			<Field
 				label={t('mail.lock')}
+				unit={t('mail.minutes')}
 				bind:value={form.lockMinutes}
 				inputmode="numeric"
-				hint={t('mail.lockHint')}
+				info={t('mail.lockHint')}
 				error={errors.lockMinutes}
 			/>
 			<Field
 				label={t('mail.photoDelay')}
+				unit={t('mail.seconds')}
 				bind:value={form.photoDelaySeconds}
 				inputmode="numeric"
-				hint={t('mail.photoDelayHint')}
+				info={t('mail.photoDelayHint')}
 				error={errors.photoDelaySeconds}
 			/>
 		</div>
-		<label class="switch">
-			<input type="checkbox" bind:checked={form.drawBoxes} />
-			<span
-				><strong>{t('mail.boxes')}</strong><br /><span class="muted small"
-					>{t('mail.boxesHint')}</span
-				></span
-			>
-		</label>
-		<label class="switch">
-			<input type="checkbox" bind:checked={form.bcc} />
-			<span
-				><strong>{t('mail.bcc')}</strong><br /><span class="muted small">{t('mail.bccHint')}</span
-				></span
-			>
-		</label>
+		<div class="rows">
+			<Switch label={t('mail.boxes')} info={t('mail.boxesHint')} bind:checked={form.drawBoxes} />
+			<Switch label={t('mail.bcc')} info={t('mail.bccHint')} bind:checked={form.bcc} />
+		</div>
 	</div>
 
-	{#if error}<p class="alert" role="alert">{error}</p>{/if}
-	<div class="actions">
-		<button type="submit" disabled={busy}>{t('common.save')}</button>
-		<button type="button" class="secondary" disabled={busy} onclick={() => send(true)}
-			>{t('mail.test')}</button
-		>
-		<span class="ok" role="status">{message}</span>
+	<div class="part">
+		{#if error}<p class="alert" role="alert">{error}</p>{/if}
+		<div class="actions">
+			<button type="submit" disabled={busy}>{t('common.save')}</button>
+			<button type="button" class="secondary" disabled={busy} onclick={() => send(true)}
+				>{t('mail.test')}</button
+			>
+			<span class="ok" role="status">{message}</span>
+		</div>
 	</div>
 </form>
 
 <style>
-	.card {
-		margin-bottom: 1.25rem;
-	}
-	h2 {
-		margin: 0 0 1rem;
-		font-size: 1.15rem;
-	}
 	.two {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 7rem;
-		gap: 0 1rem;
-	}
-	.two.even {
 		grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+		gap: 0 1rem;
+		align-items: start;
+	}
+	/* Port bleibt auch am Handy neben dem Server */
+	.two.server {
+		grid-template-columns: minmax(0, 1fr) 7rem;
 	}
 	.field {
 		margin-bottom: 1.1rem;
-	}
-	.numbers :global(input) {
-		max-width: 9rem;
-	}
-	.switch {
-		display: flex;
-		align-items: flex-start;
-		gap: 0.75rem;
-	}
-	.switch + .switch {
-		margin-top: 1.1rem;
-	}
-	.switch.only {
-		align-items: center;
-	}
-	.small {
-		font-size: 0.875rem;
-		margin-bottom: 0;
 	}
 	.actions {
 		display: flex;

@@ -282,7 +282,7 @@ Nach einer Mail macht Little Sister für diese Kamera eine Pause, ab Werk 5 Minu
 <details>
 <summary>Auf dem Foto in der Mail ist noch kaum etwas zu sehen. Was hilft?</summary>
 
-Das Foto entsteht normalerweise sofort, wenn die Aufnahme beginnt. Ein Administrator kann unter **Mailserver und Versand** bei **Foto nach (Sekunden)** einstellen, wie lange Little Sister damit wartet (höchstens 60 Sekunden). Die Mail kommt entsprechend später. Das Foto zeigt immer das Bild zu diesem Zeitpunkt, auch wenn die Aufnahme dann schon zu Ende ist. Bei Kameras ohne KI-Erkennung kann es einige Sekunden später werden, weil Little Sister dort auf das nächste vollständige Bild der Kamera wartet.
+Das Foto entsteht normalerweise sofort, wenn die Aufnahme beginnt. Ein Administrator kann unter **Mailserver und Versand** bei **Foto nach** einstellen, wie viele Sekunden Little Sister damit wartet (höchstens 60 Sekunden). Die Mail kommt entsprechend später. Das Foto zeigt immer das Bild zu diesem Zeitpunkt, auch wenn die Aufnahme dann schon zu Ende ist. Bei Kameras ohne KI-Erkennung kann es einige Sekunden später werden, weil Little Sister dort auf das nächste vollständige Bild der Kamera wartet.
 
 </details>
 
@@ -385,7 +385,7 @@ So richtest du es ein:
 
 1. In der App oder Weboberfläche der Kamera die gewünschte Erkennung einschalten (z. B. „Person“).
 2. In Little Sister unter **Einstellungen → Kameras** bei der Kamera **Bearbeiten** wählen und den Reiter **Aufnahme** öffnen.
-3. **Bei Bewegung** und darunter **Von der Kamera** wählen; die ONVIF-Adresse muss eingetragen sein.
+3. **Bei Bewegung** und darunter **Von der Kamera** wählen. Fehlt die ONVIF-Adresse, ist das Feld dafür aufgeklappt und muss ausgefüllt werden.
 4. Little Sister fragt jetzt kurz bei der Kamera nach, was sie erkennen kann. Nach ein paar Sekunden erscheint **Auslösen bei**.
 5. Einschalten, wobei aufgenommen werden soll, z. B. **Personen**, und **Speichern**.
 

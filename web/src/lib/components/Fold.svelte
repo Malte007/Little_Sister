@@ -3,8 +3,12 @@
 	import type { Snippet } from 'svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
 
-	let { title, value, children }: { title: string; value?: string; children: Snippet } = $props();
-	let open = $state(false);
+	let {
+		title,
+		value,
+		open = $bindable(false),
+		children
+	}: { title: string; value?: string; open?: boolean; children: Snippet } = $props();
 </script>
 
 <details bind:open>

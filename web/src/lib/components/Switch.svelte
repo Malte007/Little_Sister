@@ -9,12 +9,14 @@
 		label,
 		checked = $bindable(false),
 		indeterminate = false,
+		disabled = false,
 		info,
 		onchange
 	}: {
 		label: string;
 		checked?: boolean;
 		indeterminate?: boolean;
+		disabled?: boolean;
 		info?: string;
 		onchange?: (checked: boolean) => void;
 	} = $props();
@@ -31,6 +33,7 @@
 			type="checkbox"
 			bind:checked
 			{indeterminate}
+			{disabled}
 			onchange={(e) => onchange?.(e.currentTarget.checked)}
 		/>
 	</div>
