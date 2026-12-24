@@ -152,7 +152,8 @@
 		"cannotDeleteSelf": "Du kannst dein eigenes Konto nicht löschen.",
 		"setupAlreadyCompleted": "Little Sister ist bereits eingerichtet.",
 		"rtspUrlRequired": "Bitte eine RTSP-Adresse angeben, z. B. rtsp://192.168.1.20:554/stream.",
-		"tooSmall": "Der Wert ist zu klein.",
+		"tooSmall": "Der Wert muss mindestens {min} sein.",
+		"tooLong": "Höchstens {max} Zeichen.",
 		"onvifUnauthorized": "Die Kamera hat Benutzername oder Passwort abgelehnt.",
 		"onvifUnreachable": "Die Kamera ist unter dieser Adresse nicht erreichbar.",
 		"onvifInvalidAddress": "Diese Adresse ist ungültig.",
@@ -175,7 +176,7 @@
 		"motionNeedsOnvif": "Für Bewegungsmeldungen der Kamera wird ihre ONVIF-Adresse gebraucht.",
 		"invalidZones": "Mindestens ein Feld muss überwacht werden.",
 		"invalidMotionDetection": "Unbekannte Art der Bewegungserkennung.",
-		"outOfRange": "Der Wert liegt außerhalb des erlaubten Bereichs.",
+		"outOfRange": "Bitte einen Wert von {min} bis {max} eingeben.",
 		"invalidRecordingMode": "Unbekannte Aufnahmeart.",
 		"onvifNoEvents": "Little Sister findet bei dieser Kamera keinen ONVIF-Ereignisdienst. Die Antwort der Kamera steht im Protokoll.",
 		"eventsFailed": "Die Bewegungserkennung ist fehlgeschlagen. Details stehen im Protokoll.",
@@ -312,7 +313,7 @@
 		"rotation": "Bild drehen",
 		"rotationNone": "Nein",
 		"rotationHint": "Im Uhrzeigersinn. Dreht nur die Anzeige, ohne Rechenaufwand. Aufnahmen werden beim Abspielen gedreht.",
-		"advanced": "Erweitert",
+		"advanced": "Erweiterte Einstellungen",
 		"singleConnection": "Nur eine Verbindung zur Kamera",
 		"singleConnectionHint": "Little Sister holt das Bild nur einmal von der Kamera und verteilt es selbst an Aufnahme, Live-Bild und Erkennung. Das schont die Kamera und ist nötig, wenn sie nur einen Zugriff gleichzeitig erlaubt. Nur ausschalten, wenn es damit Probleme gibt. Ist ein Substream eingetragen, holt Little Sister Haupt- und Substream je einmal ab. Erlaubt die Kamera insgesamt nur eine Verbindung, lass den Substream leer.",
 		"modeContinuous": "Dauerhaft",
@@ -524,7 +525,7 @@
 		"stateAvailable": "Download verfügbar",
 		"stateOffline": "Offline – Quelle nicht erreichbar",
 		"download": "Herunterladen",
-		"offlineHint": "Die Download-Quelle ist gerade nicht erreichbar. Prüfe die Internetverbindung des Servers oder lade das Modell unter „Erweitert“ selbst hoch.",
+		"offlineHint": "Die Download-Quelle ist gerade nicht erreichbar. Prüfe die Internetverbindung des Servers oder lade das Modell unter „Erweiterte Einstellungen“ selbst hoch.",
 		"downloading": "Wird geladen: {percent} % ({received})",
 		"downloadingUnknown": "Wird geladen: {received}",
 		"deleteConfirm": "Modell „{name}“ löschen?",
@@ -542,7 +543,7 @@
 		"hardwareTitle": "Hardware",
 		"noDevices": "Keine Recheneinheit gefunden.",
 		"inUse": "in Benutzung",
-		"advanced": "Erweitert",
+		"advanced": "Erweiterte Einstellungen",
 		"deviceChoice": "Recheneinheit",
 		"deviceAuto": "Automatisch (Grafik, sonst Prozessor)",
 		"uploadTitle": "Eigenes Modell hochladen",
@@ -559,9 +560,9 @@
 		"gpuNoAccess": "Little Sister darf die Grafik ({node}) nicht öffnen. In Unraid beim Container unter „Zusätzliche Parameter“ hinten --group-add {group} ergänzen und anwenden.",
 		"gpuNoAccessUnknown": "Little Sister darf die Grafik ({node}) nicht öffnen. Der Container braucht die Gruppe des Geräts (--group-add, siehe Anleitung).",
 		"gpuMissing": "Keine Grafik sichtbar, die KI rechnet auf dem Prozessor. Für die Intel-Grafik in Docker beim Container das Gerät /dev/dri hinzufügen (siehe Anleitung).",
-		"enableNeedsServer": "Trage zuerst unter „Erweitert“ den KI-Server ein.",
+		"enableNeedsServer": "Trage zuerst unter „Erweiterte Einstellungen“ den KI-Server ein.",
 		"statusReadyExternal": "Bereit auf dem KI-Server {name}",
-		"externalModelHint": "Die KI rechnet gerade auf einem KI-Server. Die Modelle hier gelten nur, wenn sie wieder in Little Sister rechnet (unter „Erweitert“).",
+		"externalModelHint": "Die KI rechnet gerade auf einem KI-Server. Die Modelle hier gelten nur, wenn sie wieder in Little Sister rechnet (unter „Erweiterte Einstellungen“).",
 		"engineTitle": "Wo rechnet die KI?",
 		"engineBuiltin": "In Little Sister (empfohlen)",
 		"engineExternal": "Auf einem KI-Server im Netzwerk",
@@ -644,7 +645,11 @@
 		"boxes": "KI-Rahmen ins Foto zeichnen",
 		"boxesHint": "Nur bei Kameras mit KI-Erkennung.",
 		"bcc": "Eine Mail an alle (BCC)",
-		"bccHint": "Das Foto wird nur einmal verschickt. Aus: Jeder Nutzer bekommt eine eigene Mail."
+		"bccHint": "Das Foto wird nur einmal verschickt. Aus: Jeder Nutzer bekommt eine eigene Mail.",
+		"system": "Systemmeldungen",
+		"systemFaults": "Störungen an Admins melden",
+		"systemFaultsHint": "Kamera offline, Aufnahmeordner nicht erreichbar, Speicher voll oder KI ausgefallen. Die Mails kommen auch in den Ruhezeiten.",
+		"offline": "Kamera offline melden nach"
 	},
 	"log": {
 		"title": "Protokoll",
@@ -676,5 +681,14 @@
 			"Error": "Fehler",
 			"Critical": "Fehler"
 		}
+	},
+	"faults": {
+		"title": "Störungen",
+		"button": "Störungen: {count}",
+		"since": "seit {time}",
+		"CameraOffline": "{camera} offline",
+		"RecordingsUnavailable": "Aufnahmeordner nicht erreichbar",
+		"StorageFull": "Speicher voll",
+		"AiFailed": "KI ausgefallen"
 	}
 }

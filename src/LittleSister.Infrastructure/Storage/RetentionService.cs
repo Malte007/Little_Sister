@@ -24,8 +24,16 @@ public sealed class RetentionService(
 {
     private const long Gb = 1024L * 1024 * 1024;
 
+    /// <summary>So viele Segmente je Durchlauf; reicht bei 1-Minuten-Segmenten für über einen Tag Aufnahmen.</summary>
+    private const int BatchSize = 2000;
+
     /// <summary>So lange vor der ältesten Aufnahme bleiben Ereignisse noch erhalten.</summary>
     private static readonly TimeSpan EventMargin = TimeSpan.FromHours(1);
+
+    private volatile StorageShortage? shortage;
+
+    /// <summary>Gesetzt, solange die Freispeichergrenze unterschritten ist und es nicht mehr genug zum Löschen gibt.</summary>
+    public StorageShortage? Shortage => shortage;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -72,9 +80,9 @@ public sealed class RetentionService(
             }
             return ok;
         }
-        async Task<int> DeleteAvailableAsync(IReadOnlyList<Segment> segments)
+        async Task<int> DeleteAvailableAsync(IReadOnlyList<Segment> segments, List<Segment>? keep = null)
         {
-            var keep = new List<Segment>();
+            keep ??= [];
             foreach (var segment in segments)
                 if (await IsAvailableAsync(segment.StorageRoot))
                     keep.Add(segment);
@@ -100,11 +108,18 @@ public sealed class RetentionService(
 
         // 3) Globale Freispeichergrenze über alle Kameras
         var required = (long)(settings.MinFreeGb * Gb);
+        StorageShortage? missing = null;
         if (await IsAvailableAsync(root) && freeSpace.GetAvailableBytes(root) is { } free && free < required)
         {
             logger.LogWarning("Nur noch {Free:F1} GB frei (Grenze {Min} GB); lösche älteste Aufnahmen", free / (double)Gb, settings.MinFreeGb);
-            deleted += await DeleteAvailableAsync(await OldestToFreeAsync(db, required - free, null, ct));
+            var oldest = await OldestToFreeAsync(db, required - free, null, ct);
+            var removed = new List<Segment>();
+            deleted += await DeleteAvailableAsync(oldest, removed);
+            // Ein voller Stapel heißt: Es gibt noch mehr, der nächste Durchlauf macht weiter
+            if (oldest.Count < BatchSize && removed.Sum(s => s.SizeBytes) < required - free)
+                missing = new StorageShortage(free, required);
         }
+        shortage = missing;
 
         if (deleted > 0)
             logger.LogInformation("Ringspeicher: {Count} Segment(e) gelöscht", deleted);
@@ -133,8 +148,7 @@ public sealed class RetentionService(
         if (cameraId is { } id)
             query = query.Where(s => s.CameraId == id);
 
-        // Ein Stapel von 2000 Segmenten reicht bei 1-Minuten-Segmenten für über einen Tag Aufnahmen
-        var batch = await query.OrderBy(s => s.StartUtc).Take(2000).ToListAsync(ct);
+        var batch = await query.OrderBy(s => s.StartUtc).Take(BatchSize).ToListAsync(ct);
         return RetentionPolicy.SelectToFree(batch, bytesToFree);
     }
 
@@ -151,6 +165,9 @@ public sealed class RetentionService(
         return segments.Count;
     }
 }
+
+/// <summary>Speicher unter der Freispeichergrenze, obwohl alles Löschbare gelöscht ist.</summary>
+public sealed record StorageShortage(long FreeBytes, long RequiredBytes);
 
 /// <summary>Freier Speicherplatz eines Ordners; austauschbar für Tests.</summary>
 public interface IFreeSpaceProvider

@@ -18,6 +18,7 @@
 			port: String(server.port),
 			lockMinutes: String(server.lockMinutes),
 			photoDelaySeconds: String(server.photoDelaySeconds),
+			offlineMinutes: String(server.offlineMinutes),
 			password: ''
 		}))
 	);
@@ -25,6 +26,9 @@
 	let message = $state('');
 	let error = $state('');
 	let errors = $state<Record<string, string>>({});
+
+	/** Ganze Zahl aus dem Feld; alles andere wird -1, damit der Server den erlaubten Bereich meldet */
+	const whole = (text: string) => (/^\d{1,9}$/.test(text.trim()) ? Number(text) : -1);
 
 	/** Speichert oder schickt eine Testmail mit den Angaben im Formular, ohne sie zu speichern */
 	async function send(test: boolean) {
@@ -34,11 +38,10 @@
 		const body = {
 			...form,
 			hasPassword: undefined,
-			// Leeres Zahlenfeld: 0 ist beim Port ungültig und wird dort gemeldet
-			port: Math.trunc(Number(form.port)),
-			lockMinutes: form.lockMinutes === '' ? -1 : Math.trunc(Number(form.lockMinutes)),
-			photoDelaySeconds:
-				form.photoDelaySeconds === '' ? -1 : Math.trunc(Number(form.photoDelaySeconds))
+			port: whole(form.port),
+			lockMinutes: whole(form.lockMinutes),
+			photoDelaySeconds: whole(form.photoDelaySeconds),
+			offlineMinutes: whole(form.offlineMinutes)
 		};
 		try {
 			if (test) {
@@ -153,6 +156,24 @@
 	</div>
 
 	<div class="part">
+		<h2>{t('mail.system')}</h2>
+		<div class="rows system">
+			<Switch
+				label={t('mail.systemFaults')}
+				info={t('mail.systemFaultsHint')}
+				bind:checked={form.systemFaults}
+			/>
+		</div>
+		<Field
+			label={t('mail.offline')}
+			unit={t('mail.minutes')}
+			bind:value={form.offlineMinutes}
+			inputmode="numeric"
+			error={errors.offlineMinutes}
+		/>
+	</div>
+
+	<div class="part">
 		{#if error}<p class="alert" role="alert">{error}</p>{/if}
 		<div class="actions">
 			<button type="submit" disabled={busy}>{t('common.save')}</button>
@@ -176,6 +197,9 @@
 		grid-template-columns: minmax(0, 1fr) 7rem;
 	}
 	.field {
+		margin-bottom: 1.1rem;
+	}
+	.system {
 		margin-bottom: 1.1rem;
 	}
 	.actions {

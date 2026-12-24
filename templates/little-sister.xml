@@ -19,6 +19,7 @@ The container uses host networking and occupies ports 8080 (web UI), 8555 TCP/UD
   <Changes>
 ### 1.3.1    
 - New: email notification with photo when a recording starts, with quiet times per user (Settings → Notifications)
+- New: admins are informed about faults (camera offline, recordings folder unavailable, storage full, AI failed) by email and by a warning sign in the menu bar
 - New: choose per user which cameras are visible and whether their recordings can be viewed (Users → Edit)
 - New: log page for admins (Settings → Log), debug log switchable there
 - Settings pages redesigned: clearer sections, shorter texts

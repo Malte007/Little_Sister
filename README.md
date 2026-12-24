@@ -272,6 +272,31 @@ Little Sister schickt auf Wunsch eine Mail, sobald eine Aufnahme beginnt, zum Be
 
 **Mails bekommen (jeder Benutzer):** Unter **Einstellungen → Benachrichtigung** die eigene E-Mail-Adresse eintragen und speichern. Dort lassen sich die Mails auch ganz oder für einzelne Kameras abschalten. Mit **Ruhezeiten** legt jeder Benutzer fest, an welchen Tagen und zu welcher Uhrzeit er keine Mails möchte. Sie werden später nicht nachgeschickt. Mails gibt es nur von Kameras, die der Benutzer sehen darf. Ein Administrator kann sie unter **Benutzer → Bearbeiten** auch ganz sperren.
 
+**Störungen melden (Administratoren):** Administratoren sehen oben in der Menüleiste ein gelbes Warnzeichen, sobald etwas nicht stimmt. Ein Klick zeigt, was los ist, und führt zur passenden Einstellung. Ist alles wieder in Ordnung, verschwindet es von selbst. Zusätzlich kommt eine Mail, wenn die Störung beginnt und wenn sie vorbei ist. Abschalten lassen sich diese Mails unter **Mailserver und Versand** mit **Störungen an Admins melden**. Das Warnzeichen bleibt davon unberührt.
+
+<details>
+<summary>Welche Störungen werden gemeldet?</summary>
+
+| Störung | Wann |
+| --- | --- |
+| Kamera offline | wenn eine Kamera 5 Minuten lang keine Verbindung hat; die Zeit ist unter **Mailserver und Versand** einstellbar |
+| Aufnahmeordner nicht erreichbar | sofort; eine Meldung für alle Kameras zusammen |
+| Speicher voll | erst wenn es keine alten Aufnahmen mehr zum Löschen gibt. Dass Little Sister alte Aufnahmen überschreibt, ist normal |
+| KI ausgefallen | wenn die KI 2 Minuten lang gar nichts mehr erkennen kann, zum Beispiel weil das Modell fehlt. Rechnet sie nur auf dem Prozessor statt auf der Grafik, ist das keine Störung |
+
+Als behoben gilt eine Störung erst, wenn eine Minute lang alles wieder läuft, beim Speicher fünf Minuten. So gibt es bei einem Wackelkontakt nicht ständig neue Mails.
+
+Kameras, deren Aufnahme ausgeschaltet ist, werden nicht überwacht. Fallen der Server, das Internet oder der Mail-Anbieter selbst aus, kann Little Sister keine Mail schicken.
+
+</details>
+
+<details>
+<summary>Wer bekommt die Mails zu Störungen?</summary>
+
+Alle Administratoren, die unter **Meine Mails** eine Adresse eingetragen und **Mails erhalten** eingeschaltet haben. Diese Mails kommen auch in den Ruhezeiten.
+
+</details>
+
 <details>
 <summary>Warum bekomme ich nicht für jede Aufnahme eine Mail?</summary>
 
@@ -312,7 +337,7 @@ Tipp fürs Handy: Öffne Little Sister im Browser und wähle im Browser-Menü **
 
 Little Sister startet go2rtc selbst und hält dessen Streams mit den Kameras in Sync. Die go2rtc-API lauscht nur auf `127.0.0.1` und ist mit einem Passwort geschützt, das bei jedem Start neu entsteht (dafür ist go2rtc ab 1.9.12 nötig; Skript und Docker-Image bringen 1.9.14 mit). Nur die benötigten go2rtc-Module sind aktiv, Befehlsquellen wie `exec:` lassen sich über die API nicht anlegen. Der Browser bekommt Bilder ausschließlich über die angemeldete Little-Sister-API. Für WebRTC (Latenz unter einer Sekunde) muss Port **8555 TCP und UDP** erreichbar sein, sonst fällt der Player auf MSE zurück (etwas mehr Verzögerung). Fehlt go2rtc, ist nur die Live-Ansicht aus; die Aufnahme läuft weiter.
 
-**Nur eine Verbindung zur Kamera:** Little Sister holt das Bild jeder Kamera nur einmal ab und verteilt es selbst an Aufnahme, Live-Bild, Bewegungs- und KI-Erkennung. Das schont die Kamera und ihr Netzwerk, und Kameras, die nur einen Zugriff gleichzeitig erlauben, funktionieren damit überhaupt erst. Die Einstellung ist ab Werk an und steht beim Bearbeiten einer Kamera im Reiter **Kamera** ganz unten unter **Erweitert**.
+**Nur eine Verbindung zur Kamera:** Little Sister holt das Bild jeder Kamera nur einmal ab und verteilt es selbst an Aufnahme, Live-Bild, Bewegungs- und KI-Erkennung. Das schont die Kamera und ihr Netzwerk, und Kameras, die nur einen Zugriff gleichzeitig erlauben, funktionieren damit überhaupt erst. Die Einstellung ist ab Werk an und steht beim Bearbeiten einer Kamera im Reiter **Kamera** ganz unten unter **Erweiterte Einstellungen**.
 
 <details>
 <summary>Wann sollte ich „Nur eine Verbindung zur Kamera“ ausschalten?</summary>
@@ -385,7 +410,7 @@ So richtest du es ein:
 
 1. In der App oder Weboberfläche der Kamera die gewünschte Erkennung einschalten (z. B. „Person“).
 2. In Little Sister unter **Einstellungen → Kameras** bei der Kamera **Bearbeiten** wählen und den Reiter **Aufnahme** öffnen.
-3. **Bei Bewegung** und darunter **Von der Kamera** wählen. Fehlt die ONVIF-Adresse, ist das Feld dafür aufgeklappt und muss ausgefüllt werden.
+3. **Bei Bewegung** und darunter **Von der Kamera** wählen; die ONVIF-Adresse muss eingetragen sein.
 4. Little Sister fragt jetzt kurz bei der Kamera nach, was sie erkennen kann. Nach ein paar Sekunden erscheint **Auslösen bei**.
 5. Einschalten, wobei aufgenommen werden soll, z. B. **Personen**, und **Speichern**.
 
@@ -426,7 +451,7 @@ Fertig. Im Live-Bild dieser Kamera erscheinen jetzt Rahmen um erkannte Personen,
 | Auslösen bei | Was eine Aufnahme starten soll: Personen, Fahrzeuge und/oder Tiere. Standard: Personen und Fahrzeuge. |
 | Empfindlichkeit | **Niedrig** nimmt nur bei ganz sicheren Treffern auf. **Hoch** nimmt auch bei unsicheren auf: verpasst weniger, löst aber öfter grundlos aus. Standard: **Mittel**. |
 
-Alles unter **Erweitert** kann auf dem Standard bleiben; was es bedeutet, steht unten in den Fragen.
+Alles unter **Erweiterte Einstellungen** kann auf dem Standard bleiben; was es bedeutet, steht unten in den Fragen.
 
 **Rahmen im Live-Bild:** Erkannte Objekte bekommen einen farbigen Rahmen mit Namen und einer Prozentzahl, wie sicher sich die KI ist: **grün** Personen, **orange** Fahrzeuge, **violett** Tiere. Ein **gestrichelter** Rahmen liegt außerhalb des Erkennungsbereichs und startet keine Aufnahme. In der Einzelansicht und in der Wiedergabe blendet der Schalter **KI-Rahmen** sie aus und wieder ein.
 
@@ -479,7 +504,7 @@ Die normale Bewegungserkennung läuft als Vorfilter weiter. Nur während einer B
 </details>
 
 <details>
-<summary>Was bedeuten die Einstellungen unter „Erweitert“?</summary>
+<summary>Was bedeuten die „Erweiterten Einstellungen“?</summary>
 
 | Einstellung | Standard | Bedeutung |
 | --- | --- | --- |
@@ -489,7 +514,7 @@ Die normale Bewegungserkennung läuft als Vorfilter weiter. Nur während einer B
 | Hauptstream für die KI | aus | höhere Auflösung für kleine Objekte, deutlich mehr Rechenzeit; Standard ist der Substream |
 | Bewegungs-Vorprüfung | 50 | Empfindlichkeit der Bewegungserkennung, die die KI anstößt |
 
-Auf der KI-Seite gibt es außerdem **Erweitert → Recheneinheit**: **Automatisch** (Grafik, sonst CPU) oder fest GPU bzw. CPU.
+Auf der KI-Seite gibt es außerdem **Erweiterte Einstellungen → Recheneinheit**: **Automatisch** (Grafik, sonst CPU) oder fest GPU bzw. CPU.
 
 </details>
 
@@ -515,7 +540,7 @@ Die Erkennung läuft mit Intels [OpenVINO](https://github.com/openvinotoolkit/op
 <details>
 <summary>Kann ich ein eigenes Modell verwenden, z. B. ohne Internet?</summary>
 
-Ja: auf der KI-Seite unter **Erweitert → Eigenes Modell hochladen** eine `.onnx`-Datei wählen. Unterstützt werden die Modellfamilien D-FINE/RT-DETR und YOLOX; Little Sister erkennt die Familie selbst und prüft das Modell mit einem Testlauf. Eine Katalogdatei unter ihrer Kennung hochladen (z. B. `dfine-s.onnx` oder `yolox-s.onnx`), dann erscheint sie an ihrem Platz in der Liste.
+Ja: auf der KI-Seite unter **Erweiterte Einstellungen → Eigenes Modell hochladen** eine `.onnx`-Datei wählen. Unterstützt werden die Modellfamilien D-FINE/RT-DETR und YOLOX; Little Sister erkennt die Familie selbst und prüft das Modell mit einem Testlauf. Eine Katalogdatei unter ihrer Kennung hochladen (z. B. `dfine-s.onnx` oder `yolox-s.onnx`), dann erscheint sie an ihrem Platz in der Liste.
 
 Die **Klassenliste** braucht man nur, wenn das Modell nicht die 80 Standard-Objektarten (COCO) kennt: dann eine Objektart pro Zeile, in der Reihenfolge, in der das Modell sie ausgibt.
 
@@ -566,7 +591,7 @@ Dazu über **Weiteren Pfad, Port, Variable … hinzufügen**: **Port** Container
 
 Dazu: **Port** Container `8000`, Host `8000`. **Pfad** Container `/models`, Host `/mnt/user/appdata/triton`. **Variable** `NVIDIA_VISIBLE_DEVICES` mit der GPU UUID aus dem Plugin. **Variable** `NVIDIA_DRIVER_CAPABILITIES` mit `compute,utility`. Dann **Anwenden**. Das Image ist mehrere GB groß, der erste Download dauert entsprechend.
 
-**Schritt 3: In Little Sister umstellen.** KI-Seite → **Erweitert** → **Auf einem KI-Server im Netzwerk**. Als Adresse `http://<IP des Unraid-Servers>:8000` und als Modellname `yolox_s` eintragen, dann **Übernehmen**. Oben steht danach „Bereit auf dem KI-Server …“. Mit **Testen** prüfen, ob die Erkennung ankommt. Zurück geht es mit **In Little Sister (empfohlen)**, das zuvor gewählte Modell bleibt dabei erhalten.
+**Schritt 3: In Little Sister umstellen.** KI-Seite → **Erweiterte Einstellungen** → **Auf einem KI-Server im Netzwerk**. Als Adresse `http://<IP des Unraid-Servers>:8000` und als Modellname `yolox_s` eintragen, dann **Übernehmen**. Oben steht danach „Bereit auf dem KI-Server …“. Mit **Testen** prüfen, ob die Erkennung ankommt. Zurück geht es mit **In Little Sister (empfohlen)**, das zuvor gewählte Modell bleibt dabei erhalten.
 
 <details>
 <summary>Der Status zeigt „Der KI-Server ist nicht erreichbar“</summary>

@@ -37,12 +37,12 @@ internal static class MailEndpoints
     /// <param name="HasPassword">Passwort ist gespeichert; es selbst wird nie ausgeliefert.</param>
     internal sealed record MailServerDto(
         bool Enabled, string? Host, int Port, string Security, string? Username, bool HasPassword, string? From,
-        int LockMinutes, int PhotoDelaySeconds, bool DrawBoxes, bool Bcc);
+        int LockMinutes, int PhotoDelaySeconds, bool DrawBoxes, bool Bcc, bool SystemFaults, int OfflineMinutes);
 
     /// <param name="Password">Leer = gespeichertes Passwort behalten.</param>
     internal sealed record MailServerUpdate(
         bool Enabled, string? Host, int Port, string? Security, string? Username, string? Password, string? From,
-        int LockMinutes, int PhotoDelaySeconds, bool DrawBoxes, bool Bcc);
+        int LockMinutes, int PhotoDelaySeconds, bool DrawBoxes, bool Bcc, bool SystemFaults = true, int OfflineMinutes = 5);
 
     internal sealed record TestResult(string Email);
 
@@ -104,7 +104,7 @@ internal static class MailEndpoints
     {
         var s = await SettingsAsync(db);
         return new MailServerDto(s.MailEnabled, s.SmtpHost, s.SmtpPort, s.SmtpSecurity, s.SmtpUsername, s.SmtpProtectedPassword is not null,
-            s.MailFrom, s.MailLockMinutes, s.MailPhotoDelaySeconds, s.MailDrawBoxes, s.MailBcc);
+            s.MailFrom, s.MailLockMinutes, s.MailPhotoDelaySeconds, s.MailDrawBoxes, s.MailBcc, s.MailSystemFaults, s.MailOfflineMinutes);
     }
 
     private static async Task<IResult> SaveServer(MailServerUpdate update, LittleSisterDbContext db, SmtpPasswordProtector passwords)
@@ -148,19 +148,22 @@ internal static class MailEndpoints
         if (from is not null && !MailSender.IsAddress(from))
             return Invalid("from", "invalidEmail");
         if (update.Port is < 1 or > 65535)
-            return Invalid("port", "outOfRange");
+            return Invalid("port", LimitError.Range(1, 65535));
         if (update.LockMinutes is < 0 or > 1440)
-            return Invalid("lockMinutes", "outOfRange");
+            return Invalid("lockMinutes", LimitError.Range(0, 1440));
         if (update.PhotoDelaySeconds is < 0 or > SystemSettings.MaxMailPhotoDelaySeconds)
-            return Invalid("photoDelaySeconds", "outOfRange");
+            return Invalid("photoDelaySeconds", LimitError.Range(0, SystemSettings.MaxMailPhotoDelaySeconds));
+        if (update.OfflineMinutes is < 1 or > 1440)
+            return Invalid("offlineMinutes", LimitError.Range(1, 1440));
         if (security is null)
             return Invalid("security", "unknown");
         if (username?.Length > 200)
-            return Invalid("username", "outOfRange");
+            return Invalid("username", LimitError.MaxLength(200));
 
         (s.MailEnabled, s.SmtpHost, s.SmtpPort, s.SmtpSecurity) = (update.Enabled, host, update.Port, security);
         (s.MailFrom, s.MailLockMinutes, s.MailPhotoDelaySeconds) = (from, update.LockMinutes, update.PhotoDelaySeconds);
         (s.MailDrawBoxes, s.MailBcc) = (update.DrawBoxes, update.Bcc);
+        (s.MailSystemFaults, s.MailOfflineMinutes) = (update.SystemFaults, update.OfflineMinutes);
         // Ohne Benutzername meldet sich niemand an, dann braucht es auch kein Passwort mehr
         if (username is null)
             s.SmtpProtectedPassword = null;

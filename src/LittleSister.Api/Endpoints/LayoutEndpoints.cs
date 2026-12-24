@@ -119,7 +119,7 @@ internal static class LayoutEndpoints
             if (name.Length == 0)
                 errors[$"groups[{i}].name"] = ["required"];
             else if (name.Length > CameraGroup.MaxNameLength)
-                errors[$"groups[{i}].name"] = ["tooLong"];
+                errors[$"groups[{i}].name"] = [LimitError.MaxLength(CameraGroup.MaxNameLength)];
         }
         for (var i = 0; i < input.Tiles.Count; i++)
         {

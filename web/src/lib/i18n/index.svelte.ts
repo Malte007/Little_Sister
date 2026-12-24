@@ -55,9 +55,10 @@ export function t(key: string, params?: Record<string, string | number>): string
 	);
 }
 
-/** Übersetzt einen Fehlercode der API; unbekannte Codes ergeben eine allgemeine Meldung. */
+/** Übersetzt einen Fehlercode der API, auch mit Grenzwert („outOfRange:0:60“, „tooSmall:1“); unbekannte Codes ergeben eine allgemeine Meldung. */
 export function tError(code: string | undefined): string {
 	if (!code) return t('errors.generic');
-	const text = t(`errors.${code}`);
-	return text === `errors.${code}` ? t('errors.generic') : text;
+	const [, name, first, last] = /^(\w+):(\d+)(?::(\d+))?$/.exec(code) ?? [null, code];
+	const text = t(`errors.${name}`, first ? { min: first, max: last ?? first } : undefined);
+	return text === `errors.${name}` ? t('errors.generic') : text;
 }

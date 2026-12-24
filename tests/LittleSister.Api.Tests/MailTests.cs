@@ -288,7 +288,12 @@ public class MailTests
         var admin = await factory.CreateAdminClientAsync();
         var hof = await AddCameraAsync(factory, admin, "Einfahrt");
         foreach (var invalid in new[] { -1, 61 })
-            Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/mail", Server(smtp.Port, photoDelaySeconds: invalid))).StatusCode);
+        {
+            // Die Antwort nennt den erlaubten Bereich
+            var response = await admin.PutAsJsonAsync("/api/mail", Server(smtp.Port, photoDelaySeconds: invalid));
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Contains("outOfRange:0:60", await response.Content.ReadAsStringAsync());
+        }
         await SaveServerAsync(admin, Server(smtp.Port, photoDelaySeconds: 3));
         await SaveMineAsync(admin, "malte@example.com");
 

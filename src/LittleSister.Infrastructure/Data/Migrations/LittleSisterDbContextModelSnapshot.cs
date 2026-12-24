@@ -364,7 +364,13 @@ namespace LittleSister.Infrastructure.Data.Migrations
                     b.Property<int>("MailLockMinutes")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("MailOfflineMinutes")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("MailPhotoDelaySeconds")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("MailSystemFaults")
                         .HasColumnType("INTEGER");
 
                     b.Property<double>("MinFreeGb")

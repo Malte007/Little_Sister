@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
 using LittleSister.Core.Cameras;
+using LittleSister.Core.Security;
 using LittleSister.Core.Settings;
 using LittleSister.Infrastructure.Ai;
 using LittleSister.Infrastructure.Data;
@@ -24,7 +25,7 @@ public sealed class MailNotifier(
     private static readonly TimeSpan[] Retries = [TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(60)];
 
     private sealed record Start(Camera Camera, DateTimeOffset At, AiMatch? Match);
-    private sealed record Outgoing(string Camera, MailServer Server, MailText Text, byte[]? Photo, string PhotoName, List<string> Recipients, bool Bcc);
+    private sealed record Outgoing(string About, MailServer Server, MailText Text, byte[]? Photo, string PhotoName, List<string> Recipients, bool Bcc);
 
     // Begrenzt: Hängt der Mailserver, fallen die ältesten Mails weg statt den Speicher zu füllen
     private readonly Channel<Start> starts = Channel.CreateBounded<Start>(new BoundedChannelOptions(20) { FullMode = BoundedChannelFullMode.DropOldest });
@@ -33,6 +34,28 @@ public sealed class MailNotifier(
 
     /// <summary>Eine Aufnahme hat begonnen; kehrt sofort zurück.</summary>
     public void RecordingStarted(Camera camera, DateTimeOffset now) => starts.Writer.TryWrite(new Start(camera, now, matches.Take(camera.Id, now)));
+
+    /// <summary>
+    /// Meldung zum System an alle Admins, die Mails erhalten; gilt auch in Ruhezeiten.
+    /// <paramref name="text"/> bekommt die Umrechnung in die Zeitzone der Installation.
+    /// </summary>
+    /// <returns>false, wenn der Versand aus ist oder kein Admin eine Adresse hat.</returns>
+    public async Task<bool> SystemAsync(Func<Func<DateTimeOffset, DateTimeOffset>, MailText> text, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LittleSisterDbContext>();
+        var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId, ct);
+        if (settings is not { MailEnabled: true } || sender.ServerFrom(settings) is not { } server)
+            return false;
+        var addresses = await db.Users.AsNoTracking()
+            .Where(u => u.MailAllowed && u.MailEnabled && u.Email != null
+                && db.UserRoles.Any(ur => ur.UserId == u.Id && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == Roles.Admin)))
+            .Select(u => u.Email!).ToListAsync(ct);
+        if (addresses.Count == 0)
+            return false;
+        var mail = text(at => LocalTime(at, settings));
+        return outbox.Writer.TryWrite(new Outgoing(mail.Subject, server, mail, null, "", [.. addresses.Distinct(StringComparer.OrdinalIgnoreCase)], settings.MailBcc));
+    }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
         Task.WhenAll(PrepareLoopAsync(stoppingToken), SendLoopAsync(stoppingToken));
@@ -75,7 +98,7 @@ public sealed class MailNotifier(
         var users = await db.Users.AsNoTracking()
             .Where(u => u.MailAllowed && u.MailEnabled && u.Email != null && !db.UserMutedCameras.Any(m => m.UserId == u.Id && m.CameraId == id))
             .Select(u => new { u.Id, u.Email, u.MailQuietTimes }).ToListAsync(ct);
-        var local = LocalTime(start, settings).DateTime;
+        var local = LocalTime(start.At, settings).DateTime;
         var recipients = users.Where(u => !hidden.Contains(u.Id) && !QuietTime.Parse(u.MailQuietTimes).Any(q => q.Covers(local)))
             .Select(u => u.Email!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (recipients.Count == 0)
@@ -85,9 +108,9 @@ public sealed class MailNotifier(
         return (settings, server, recipients);
     }
 
-    /// <summary>Beginn der Aufnahme in der Zeitzone der Installation.</summary>
-    private static DateTimeOffset LocalTime(Start start, SystemSettings settings) =>
-        TimeZoneInfo.ConvertTime(start.At, TimeZoneInfo.TryFindSystemTimeZoneById(settings.TimeZoneId, out var zone) ? zone : TimeZoneInfo.Utc);
+    /// <summary>Zeitpunkt in der Zeitzone der Installation.</summary>
+    private static DateTimeOffset LocalTime(DateTimeOffset at, SystemSettings settings) =>
+        TimeZoneInfo.ConvertTime(at, TimeZoneInfo.TryFindSystemTimeZoneById(settings.TimeZoneId, out var zone) ? zone : TimeZoneInfo.Utc);
 
     private async Task QueueAsync(Start start, SystemSettings settings, MailServer server, List<string> recipients, CancellationToken ct)
     {
@@ -103,7 +126,7 @@ public sealed class MailNotifier(
                 picture = matches.Latest(start.Camera.Id, time.GetUtcNow());
             }
             var photo = await photos.CreateAsync(start.Camera, picture, settings.MailDrawBoxes, ct);
-            var local = LocalTime(start, settings);
+            var local = LocalTime(start.At, settings);
             var text = MailText.Recording(settings.Language, start.Camera.Name, local, start.Match, photo is not null);
             outbox.Writer.TryWrite(new Outgoing(start.Camera.Name, server, text, photo, $"{local:yyyy-MM-dd_HH-mm-ss}.jpg", recipients, settings.MailBcc));
         }
@@ -131,17 +154,17 @@ public sealed class MailNotifier(
             try
             {
                 var count = await sender.SendAsync(mail.Server, mail.Text, mail.Photo, mail.PhotoName, mail.Recipients, mail.Bcc, ct);
-                logger.LogInformation("Mail zu {Camera} an {Count} Empfänger verschickt", mail.Camera, count);
+                logger.LogInformation("Mail zu {About} an {Count} Empfänger verschickt", mail.About, count);
                 return;
             }
             catch (MailException ex) when (ex.Temporary && attempt < Retries.Length)
             {
-                logger.LogDebug("Mail zu {Camera} noch nicht verschickt, neuer Versuch folgt: {Error}", mail.Camera, ex.Message);
+                logger.LogDebug("Mail zu {About} noch nicht verschickt, neuer Versuch folgt: {Error}", mail.About, ex.Message);
                 await Task.Delay(Retries[attempt], time, ct);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                logger.LogWarning("Mail zu {Camera} nicht verschickt ({Code}): {Error}", mail.Camera, (ex as MailException)?.Code ?? "mailFailed", ex.Message);
+                logger.LogWarning("Mail zu {About} nicht verschickt ({Code}): {Error}", mail.About, (ex as MailException)?.Code ?? "mailFailed", ex.Message);
                 return;
             }
         }

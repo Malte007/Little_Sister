@@ -152,7 +152,8 @@
 		"cannotDeleteSelf": "You cannot delete your own account.",
 		"setupAlreadyCompleted": "Little Sister is already set up.",
 		"rtspUrlRequired": "Please enter an RTSP address, e.g. rtsp://192.168.1.20:554/stream.",
-		"tooSmall": "The value is too small.",
+		"tooSmall": "The value must be at least {min}.",
+		"tooLong": "At most {max} characters.",
 		"onvifUnauthorized": "The camera rejected user name or password.",
 		"onvifUnreachable": "The camera cannot be reached at this address.",
 		"onvifInvalidAddress": "This address is invalid.",
@@ -175,7 +176,7 @@
 		"motionNeedsOnvif": "Motion events from the camera need its ONVIF address.",
 		"invalidZones": "At least one cell must be monitored.",
 		"invalidMotionDetection": "Unknown kind of motion detection.",
-		"outOfRange": "The value is out of the allowed range.",
+		"outOfRange": "Enter a value from {min} to {max}.",
 		"invalidRecordingMode": "Unknown recording mode.",
 		"onvifNoEvents": "Little Sister cannot find an ONVIF event service on this camera. The camera’s answer is in the log.",
 		"eventsFailed": "Motion detection failed. See the log for details.",
@@ -312,7 +313,7 @@
 		"rotation": "Rotate image",
 		"rotationNone": "No",
 		"rotationHint": "Clockwise. Only rotates the display, at no processing cost. Recordings are rotated during playback.",
-		"advanced": "Advanced",
+		"advanced": "Advanced settings",
 		"singleConnection": "Only one connection to the camera",
 		"singleConnectionHint": "Little Sister fetches the picture from the camera only once and shares it between recording, live view and detection. This spares the camera and is required if it allows only one stream at a time. Only turn off if it causes problems. If a substream is set, Little Sister fetches the main stream and the substream once each. If the camera allows only one connection in total, leave the substream empty.",
 		"modeContinuous": "Continuous",
@@ -524,7 +525,7 @@
 		"stateAvailable": "Download available",
 		"stateOffline": "Offline – source unreachable",
 		"download": "Download",
-		"offlineHint": "The download source is currently unreachable. Check the server's internet connection or upload the model yourself under “Advanced”.",
+		"offlineHint": "The download source is currently unreachable. Check the server's internet connection or upload the model yourself under “Advanced settings”.",
 		"downloading": "Downloading: {percent} % ({received})",
 		"downloadingUnknown": "Downloading: {received}",
 		"deleteConfirm": "Delete model “{name}”?",
@@ -542,7 +543,7 @@
 		"hardwareTitle": "Hardware",
 		"noDevices": "No compute device found.",
 		"inUse": "in use",
-		"advanced": "Advanced",
+		"advanced": "Advanced settings",
 		"deviceChoice": "Compute device",
 		"deviceAuto": "Automatic (graphics, otherwise processor)",
 		"uploadTitle": "Upload own model",
@@ -559,9 +560,9 @@
 		"gpuNoAccess": "Little Sister may not open the graphics device ({node}). In Unraid, append --group-add {group} to the container's “Extra Parameters” and apply.",
 		"gpuNoAccessUnknown": "Little Sister may not open the graphics device ({node}). The container needs the device's group (--group-add, see the guide).",
 		"gpuMissing": "No graphics device visible, the AI runs on the processor. For Intel graphics in Docker, add the device /dev/dri to the container (see the guide).",
-		"enableNeedsServer": "First enter the AI server under “Advanced”.",
+		"enableNeedsServer": "First enter the AI server under “Advanced settings”.",
 		"statusReadyExternal": "Ready on the AI server {name}",
-		"externalModelHint": "The AI is currently running on an AI server. The models here only apply when it runs inside Little Sister again (under “Advanced”).",
+		"externalModelHint": "The AI is currently running on an AI server. The models here only apply when it runs inside Little Sister again (under “Advanced settings”).",
 		"engineTitle": "Where does the AI run?",
 		"engineBuiltin": "Inside Little Sister (recommended)",
 		"engineExternal": "On an AI server in the network",
@@ -644,7 +645,11 @@
 		"boxes": "Draw AI boxes into the photo",
 		"boxesHint": "Only for cameras with AI detection.",
 		"bcc": "One email for everyone (BCC)",
-		"bccHint": "The photo is sent only once. Off: every user gets their own email."
+		"bccHint": "The photo is sent only once. Off: every user gets their own email.",
+		"system": "System messages",
+		"systemFaults": "Report faults to admins",
+		"systemFaultsHint": "Camera offline, recordings folder unavailable, storage full or AI failed. These emails also arrive during quiet times.",
+		"offline": "Report camera as offline after"
 	},
 	"log": {
 		"title": "Log",
@@ -676,5 +681,14 @@
 			"Error": "Error",
 			"Critical": "Error"
 		}
+	},
+	"faults": {
+		"title": "Faults",
+		"button": "Faults: {count}",
+		"since": "since {time}",
+		"CameraOffline": "{camera} offline",
+		"RecordingsUnavailable": "Recordings folder unavailable",
+		"StorageFull": "Storage full",
+		"AiFailed": "AI detection failed"
 	}
 }

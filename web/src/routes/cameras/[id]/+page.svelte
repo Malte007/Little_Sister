@@ -70,6 +70,7 @@
 </script>
 
 <div class="page">
+	<a class="back muted" href="/cameras">← {t('cameras.title')}</a>
 	<h1>{data.camera.name}</h1>
 	<p class="muted">{t('cameras.editTitle')}</p>
 
@@ -156,9 +157,13 @@
 		max-width: 42.5rem;
 	}
 	h1 {
-		margin: 0;
+		margin: 0.25rem 0 0;
 		font-size: 1.8rem;
 		overflow-wrap: anywhere;
+	}
+	.back {
+		font-size: 0.875rem;
+		text-decoration: none;
 	}
 	h1 + p {
 		margin: 0.25rem 0 0;
