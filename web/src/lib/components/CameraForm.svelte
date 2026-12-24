@@ -123,14 +123,6 @@
 		};
 	});
 
-	// Adresse eingeklappt, sie kommt meist aus der Kamerasuche; offen, wenn sie fehlt oder abgelehnt wurde
-	let onvifOpen = $state(false);
-	$effect(() => {
-		if (form.motionDetection !== 'Onvif') return;
-		if (errors.onvifAddress || errors.recordingMode || untrack(() => !form.onvifAddress.trim()))
-			onvifOpen = true;
-	});
-
 	function toggleOnvifGroup(group: string, on: boolean) {
 		form.onvifObjects = on
 			? [...new Set([...form.onvifObjects, group])]
@@ -481,16 +473,14 @@
 
 			{#if form.motionDetection === 'Onvif'}
 				<div class="part">
-					<Fold title={t('cameras.onvifAddress')} value={form.onvifAddress} bind:open={onvifOpen}>
-						<Field
-							label={t('cameras.onvifAddress')}
-							bind:value={form.onvifAddress}
-							placeholder="http://192.168.1.20:8080"
-							info={t('cameras.onvifAddressHint')}
-							spellcheck="false"
-							error={errors.onvifAddress ?? errors.recordingMode}
-						/>
-					</Fold>
+					<Field
+						label={t('cameras.onvifAddress')}
+						bind:value={form.onvifAddress}
+						placeholder="http://192.168.1.20:8080"
+						info={t('cameras.onvifAddressHint')}
+						spellcheck="false"
+						error={errors.onvifAddress ?? errors.recordingMode}
+					/>
 				</div>
 				{#if onvifGroups.length > 0}
 					<div class="part">

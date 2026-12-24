@@ -152,7 +152,8 @@
 		"cannotDeleteSelf": "You cannot delete your own account.",
 		"setupAlreadyCompleted": "Little Sister is already set up.",
 		"rtspUrlRequired": "Please enter an RTSP address, e.g. rtsp://192.168.1.20:554/stream.",
-		"tooSmall": "The value is too small.",
+		"tooSmall": "The value must be at least {min}.",
+		"tooLong": "At most {max} characters.",
 		"onvifUnauthorized": "The camera rejected user name or password.",
 		"onvifUnreachable": "The camera cannot be reached at this address.",
 		"onvifInvalidAddress": "This address is invalid.",
@@ -175,7 +176,7 @@
 		"motionNeedsOnvif": "Motion events from the camera need its ONVIF address.",
 		"invalidZones": "At least one cell must be monitored.",
 		"invalidMotionDetection": "Unknown kind of motion detection.",
-		"outOfRange": "The value is out of the allowed range.",
+		"outOfRange": "Enter a value from {min} to {max}.",
 		"invalidRecordingMode": "Unknown recording mode.",
 		"onvifNoEvents": "Little Sister cannot find an ONVIF event service on this camera. The camera’s answer is in the log.",
 		"eventsFailed": "Motion detection failed. See the log for details.",
@@ -644,7 +645,11 @@
 		"boxes": "Draw AI boxes into the photo",
 		"boxesHint": "Only for cameras with AI detection.",
 		"bcc": "One email for everyone (BCC)",
-		"bccHint": "The photo is sent only once. Off: every user gets their own email."
+		"bccHint": "The photo is sent only once. Off: every user gets their own email.",
+		"system": "System messages",
+		"systemFaults": "Report faults to admins",
+		"systemFaultsHint": "Camera offline, recordings folder unavailable, storage full or AI failed. These emails also arrive during quiet times.",
+		"offline": "Report camera as offline after"
 	},
 	"log": {
 		"title": "Log",
@@ -676,5 +681,14 @@
 			"Error": "Error",
 			"Critical": "Error"
 		}
+	},
+	"faults": {
+		"title": "Faults",
+		"button": "Faults: {count}",
+		"since": "since {time}",
+		"CameraOffline": "{camera} offline",
+		"RecordingsUnavailable": "Recordings folder unavailable",
+		"StorageFull": "Storage full",
+		"AiFailed": "AI detection failed"
 	}
 }

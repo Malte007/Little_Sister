@@ -52,7 +52,7 @@ internal static class StorageEndpoints
         StorageUpdate request, LittleSisterDbContext db, StoragePathChecker storage, CameraChanges changes)
     {
         if (request.MinFreeGb < 0)
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["minFreeGb"] = ["tooSmall"] });
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["minFreeGb"] = [LimitError.AtLeast(0)] });
 
         var settings = await db.SystemSettings.FindAsync(SystemSettings.SingletonId);
         if (settings is null)

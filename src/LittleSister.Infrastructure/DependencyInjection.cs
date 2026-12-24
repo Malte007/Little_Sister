@@ -1,6 +1,7 @@
 using LittleSister.Infrastructure.Ai;
 using LittleSister.Infrastructure.Data;
 using LittleSister.Infrastructure.Events;
+using LittleSister.Infrastructure.Faults;
 using LittleSister.Infrastructure.Live;
 using LittleSister.Infrastructure.Mail;
 using LittleSister.Infrastructure.Onvif;
@@ -101,6 +102,10 @@ public static class DependencyInjection
         services.AddSingleton<MailSender>();
         services.AddSingleton<MailNotifier>();
         services.AddHostedService(sp => sp.GetRequiredService<MailNotifier>());
+
+        // Störungen: Warnzeichen und Mails für Admins
+        services.AddSingleton<FaultMonitor>();
+        services.AddHostedService(sp => sp.GetRequiredService<FaultMonitor>());
 
         services.AddSingleton<MotionEventService>();
         services.AddHostedService(sp => sp.GetRequiredService<MotionEventService>());

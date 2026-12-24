@@ -1,10 +1,29 @@
 // Kamerastatus live per SignalR; ohne Verbindung gelten die zuletzt geladenen Daten.
 import { HubConnectionBuilder, LogLevel, type HubConnection } from '@microsoft/signalr';
 import { invalidateAll } from '$app/navigation';
-import type { AiLiveFrame, Camera, CameraStatus } from '#lib/api.js';
+import { api, type AiLiveFrame, type Camera, type CameraStatus, type Fault } from '#lib/api.js';
 
 const statuses = $state<Record<string, CameraStatus | null>>({});
 let connection: HubConnection | null = null;
+
+// Störungen: Der Hub meldet Admins nur, dass sich etwas geändert hat, die Liste kommt über die geschützte API
+let faults = $state.raw<Fault[]>([]);
+let watchFaults = false;
+
+async function loadFaults() {
+	if (!watchFaults) return;
+	try {
+		const list = await api<Fault[]>('/api/system/faults');
+		if (watchFaults) faults = list;
+	} catch {
+		// Nächster Versuch mit der nächsten Meldung oder Verbindung
+	}
+}
+
+/** Aktuelle Störungen, die neueste zuerst; bei Benutzern ohne Adminrechte immer leer. */
+export function currentFaults(): Fault[] {
+	return faults;
+}
 
 // KI-Rahmen: Empfänger je Kamera samt Ansicht (true = Einzelansicht). Der Server meldet Rahmen, solange die Kamera
 // hier angemeldet ist; dauernd prüfen lässt er die KI nur für die Einzelansicht, nicht für Kacheln der Übersicht
@@ -28,7 +47,8 @@ function sendWatch(cameraId: string, watch: boolean) {
 	});
 }
 
-function resendWatches() {
+function onConnected() {
+	void loadFaults();
 	for (const id of aiListeners.keys()) sendWatch(id, true);
 }
 
@@ -59,8 +79,12 @@ export function watchAi(
 	};
 }
 
-/** Verbindet sich mit dem Status-Hub (nach dem Login aufrufen); erneute Aufrufe schaden nicht. */
-export function connectStatus() {
+/**
+ * Verbindet sich mit dem Status-Hub (nach dem Login aufrufen); erneute Aufrufe schaden nicht.
+ * @param isAdmin Störungen gibt es nur für Admins
+ */
+export function connectStatus(isAdmin: boolean) {
+	watchFaults = isAdmin;
 	if (connection) return;
 	connection = new HubConnectionBuilder()
 		.withUrl('/api/hubs/status')
@@ -76,11 +100,12 @@ export function connectStatus() {
 	// Kamerarechte geändert: neu laden, damit entzogene Kameras samt laufendem Live-Bild verschwinden
 	connection.on('access', () => void invalidateAll());
 	// Nach einem Abbruch hat der Server die Anmeldungen vergessen
-	connection.onreconnected(resendWatches);
-	connection.start().then(resendWatches, () => {
+	connection.onreconnected(onConnected);
+	connection.on('faults', () => void loadFaults());
+	connection.start().then(onConnected, () => {
 		// Erster Verbindungsaufbau fehlgeschlagen: später erneut versuchen
 		connection = null;
-		setTimeout(connectStatus, 5000);
+		setTimeout(() => connectStatus(isAdmin), 5000);
 	});
 }
 
@@ -88,6 +113,8 @@ export function connectStatus() {
 export function disconnectStatus() {
 	connection?.stop();
 	connection = null;
+	watchFaults = false;
+	faults = [];
 }
 
 /** Aktuellster bekannter Status einer Kamera. */

@@ -272,6 +272,31 @@ Little Sister schickt auf Wunsch eine Mail, sobald eine Aufnahme beginnt, zum Be
 
 **Mails bekommen (jeder Benutzer):** Unter **Einstellungen → Benachrichtigung** die eigene E-Mail-Adresse eintragen und speichern. Dort lassen sich die Mails auch ganz oder für einzelne Kameras abschalten. Mit **Ruhezeiten** legt jeder Benutzer fest, an welchen Tagen und zu welcher Uhrzeit er keine Mails möchte. Sie werden später nicht nachgeschickt. Mails gibt es nur von Kameras, die der Benutzer sehen darf. Ein Administrator kann sie unter **Benutzer → Bearbeiten** auch ganz sperren.
 
+**Störungen melden (Administratoren):** Administratoren sehen oben in der Menüleiste ein gelbes Warnzeichen, sobald etwas nicht stimmt. Ein Klick zeigt, was los ist, und führt zur passenden Einstellung. Ist alles wieder in Ordnung, verschwindet es von selbst. Zusätzlich kommt eine Mail, wenn die Störung beginnt und wenn sie vorbei ist. Abschalten lassen sich diese Mails unter **Mailserver und Versand** mit **Störungen an Admins melden**. Das Warnzeichen bleibt davon unberührt.
+
+<details>
+<summary>Welche Störungen werden gemeldet?</summary>
+
+| Störung | Wann |
+| --- | --- |
+| Kamera offline | wenn eine Kamera 5 Minuten lang keine Verbindung hat; die Zeit ist unter **Mailserver und Versand** einstellbar |
+| Aufnahmeordner nicht erreichbar | sofort; eine Meldung für alle Kameras zusammen |
+| Speicher voll | erst wenn es keine alten Aufnahmen mehr zum Löschen gibt. Dass Little Sister alte Aufnahmen überschreibt, ist normal |
+| KI ausgefallen | wenn die KI 2 Minuten lang gar nichts mehr erkennen kann, zum Beispiel weil das Modell fehlt. Rechnet sie nur auf dem Prozessor statt auf der Grafik, ist das keine Störung |
+
+Als behoben gilt eine Störung erst, wenn eine Minute lang alles wieder läuft, beim Speicher fünf Minuten. So gibt es bei einem Wackelkontakt nicht ständig neue Mails.
+
+Kameras, deren Aufnahme ausgeschaltet ist, werden nicht überwacht. Fallen der Server, das Internet oder der Mail-Anbieter selbst aus, kann Little Sister keine Mail schicken.
+
+</details>
+
+<details>
+<summary>Wer bekommt die Mails zu Störungen?</summary>
+
+Alle Administratoren, die unter **Meine Mails** eine Adresse eingetragen und **Mails erhalten** eingeschaltet haben. Diese Mails kommen auch in den Ruhezeiten.
+
+</details>
+
 <details>
 <summary>Warum bekomme ich nicht für jede Aufnahme eine Mail?</summary>
 
@@ -385,7 +410,7 @@ So richtest du es ein:
 
 1. In der App oder Weboberfläche der Kamera die gewünschte Erkennung einschalten (z. B. „Person“).
 2. In Little Sister unter **Einstellungen → Kameras** bei der Kamera **Bearbeiten** wählen und den Reiter **Aufnahme** öffnen.
-3. **Bei Bewegung** und darunter **Von der Kamera** wählen. Fehlt die ONVIF-Adresse, ist das Feld dafür aufgeklappt und muss ausgefüllt werden.
+3. **Bei Bewegung** und darunter **Von der Kamera** wählen; die ONVIF-Adresse muss eingetragen sein.
 4. Little Sister fragt jetzt kurz bei der Kamera nach, was sie erkennen kann. Nach ein paar Sekunden erscheint **Auslösen bei**.
 5. Einschalten, wobei aufgenommen werden soll, z. B. **Personen**, und **Speichern**.
 

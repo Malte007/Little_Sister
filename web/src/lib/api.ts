@@ -141,6 +141,16 @@ export interface MailServer {
 	photoDelaySeconds: number;
 	drawBoxes: boolean;
 	bcc: boolean;
+	systemFaults: boolean;
+	offlineMinutes: number;
+}
+
+/** Laufende Störung der Installation (nur für Admins) */
+export interface Fault {
+	kind: 'CameraOffline' | 'RecordingsUnavailable' | 'StorageFull' | 'AiFailed';
+	cameraId: string | null;
+	camera: string | null;
+	sinceUtc: string;
 }
 
 export interface SystemInfo {

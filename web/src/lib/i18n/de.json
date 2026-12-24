@@ -152,7 +152,8 @@
 		"cannotDeleteSelf": "Du kannst dein eigenes Konto nicht löschen.",
 		"setupAlreadyCompleted": "Little Sister ist bereits eingerichtet.",
 		"rtspUrlRequired": "Bitte eine RTSP-Adresse angeben, z. B. rtsp://192.168.1.20:554/stream.",
-		"tooSmall": "Der Wert ist zu klein.",
+		"tooSmall": "Der Wert muss mindestens {min} sein.",
+		"tooLong": "Höchstens {max} Zeichen.",
 		"onvifUnauthorized": "Die Kamera hat Benutzername oder Passwort abgelehnt.",
 		"onvifUnreachable": "Die Kamera ist unter dieser Adresse nicht erreichbar.",
 		"onvifInvalidAddress": "Diese Adresse ist ungültig.",
@@ -175,7 +176,7 @@
 		"motionNeedsOnvif": "Für Bewegungsmeldungen der Kamera wird ihre ONVIF-Adresse gebraucht.",
 		"invalidZones": "Mindestens ein Feld muss überwacht werden.",
 		"invalidMotionDetection": "Unbekannte Art der Bewegungserkennung.",
-		"outOfRange": "Der Wert liegt außerhalb des erlaubten Bereichs.",
+		"outOfRange": "Bitte einen Wert von {min} bis {max} eingeben.",
 		"invalidRecordingMode": "Unbekannte Aufnahmeart.",
 		"onvifNoEvents": "Little Sister findet bei dieser Kamera keinen ONVIF-Ereignisdienst. Die Antwort der Kamera steht im Protokoll.",
 		"eventsFailed": "Die Bewegungserkennung ist fehlgeschlagen. Details stehen im Protokoll.",
@@ -644,7 +645,11 @@
 		"boxes": "KI-Rahmen ins Foto zeichnen",
 		"boxesHint": "Nur bei Kameras mit KI-Erkennung.",
 		"bcc": "Eine Mail an alle (BCC)",
-		"bccHint": "Das Foto wird nur einmal verschickt. Aus: Jeder Nutzer bekommt eine eigene Mail."
+		"bccHint": "Das Foto wird nur einmal verschickt. Aus: Jeder Nutzer bekommt eine eigene Mail.",
+		"system": "Systemmeldungen",
+		"systemFaults": "Störungen an Admins melden",
+		"systemFaultsHint": "Kamera offline, Aufnahmeordner nicht erreichbar, Speicher voll oder KI ausgefallen. Die Mails kommen auch in den Ruhezeiten.",
+		"offline": "Kamera offline melden nach"
 	},
 	"log": {
 		"title": "Protokoll",
@@ -676,5 +681,14 @@
 			"Error": "Fehler",
 			"Critical": "Fehler"
 		}
+	},
+	"faults": {
+		"title": "Störungen",
+		"button": "Störungen: {count}",
+		"since": "seit {time}",
+		"CameraOffline": "{camera} offline",
+		"RecordingsUnavailable": "Aufnahmeordner nicht erreichbar",
+		"StorageFull": "Speicher voll",
+		"AiFailed": "KI ausgefallen"
 	}
 }

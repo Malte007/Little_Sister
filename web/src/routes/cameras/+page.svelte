@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { invalidate } from '$app/navigation';
+	import { page } from '$app/state';
 	import { api, ApiError } from '#lib/api.js';
 	import { importCameras, type ImportedCamera } from '#lib/cameraTransfer.js';
 	import CameraCard from '#lib/components/CameraCard.svelte';
@@ -18,7 +19,11 @@
 	const isAdmin = $derived(data.user?.roles.includes('Admin') ?? false);
 
 	type Tab = 'cameras' | 'storage' | 'transfer';
+	// Das Warnzeichen führt bei Speicherproblemen direkt zum Reiter „Speicher“
 	let tab = $state<Tab>('cameras');
+	$effect(() => {
+		if (page.url.searchParams.get('tab') === 'storage') tab = 'storage';
+	});
 	const tabs = $derived<{ value: Tab; label: string }[]>([
 		{ value: 'cameras', label: t('cameras.title') },
 		{ value: 'storage', label: t('cameras.tabStorage') },

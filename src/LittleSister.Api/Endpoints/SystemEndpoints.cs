@@ -2,6 +2,7 @@ using System.Reflection;
 using LittleSister.Api.Security;
 using LittleSister.Core.Settings;
 using LittleSister.Infrastructure.Data;
+using LittleSister.Infrastructure.Faults;
 using Microsoft.EntityFrameworkCore;
 
 namespace LittleSister.Api.Endpoints;
@@ -13,7 +14,14 @@ internal static class SystemEndpoints
     {
         api.MapGet("/system/info", Info).RequireAuthorization(Policies.Viewer).WithTags("System");
         api.MapPut("/system/settings", UpdateSettings).RequireAuthorization(Policies.Admin).WithTags("System");
+        // Störungen sehen nur Admins
+        api.MapGet("/system/faults", Faults).RequireAuthorization(Policies.Admin).WithTags("System");
     }
+
+    internal sealed record FaultDto(string Kind, Guid? CameraId, string? Camera, DateTimeOffset SinceUtc);
+
+    private static IEnumerable<FaultDto> Faults(FaultMonitor monitor) =>
+        monitor.Current.Select(f => new FaultDto(f.Kind.ToString(), f.CameraId, f.Camera, f.SinceUtc));
 
     internal sealed record SystemInfo(string Version, string Language, string TimeZoneId);
 

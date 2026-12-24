@@ -30,7 +30,10 @@ public sealed class RecordingSupervisor(
     private readonly ILogger logger = loggers.CreateLogger<RecordingSupervisor>();
     private readonly ChannelReader<bool> reload = changes.Subscribe();
     private readonly Dictionary<Guid, Running> running = [];
-    private bool rootMissing;
+    private volatile bool rootMissing;
+
+    /// <summary>Aufnahmeordner ist eingerichtet, aber nicht erreichbar oder nicht eingehängt.</summary>
+    public bool RootMissing => rootMissing;
 
     private sealed record Running(string Fingerprint, CancellationTokenSource Cts, Task Task);
 

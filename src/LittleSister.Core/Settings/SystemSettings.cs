@@ -81,6 +81,12 @@ public sealed class SystemSettings
     /// <summary>Eine Mail an alle per BCC statt einer eigenen Mail je Benutzer.</summary>
     public bool MailBcc { get; set; } = true;
 
+    /// <summary>Störungen (Kamera offline, Speicher voll …) per Mail an die Admins melden.</summary>
+    public bool MailSystemFaults { get; set; } = true;
+
+    /// <summary>Nach so vielen Minuten ohne Verbindung gilt eine Kamera als offline (Mail und Warnzeichen).</summary>
+    public int MailOfflineMinutes { get; set; } = 5;
+
     /// <summary>Zeitpunkt, zu dem die Ersteinrichtung abgeschlossen wurde.</summary>
     public DateTimeOffset SetupCompletedAtUtc { get; set; }
 }
