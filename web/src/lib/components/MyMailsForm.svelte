@@ -81,31 +81,37 @@
 				></span
 			>
 		</label>
-		<Field
-			label={t('mail.address')}
-			type="email"
-			autocomplete="email"
-			bind:value={email}
-			placeholder={t('mail.addressPlaceholder')}
-			error={emailError}
-		/>
+		<div class="part address">
+			<Field
+				label={t('mail.address')}
+				type="email"
+				autocomplete="email"
+				bind:value={email}
+				placeholder={t('mail.addressPlaceholder')}
+				error={emailError}
+			/>
+		</div>
 		{#if cameras.length > 0}
-			<div class="cameras">
-				<span class="title">{t('mail.cameras')}</span>
-				{#each cameras as camera (camera.id)}
-					<label
-						><span>{camera.name}</span><input
-							type="checkbox"
-							checked={!muted.includes(camera.id)}
-							onchange={(e) => toggleCamera(camera.id, e.currentTarget.checked)}
-						/></label
-					>
-				{/each}
+			<div class="part">
+				<h2>{t('mail.cameras')}</h2>
+				<div class="cameras">
+					{#each cameras as camera (camera.id)}
+						<label
+							><span>{camera.name}</span><input
+								type="checkbox"
+								checked={!muted.includes(camera.id)}
+								onchange={(e) => toggleCamera(camera.id, e.currentTarget.checked)}
+							/></label
+						>
+					{/each}
+				</div>
 			</div>
 		{/if}
-		<QuietTimes bind:times={quietTimes} error={quietError} onchange={() => (message = '')} />
+		<div class="part">
+			<QuietTimes bind:times={quietTimes} error={quietError} onchange={() => (message = '')} />
+		</div>
 		{#if error}<p class="alert" role="alert">{error}</p>{/if}
-		<div class="actions">
+		<div class="part actions">
 			<button type="submit" disabled={busy}>{t('common.save')}</button>
 			<button type="button" class="secondary" disabled={busy} onclick={() => save(true)}
 				>{t('mail.test')}</button
@@ -138,23 +144,41 @@
 		display: flex;
 		align-items: flex-start;
 		gap: 0.75rem;
-		margin-bottom: 1.25rem;
 	}
-	.title {
-		display: block;
-		margin-bottom: 0.35rem;
-		font-size: 0.9rem;
-		font-weight: 600;
+	/* Abschnitte: Linie darüber, Überschrift deutlich größer als die Werte */
+	.part {
+		margin-top: 1.375rem;
+		padding-top: 1.375rem;
+		border-top: 1px solid var(--border);
+	}
+	h2,
+	.address :global(label) {
+		margin: 0 0 0.75rem;
+		color: var(--text);
+		font-size: 1.15rem;
+		font-weight: 700;
+	}
+	.address :global(.field) {
+		margin-bottom: 0;
 	}
 	.cameras {
-		margin-bottom: 1.25rem;
+		padding: 0 0.875rem;
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		background: var(--bg);
 	}
 	.cameras label {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 1rem;
-		min-height: 3.1rem;
+		min-height: 3.25rem;
+		margin: 0;
+		color: var(--text);
+		font-size: 1rem;
+		font-weight: 400;
+	}
+	.cameras label + label {
 		border-top: 1px solid var(--border);
 	}
 	.cameras label span {

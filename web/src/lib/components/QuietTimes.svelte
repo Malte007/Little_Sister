@@ -56,8 +56,8 @@
 						: '';
 </script>
 
-<div class="quiet">
-	<span class="title">{t('mail.quiet')}</span>
+<div>
+	<h2>{t('mail.quiet')}</h2>
 	<p class="muted small">{times.length ? t('mail.quietHint') : t('mail.quietNone')}</p>
 	{#each times as q, i (i)}
 		<div class="entry" role="group" aria-label="{t('mail.quiet')} {i + 1}">
@@ -100,13 +100,9 @@
 </div>
 
 <style>
-	.quiet {
-		margin-bottom: 1.5rem;
-	}
-	.title {
-		display: block;
-		font-size: 0.9rem;
-		font-weight: 600;
+	h2 {
+		margin: 0;
+		font-size: 1.15rem;
 	}
 	.small {
 		margin: 0;
@@ -123,12 +119,18 @@
 		padding: 0.875rem;
 		border: 1px solid var(--border);
 		border-radius: 12px;
+		background: var(--bg);
 	}
 	.days {
 		display: grid;
 		grid-template-columns: repeat(7, minmax(0, 1fr));
 		gap: 0.375rem;
 		max-width: 24rem;
+	}
+	/* Felder heben sich auch im hellen Design vom Kasten ab */
+	.days button,
+	.times input {
+		background: var(--bg-raised);
 	}
 	.days button {
 		height: 2.75rem;
