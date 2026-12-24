@@ -385,7 +385,7 @@ So richtest du es ein:
 
 1. In der App oder Weboberfläche der Kamera die gewünschte Erkennung einschalten (z. B. „Person“).
 2. In Little Sister unter **Einstellungen → Kameras** bei der Kamera **Bearbeiten** wählen und den Reiter **Aufnahme** öffnen.
-3. **Bei Bewegung** und darunter **Von der Kamera** wählen; die ONVIF-Adresse muss eingetragen sein.
+3. **Bei Bewegung** und darunter **Von der Kamera** wählen. Fehlt die ONVIF-Adresse, ist das Feld dafür aufgeklappt und muss ausgefüllt werden.
 4. Little Sister fragt jetzt kurz bei der Kamera nach, was sie erkennen kann. Nach ein paar Sekunden erscheint **Auslösen bei**.
 5. Einschalten, wobei aufgenommen werden soll, z. B. **Personen**, und **Speichern**.
 
