@@ -1,7 +1,6 @@
 <script lang="ts">
 	// Seite „KI-Erkennung“: einschalten, Modell wählen bzw. laden, testen, Hardware anzeigen (Pflichtenheft F01–F03, F16, F17, F20)
 	import { onMount, untrack } from 'svelte';
-	import { slide } from 'svelte/transition';
 	import { invalidateAll } from '$app/navigation';
 	import {
 		api,
@@ -12,6 +11,10 @@
 		type AiTestResult
 	} from '#lib/api.js';
 	import AiBoxOverlay from '#lib/components/AiBoxOverlay.svelte';
+	import Fold from '#lib/components/Fold.svelte';
+	import Heading from '#lib/components/Heading.svelte';
+	import Segments from '#lib/components/Segments.svelte';
+	import Switch from '#lib/components/Switch.svelte';
 	import { formatBytes } from '#lib/format.js';
 	import { i18n, t, tError } from '#lib/i18n/index.svelte.js';
 	import type { PageProps } from './$types';
@@ -197,6 +200,21 @@
 		return model.size ? (model.family ?? 'own') : 'own';
 	}
 
+	/** Modelle je Zwischenüberschrift, in der Reihenfolge des Servers */
+	const groups = $derived(
+		[...new Set(models.map(group))].map((name) => ({
+			name,
+			models: models.filter((m) => group(m) === name)
+		}))
+	);
+
+	/** Wechsel zurück zu Little Sister gilt sofort, der KI-Server erst mit „Übernehmen“ */
+	function chooseEngine(engine: AiOverview['settings']['engine']) {
+		if (busy) return;
+		engineChoice = engine;
+		if (engine === 'Builtin' && external) saveSettings({ engine });
+	}
+
 	function sizeLabel(model: AiModel): string {
 		return model.size ? t(`ai.size.${model.size}`) : t('ai.ownModel');
 	}
@@ -212,188 +230,181 @@
 
 <div class="page">
 	<h1>{t('ai.title')}</h1>
-	<p class="muted">{t('ai.subtitle')}</p>
-
 	{#if error}<div class="alert" role="alert">{error}</div>{/if}
 
-	<section class="card">
-		<label class="switch">
-			<input
-				type="checkbox"
-				checked={overview.settings.enabled}
-				disabled={busy || (!overview.settings.enabled && !canEnable)}
-				onchange={(e) => saveSettings({ enabled: e.currentTarget.checked })}
-			/>
-			<span>
-				<strong>{t('ai.enable')}</strong>
-				<span class="muted small">
-					{canEnable
-						? t('ai.enableHint')
-						: external
-							? t('ai.enableNeedsServer')
-							: t('ai.enableNeedsModel')}
-				</span>
-			</span>
-		</label>
-		<p class="status {overview.status.state.toLowerCase()}">
-			<span class="dot"></span>{statusText}
-		</p>
-		{#if overview.status.fallbackReason}
-			<p class="muted small">
-				{t('ai.fallback', { reason: tError(overview.status.fallbackReason) })}
-			</p>
-		{/if}
-		{#if !overview.runtimeAvailable}
-			<p class="error small">{t('ai.runtimeMissing')}</p>
-		{/if}
-	</section>
-
-	<section class="card">
-		<h2>{t('ai.modelTitle')}</h2>
-		<p class="muted small">{t('ai.modelHint')}</p>
-		{#if external}<p class="warning small">{t('ai.externalModelHint')}</p>{/if}
-		<ul class="models">
-			{#each models as model, i (model.id)}
-				{@const state = model.state === 'Unknown' ? 'Offline' : model.state}
-				{#if i === 0 || group(models[i - 1]) !== group(model)}
-					<li class="group">
-						<strong>{t(`ai.group.${group(model)}`)}</strong>
-						<span class="muted small">{t(`ai.groupHint.${group(model)}`)}</span>
-					</li>
-				{/if}
-				<li class="model {state.toLowerCase()}" class:chosen={model.id === selected}>
-					<label class="choose">
-						<input
-							type="radio"
-							name="model"
-							value={model.id}
-							checked={model.id === selected}
-							disabled={state !== 'Installed' || busy}
-							onchange={() => saveSettings({ modelId: model.id })}
-						/>
-						<span>
-							<strong>{sizeLabel(model)}</strong>
-							<span class="muted small">
-								{model.name}{model.approxMegabytes
-									? ` · ${t('ai.approxSize', { size: model.approxMegabytes })}`
-									: ''}
-								{#if model.recommended}<span class="badge">{t('ai.recommended')}</span>{/if}
-							</span>
-						</span>
-					</label>
-					<span class="state">
-						<!-- Symbol und Text zusätzlich zur Farbe, damit es auch bei Farbschwäche eindeutig ist -->
-						{#if state === 'Installed'}✓ {t('ai.stateInstalled')}
-						{:else if state === 'Available'}⬇ {t('ai.stateAvailable')}
-						{:else}⊘ {t('ai.stateOffline')}{/if}
-					</span>
-					<span class="actions">
-						{#if model.download && !model.download.done}
-							<span class="small">{progress(model)}</span>
-						{:else if state === 'Available'}
-							<button onclick={() => download(model)}>{t('ai.download')}</button>
-						{:else if state === 'Installed'}
-							<button class="secondary" onclick={() => remove(model)}>{t('common.delete')}</button>
-						{/if}
-					</span>
-					{#if model.download?.error}
-						<p class="error small full">{tError(model.download.error)}</p>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-		{#if models.some((m) => m.state === 'Offline' || m.state === 'Unknown')}
-			<p class="muted small">{t('ai.offlineHint')}</p>
-		{/if}
-		{#if installed.length === 0}
-			<p class="muted small">{t('ai.noModel')}</p>
-		{/if}
-	</section>
-
-	<section class="card">
-		<h2>{t('ai.testTitle')}</h2>
-		<p class="muted small">{t('ai.testHint')}</p>
-		{#if data.cameras.length === 0}
-			<p class="muted small">{t('ai.testNoCameras')}</p>
-		{:else}
-			<div class="test-row">
-				<select bind:value={testCamera} aria-label={t('playback.camera')}>
-					{#each data.cameras as camera (camera.id)}
-						<option value={camera.id}>{camera.name}</option>
-					{/each}
-				</select>
-				<button
-					onclick={runTest}
-					disabled={testing || overview.status.state !== 'Ready'}
-					title={overview.status.state !== 'Ready' ? t('ai.testNotReady') : undefined}
-				>
-					{testing ? t('ai.testRunning') : t('ai.testButton')}
-				</button>
+	<div class="card parts">
+		<section class="part">
+			<div class="rows">
+				<Switch
+					label={t('ai.enable')}
+					info={t('ai.enableHint')}
+					checked={overview.settings.enabled}
+					disabled={busy || (!overview.settings.enabled && !canEnable)}
+					onchange={(enabled) => saveSettings({ enabled })}
+				/>
 			</div>
-			{#if overview.status.state !== 'Ready'}
-				<p class="muted small">{t('ai.testNotReady')}</p>
-			{/if}
-			{#if testError}<p class="error small">{testError}</p>{/if}
-			{#if testResult}
-				<figure class="test-image">
-					<img
-						src={testResult.image}
-						alt={t('ai.testImageAlt')}
-						onload={(e) => {
-							const img = e.currentTarget as HTMLImageElement;
-							if (img.naturalWidth && img.naturalHeight)
-								testAspect = img.naturalWidth / img.naturalHeight;
-						}}
-					/>
-					<AiBoxOverlay boxes={testResult.boxes} aspect={testAspect} />
-				</figure>
-				<p class="small">
-					{testResult.boxes.length === 0
-						? t('ai.testNothing')
-						: t('ai.testFound', {
-								objects: testResult.boxes
-									.map((b) => `${objectName(b.label)} ${Math.round(b.confidence * 100)} %`)
-									.join(', ')
-							})}
-					<span class="muted"
-						>· {t('ai.testTime', { ms: Math.round(testResult.milliseconds) })}</span
-					>
+			{#if !canEnable}
+				<p class="muted small note">
+					{external ? t('ai.enableNeedsServer') : t('ai.enableNeedsModel')}
 				</p>
 			{/if}
-		{/if}
-	</section>
-
-	<section class="card">
-		<h2>{t('ai.hardwareTitle')}</h2>
-		{#if overview.devices.length === 0}
-			<p class="muted small">{t('ai.noDevices')}</p>
-		{:else}
-			<ul class="devices">
-				{#each overview.devices as device (device.id)}
-					<li>
-						<strong>{device.id === 'GPU' ? t('ai.deviceGpu') : t('ai.deviceCpu')}</strong>
-						<span class="muted">{device.name}</span>
-						{#if overview.status.state === 'Ready' && overview.status.device === device.id}
-							<span class="badge">{t('ai.inUse')}</span>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		{/if}
-		{#if overview.gpu.node && !overview.gpu.accessible}
-			<!-- Ohne Terminal: die Gruppennummer für --group-add direkt nennen -->
-			<p class="warning small">
-				{overview.gpu.groupId !== null
-					? t('ai.gpuNoAccess', { node: overview.gpu.node, group: overview.gpu.groupId })
-					: t('ai.gpuNoAccessUnknown', { node: overview.gpu.node })}
+			<p class="status {overview.status.state.toLowerCase()}">
+				<span class="dot"></span>{statusText}
 			</p>
-		{:else if !overview.gpu.node && !overview.devices.some((d) => d.id === 'GPU')}
-			<p class="muted small">{t('ai.gpuMissing')}</p>
-		{/if}
+			{#if overview.status.fallbackReason}
+				<p class="muted small">
+					{t('ai.fallback', { reason: tError(overview.status.fallbackReason) })}
+				</p>
+			{/if}
+			{#if !overview.runtimeAvailable}
+				<p class="error small">{t('ai.runtimeMissing')}</p>
+			{/if}
+		</section>
 
-		<details>
-			<summary>{t('ai.advanced')}</summary>
-			<div class="advanced" transition:slide={{ duration: 200 }}>
+		<section class="part">
+			<Heading title={t('ai.modelTitle')} info={t('ai.modelHint')} />
+			{#if external}<p class="warning small">{t('ai.externalModelHint')}</p>{/if}
+			{#each groups as entry (entry.name)}
+				<h3>{t(`ai.group.${entry.name}`)}</h3>
+				<p class="muted small">{t(`ai.groupHint.${entry.name}`)}</p>
+				<ul class="rows">
+					{#each entry.models as model (model.id)}
+						{@const state = model.state === 'Unknown' ? 'Offline' : model.state}
+						<li class="model {state.toLowerCase()}">
+							<label class="choose">
+								<input
+									type="radio"
+									name="model"
+									value={model.id}
+									checked={model.id === selected}
+									disabled={state !== 'Installed' || busy}
+									onchange={() => saveSettings({ modelId: model.id })}
+								/>
+								<span>
+									<strong>{sizeLabel(model)}</strong>
+									<span class="muted small">
+										{model.name}{model.approxMegabytes
+											? ` · ${t('ai.approxSize', { size: model.approxMegabytes })}`
+											: ''}
+										{#if model.recommended}<span class="badge">{t('ai.recommended')}</span>{/if}
+									</span>
+								</span>
+							</label>
+							<span class="state">
+								<!-- Symbol und Text zusätzlich zur Farbe, damit es auch bei Farbschwäche eindeutig ist -->
+								{#if state === 'Installed'}✓ {t('ai.stateInstalled')}
+								{:else if state === 'Available'}⬇ {t('ai.stateAvailable')}
+								{:else}⊘ {t('ai.stateOffline')}{/if}
+							</span>
+							<span class="actions">
+								{#if model.download && !model.download.done}
+									<span class="small">{progress(model)}</span>
+								{:else if state === 'Available'}
+									<button onclick={() => download(model)}>{t('ai.download')}</button>
+								{:else if state === 'Installed'}
+									<button class="secondary" onclick={() => remove(model)}
+										>{t('common.delete')}</button
+									>
+								{/if}
+							</span>
+							{#if model.download?.error}
+								<p class="error small full">{tError(model.download.error)}</p>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/each}
+			{#if models.some((m) => m.state === 'Offline' || m.state === 'Unknown')}
+				<p class="muted small">{t('ai.offlineHint')}</p>
+			{/if}
+			{#if installed.length === 0}
+				<p class="muted small">{t('ai.noModel')}</p>
+			{/if}
+		</section>
+
+		<section class="part">
+			<Heading title={t('ai.testTitle')} info={t('ai.testHint')} />
+			{#if data.cameras.length === 0}
+				<p class="muted small">{t('ai.testNoCameras')}</p>
+			{:else}
+				<div class="test-row">
+					<select bind:value={testCamera} aria-label={t('playback.camera')}>
+						{#each data.cameras as camera (camera.id)}
+							<option value={camera.id}>{camera.name}</option>
+						{/each}
+					</select>
+					<button
+						onclick={runTest}
+						disabled={testing || overview.status.state !== 'Ready'}
+						title={overview.status.state !== 'Ready' ? t('ai.testNotReady') : undefined}
+					>
+						{testing ? t('ai.testRunning') : t('ai.testButton')}
+					</button>
+				</div>
+				{#if overview.status.state !== 'Ready'}
+					<p class="muted small">{t('ai.testNotReady')}</p>
+				{/if}
+				{#if testError}<p class="error small">{testError}</p>{/if}
+				{#if testResult}
+					<figure class="test-image">
+						<img
+							src={testResult.image}
+							alt={t('ai.testImageAlt')}
+							onload={(e) => {
+								const img = e.currentTarget as HTMLImageElement;
+								if (img.naturalWidth && img.naturalHeight)
+									testAspect = img.naturalWidth / img.naturalHeight;
+							}}
+						/>
+						<AiBoxOverlay boxes={testResult.boxes} aspect={testAspect} />
+					</figure>
+					<p class="small">
+						{testResult.boxes.length === 0
+							? t('ai.testNothing')
+							: t('ai.testFound', {
+									objects: testResult.boxes
+										.map((b) => `${objectName(b.label)} ${Math.round(b.confidence * 100)} %`)
+										.join(', ')
+								})}
+						<span class="muted"
+							>· {t('ai.testTime', { ms: Math.round(testResult.milliseconds) })}</span
+						>
+					</p>
+				{/if}
+			{/if}
+		</section>
+
+		<section class="part">
+			<h2>{t('ai.hardwareTitle')}</h2>
+			{#if overview.devices.length === 0}
+				<p class="muted small">{t('ai.noDevices')}</p>
+			{:else}
+				<ul class="rows devices">
+					{#each overview.devices as device (device.id)}
+						<li>
+							<strong>{device.id === 'GPU' ? t('ai.deviceGpu') : t('ai.deviceCpu')}</strong>
+							<span class="muted">{device.name}</span>
+							{#if overview.status.state === 'Ready' && overview.status.device === device.id}
+								<span class="badge">{t('ai.inUse')}</span>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			{#if overview.gpu.node && !overview.gpu.accessible}
+				<!-- Ohne Terminal: die Gruppennummer für --group-add direkt nennen -->
+				<p class="warning small">
+					{overview.gpu.groupId !== null
+						? t('ai.gpuNoAccess', { node: overview.gpu.node, group: overview.gpu.groupId })
+						: t('ai.gpuNoAccessUnknown', { node: overview.gpu.node })}
+				</p>
+			{:else if !overview.gpu.node && !overview.devices.some((d) => d.id === 'GPU')}
+				<p class="muted small">{t('ai.gpuMissing')}</p>
+			{/if}
+		</section>
+
+		<section class="part">
+			<Fold title={t('ai.advanced')}>
 				<div class="field">
 					<label for="device">{t('ai.deviceChoice')}</label>
 					<select
@@ -408,142 +419,118 @@
 					</select>
 				</div>
 
-				<h3>{t('ai.engineTitle')}</h3>
-				<p class="muted small">{t('ai.engineHint')}</p>
-				<div class="engines">
-					<label class="choose">
-						<input
-							type="radio"
-							name="engine"
-							checked={engineChoice === 'Builtin'}
-							disabled={busy}
-							onchange={() => {
-								engineChoice = 'Builtin';
-								if (external) saveSettings({ engine: 'Builtin' });
+				<div class="group">
+					<Heading level={3} title={t('ai.engineTitle')} info={t('ai.engineHint')} />
+					<Segments
+						label={t('ai.engineTitle')}
+						bind:value={() => engineChoice, chooseEngine}
+						options={[
+							{ value: 'Builtin', label: t('ai.engineBuiltin') },
+							{ value: 'External', label: t('ai.engineExternal') }
+						]}
+					/>
+					{#if engineChoice === 'External'}
+						<form
+							class="external"
+							onsubmit={(e) => {
+								e.preventDefault();
+								saveSettings(
+									{
+										engine: 'External',
+										externalUrl: externalUrl.trim() || null,
+										externalModel: externalModel.trim() || null
+									},
+									true
+								);
 							}}
-						/>
-						<span>{t('ai.engineBuiltin')}</span>
-					</label>
-					<label class="choose">
-						<input
-							type="radio"
-							name="engine"
-							checked={engineChoice === 'External'}
-							disabled={busy}
-							onchange={() => (engineChoice = 'External')}
-						/>
-						<span>{t('ai.engineExternal')}</span>
-					</label>
+						>
+							<div class="field">
+								<label for="external-url">{t('ai.externalUrl')}</label>
+								<input
+									id="external-url"
+									type="url"
+									bind:value={externalUrl}
+									placeholder={t('ai.externalUrlPlaceholder')}
+									maxlength="500"
+									required
+								/>
+							</div>
+							<div class="field">
+								<label for="external-model">{t('ai.externalModel')}</label>
+								<input
+									id="external-model"
+									bind:value={externalModel}
+									placeholder={t('ai.externalModelPlaceholder')}
+									maxlength="200"
+									spellcheck="false"
+									required
+								/>
+							</div>
+							{#if externalError}<p class="error small">{externalError}</p>{/if}
+							<button type="submit" disabled={busy}>{t('ai.externalSave')}</button>
+						</form>
+					{/if}
 				</div>
-				{#if engineChoice === 'External'}
-					<form
-						class="external"
-						onsubmit={(e) => {
-							e.preventDefault();
-							saveSettings(
-								{
-									engine: 'External',
-									externalUrl: externalUrl.trim() || null,
-									externalModel: externalModel.trim() || null
-								},
-								true
-							);
-						}}
-					>
-						<div class="field">
-							<label for="external-url">{t('ai.externalUrl')}</label>
-							<input
-								id="external-url"
-								type="url"
-								bind:value={externalUrl}
-								placeholder={t('ai.externalUrlPlaceholder')}
-								maxlength="500"
-								required
-							/>
-						</div>
-						<div class="field">
-							<label for="external-model">{t('ai.externalModel')}</label>
-							<input
-								id="external-model"
-								bind:value={externalModel}
-								placeholder={t('ai.externalModelPlaceholder')}
-								maxlength="200"
-								spellcheck="false"
-								required
-							/>
-						</div>
-						{#if externalError}<p class="error small">{externalError}</p>{/if}
-						<button type="submit" disabled={busy}>{t('ai.externalSave')}</button>
-					</form>
-				{/if}
 
-				<h3>{t('ai.uploadTitle')}</h3>
-				<p class="muted small">{t('ai.uploadHint')}</p>
-				<div class="field">
-					<label for="upload-file">{t('ai.uploadFile')}</label>
-					<input id="upload-file" bind:this={fileInput} type="file" accept=".onnx" />
+				<div class="group">
+					<Heading level={3} title={t('ai.uploadTitle')} info={t('ai.uploadHint')} />
+					<div class="field">
+						<label for="upload-file">{t('ai.uploadFile')}</label>
+						<input id="upload-file" bind:this={fileInput} type="file" accept=".onnx" />
+					</div>
+					<div class="field">
+						<label for="upload-name">{t('ai.uploadName')}</label>
+						<input id="upload-name" bind:value={uploadName} maxlength="100" />
+					</div>
+					<div class="field">
+						<label for="upload-labels">{t('ai.uploadLabels')}</label>
+						<textarea id="upload-labels" bind:value={uploadLabels} rows="3" spellcheck="false"
+						></textarea>
+						<p class="muted small">{t('ai.uploadLabelsHint')}</p>
+					</div>
+					{#if uploadError}<p class="error small">{uploadError}</p>{/if}
+					<button onclick={upload} disabled={uploading}>
+						{uploading ? t('ai.uploading') : t('ai.upload')}
+					</button>
+					<p class="muted small license">{t('ai.licenseHint')}</p>
 				</div>
-				<div class="field">
-					<label for="upload-name">{t('ai.uploadName')}</label>
-					<input id="upload-name" bind:value={uploadName} maxlength="100" />
-				</div>
-				<div class="field">
-					<label for="upload-labels">{t('ai.uploadLabels')}</label>
-					<textarea id="upload-labels" bind:value={uploadLabels} rows="3" spellcheck="false"
-					></textarea>
-					<p class="muted small">{t('ai.uploadLabelsHint')}</p>
-				</div>
-				{#if uploadError}<p class="error small">{uploadError}</p>{/if}
-				<button onclick={upload} disabled={uploading}>
-					{uploading ? t('ai.uploading') : t('ai.upload')}
-				</button>
-				<p class="muted small license">{t('ai.licenseHint')}</p>
-			</div>
-		</details>
-	</section>
+			</Fold>
+		</section>
+	</div>
 </div>
 
 <style>
 	.page {
-		max-width: 48rem;
+		max-width: 42.5rem;
+	}
+	h1 {
+		font-size: 1.8rem;
 	}
 	.card {
-		padding: 1.5rem;
-		margin: 1rem 0 1.5rem;
-	}
-	.card h2 {
-		margin-top: 0;
-		font-size: 1.1rem;
+		margin-top: 1.25rem;
 	}
 	h3 {
+		margin: 1.25rem 0 0.15rem;
 		font-size: 1rem;
-		margin: 1.5rem 0 0.25rem;
 	}
-	.small {
-		font-size: 0.8rem;
+	h3 + p {
+		margin-bottom: 0.6rem;
 	}
-	.switch,
-	.choose {
-		display: flex;
-		gap: 0.75rem;
-		align-items: flex-start;
-		font-weight: 400;
-		cursor: pointer;
+	ul {
+		margin: 0;
+		list-style: none;
 	}
-	.switch input,
-	.choose input {
-		margin-top: 0.25rem;
+	li + li {
+		border-top: 1px solid var(--border);
 	}
-	.switch > span,
-	.choose > span {
-		display: flex;
-		flex-direction: column;
+	.note {
+		margin: 0.6rem 0 0;
 	}
 	.status {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		margin: 1rem 0 0;
+		margin: 0.9rem 0 0;
 		font-weight: 600;
 		color: var(--text-muted);
 	}
@@ -563,53 +550,30 @@
 	.status.unavailable {
 		color: var(--danger);
 	}
-	.models,
-	.devices {
-		list-style: none;
-		padding: 0;
-		margin: 1rem 0 0;
-		display: grid;
-		gap: 0.5rem;
-	}
-	.test-row {
+	.model {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.75rem;
 		align-items: center;
-		margin-top: 0.75rem;
+		padding: 0.75rem 0;
 	}
-	.test-image {
-		position: relative;
-		margin: 1rem 0 0.5rem;
-		max-width: 48rem;
-		background: #000;
-		border-radius: 10px;
-		overflow: hidden;
+	.choose {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		gap: 0.75rem;
+		align-items: flex-start;
+		margin: 0;
+		font-size: 1rem;
+		font-weight: 400;
+		cursor: pointer;
 	}
-	.test-image img {
-		display: block;
-		width: 100%;
-		height: auto;
+	.choose input {
+		margin-top: 0.35rem;
 	}
-	.group {
+	.choose > span {
 		display: flex;
 		flex-direction: column;
-		margin-top: 0.75rem;
-	}
-	.group:first-child {
-		margin-top: 0;
-	}
-	.model {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto auto;
-		gap: 0.75rem;
-		align-items: center;
-		padding: 0.75rem 1rem;
-		border: 1px solid var(--border);
-		border-radius: 10px;
-	}
-	.model.chosen {
-		border-color: var(--accent);
 	}
 	/* Zustand mit farblicher Hinterlegung: grün installiert, blau herunterladbar, rot offline */
 	.state {
@@ -631,11 +595,14 @@
 		color: var(--danger);
 		background: color-mix(in srgb, var(--danger) 16%, transparent);
 	}
+	.actions:empty {
+		display: none;
+	}
 	.actions button {
 		padding: 0.4rem 0.9rem;
 	}
 	.full {
-		grid-column: 1 / -1;
+		flex-basis: 100%;
 		margin: 0;
 	}
 	.badge {
@@ -649,49 +616,76 @@
 		background: color-mix(in srgb, var(--accent) 14%, transparent);
 	}
 	.warning {
+		margin: 0.75rem 0 0;
 		padding: 0.6rem 0.9rem;
 		border-radius: 10px;
 		color: var(--motion);
 		background: color-mix(in srgb, var(--motion) 12%, transparent);
 	}
-	.devices li {
-		display: flex;
-		gap: 0.75rem;
-		align-items: baseline;
-		flex-wrap: wrap;
-	}
-	details {
-		margin-top: 1.25rem;
-	}
-	.engines {
-		display: grid;
-		gap: 0.5rem;
+	.rows + p {
 		margin-top: 0.75rem;
 	}
-	.external {
-		margin-top: 0.5rem;
+	.test-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+		align-items: center;
 	}
-	summary {
-		cursor: pointer;
-		font-weight: 600;
+	.test-row select {
+		flex: 1 1 14rem;
+		width: auto;
+		min-width: 0;
+	}
+	.test-row + p {
+		margin-top: 0.75rem;
+	}
+	.test-image {
+		position: relative;
+		margin: 1rem 0 0.5rem;
+		background: #000;
+		border-radius: 10px;
+		overflow: hidden;
+	}
+	.test-image img {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	.devices li {
+		display: flex;
+		gap: 0.25rem 0.75rem;
+		align-items: center;
+		flex-wrap: wrap;
+		min-height: 3.25rem;
+		padding: 0.5rem 0;
 	}
 	.field {
-		margin: 1rem 0;
+		margin-bottom: 1.1rem;
 	}
-	.field label {
-		display: block;
-		margin-bottom: 0.35rem;
+	/* Unterabschnitte unter „Erweitert“ */
+	.group {
+		margin-top: 1.375rem;
+		padding-top: 1.375rem;
+		border-top: 1px solid var(--border);
+	}
+	.external {
+		margin-top: 1.1rem;
 	}
 	textarea {
 		width: 100%;
-		font-family: inherit;
+		padding: 0.75rem 0.9rem;
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		background: var(--bg-input);
+		color: var(--text);
+		font: inherit;
 	}
 	.license {
-		margin-top: 1rem;
+		margin: 1rem 0 0;
 	}
 	@media (max-width: 640px) {
-		.model {
-			grid-template-columns: 1fr;
+		.choose {
+			flex-basis: 100%;
 		}
 	}
 </style>

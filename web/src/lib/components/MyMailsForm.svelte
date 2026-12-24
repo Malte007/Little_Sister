@@ -6,6 +6,7 @@
 	import { t, tError } from '#lib/i18n/index.svelte.js';
 	import Field from './Field.svelte';
 	import QuietTimes from './QuietTimes.svelte';
+	import Switch from './Switch.svelte';
 
 	let { mine, cameras, isAdmin }: { mine: MyMails; cameras: Camera[]; isAdmin: boolean } = $props();
 
@@ -73,14 +74,9 @@
 	oninput={() => (message = '')}
 >
 	<fieldset disabled={mine.blocked !== null}>
-		<label class="switch">
-			<input type="checkbox" bind:checked={enabled} />
-			<span
-				><strong>{t('mail.receive')}</strong><br /><span class="muted small"
-					>{t('mail.receiveHint')}</span
-				></span
-			>
-		</label>
+		<div class="rows">
+			<Switch label={t('mail.receive')} info={t('mail.receiveHint')} bind:checked={enabled} />
+		</div>
 		<div class="part address">
 			<Field
 				label={t('mail.address')}
@@ -94,15 +90,13 @@
 		{#if cameras.length > 0}
 			<div class="part">
 				<h2>{t('mail.cameras')}</h2>
-				<div class="cameras">
+				<div class="rows">
 					{#each cameras as camera (camera.id)}
-						<label
-							><span>{camera.name}</span><input
-								type="checkbox"
-								checked={!muted.includes(camera.id)}
-								onchange={(e) => toggleCamera(camera.id, e.currentTarget.checked)}
-							/></label
-						>
+						<Switch
+							label={camera.name}
+							checked={!muted.includes(camera.id)}
+							onchange={(on) => toggleCamera(camera.id, on)}
+						/>
 					{/each}
 				</div>
 			</div>
@@ -130,6 +124,7 @@
 	}
 	.card {
 		margin-top: 1.25rem;
+		padding: 1.5rem;
 	}
 	fieldset {
 		margin: 0;
@@ -139,11 +134,6 @@
 	}
 	fieldset:disabled {
 		opacity: 0.55;
-	}
-	.switch {
-		display: flex;
-		align-items: flex-start;
-		gap: 0.75rem;
 	}
 	/* Abschnitte: Linie darüber, Überschrift deutlich größer als die Werte */
 	.part {
@@ -161,33 +151,6 @@
 	.address :global(.field) {
 		margin-bottom: 0;
 	}
-	.cameras {
-		padding: 0 0.875rem;
-		border: 1px solid var(--border);
-		border-radius: 12px;
-		background: var(--bg);
-	}
-	.cameras label {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 1rem;
-		min-height: 3.25rem;
-		margin: 0;
-		color: var(--text);
-		font-size: 1rem;
-		font-weight: 400;
-	}
-	.cameras label + label {
-		border-top: 1px solid var(--border);
-	}
-	.cameras label span {
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-	.small {
-		font-size: 0.875rem;
-	}
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
@@ -197,5 +160,10 @@
 	.ok {
 		color: var(--success, #4fd1a5);
 		font-weight: 600;
+	}
+	@media (max-width: 640px) {
+		.card {
+			padding: 1.1rem;
+		}
 	}
 </style>

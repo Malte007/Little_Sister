@@ -2,6 +2,7 @@
 	// Seite „Allgemein“: Zeitzone der Installation nachträglich ändern
 	import { onMount, untrack } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
+	import Heading from '#lib/components/Heading.svelte';
 	import { api, ApiError, type SystemInfo } from '#lib/api.js';
 	import { i18n, t } from '#lib/i18n/index.svelte.js';
 	import type { PageProps } from './$types';
@@ -58,19 +59,18 @@
 
 <section>
 	<h1>{t('general.title')}</h1>
-	<p class="muted">{t('general.subtitle')}</p>
 
-	<section class="card">
-		<h2>{t('general.timeZone')}</h2>
-		<p class="muted">{t('general.timeZoneHint')}</p>
-		<div class="field">
-			<label for="tz">{t('general.timeZone')}</label>
-			<select id="tz" bind:value={timeZone} onchange={() => (saved = false)}>
-				{#each zones as zone (zone)}
-					<option value={zone}>{zone.replaceAll('_', ' ')}</option>
-				{/each}
-			</select>
-		</div>
+	<div class="card parts">
+		<Heading title={t('general.timeZone')} info={t('general.timeZoneHint')} />
+		<select
+			aria-label={t('general.timeZone')}
+			bind:value={timeZone}
+			onchange={() => (saved = false)}
+		>
+			{#each zones as zone (zone)}
+				<option value={zone}>{zone.replaceAll('_', ' ')}</option>
+			{/each}
+		</select>
 		{#if preview}
 			<p class="preview">{t('general.currentTime', { time: preview })}</p>
 		{/if}
@@ -89,31 +89,18 @@
 			</button>
 			{#if saved}<span class="ok">{t('general.saved')}</span>{/if}
 		</div>
-	</section>
+	</div>
 </section>
 
 <style>
+	section {
+		max-width: 42.5rem;
+	}
 	h1 {
 		font-size: 1.8rem;
 	}
 	.card {
-		margin-top: 1.5rem;
-		max-width: 40rem;
-	}
-	h2 {
-		margin: 0 0 0.25rem;
-		font-size: 1.15rem;
-	}
-	.field {
-		margin-top: 1rem;
-	}
-	.field label {
-		display: block;
-		margin-bottom: 0.35rem;
-		font-weight: 600;
-	}
-	.field select {
-		width: 100%;
+		margin-top: 1.25rem;
 	}
 	.preview {
 		margin-top: 0.75rem;
