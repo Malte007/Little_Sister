@@ -11,7 +11,7 @@
 	let { data }: PageProps = $props();
 
 	let showForm = $state(false);
-	const form = $state({ userName: '', password: '', role: 'Viewer' });
+	const form = $state({ userName: '', password: '', role: 'Viewer', mailAllowed: true });
 	let errors = $state<Record<string, string>>({});
 	let error = $state<string>();
 	let busy = $state(false);
@@ -72,6 +72,7 @@
 			await api('/api/users', { method: 'POST', body: { ...form, limits: toLimits(newRights) } });
 			form.userName = '';
 			form.password = '';
+			form.mailAllowed = true;
 			newRights = {};
 			showForm = false;
 			await reload();
@@ -134,6 +135,12 @@
 				<option value="Admin">{t('roles.Admin')}</option>
 			</select>
 		</div>
+		{#if form.role === 'Viewer'}
+			<label class="switch">
+				<input type="checkbox" bind:checked={form.mailAllowed} />
+				<strong>{t('users.mailAllowed')}</strong>
+			</label>
+		{/if}
 		{#if form.role === 'Viewer' && data.cameras.length > 0}
 			<div class="field">
 				<h2>{t('users.camerasTitle')}</h2>

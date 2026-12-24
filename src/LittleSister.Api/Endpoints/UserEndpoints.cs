@@ -34,7 +34,9 @@ internal static class UserEndpoints
     internal sealed record MailPermission(bool Allowed);
 
     /// <param name="Limits">Einschränkungen für Betrachter; ohne Angabe sind alle Kameras freigegeben.</param>
-    internal sealed record CreateUserRequest(string UserName, string Password, string Role, IReadOnlyList<CameraLimit>? Limits = null);
+    /// <param name="MailAllowed">Benachrichtigungen für Betrachter erlaubt? Ohne Angabe ja; Admins haben immer alle Rechte.</param>
+    internal sealed record CreateUserRequest(
+        string UserName, string Password, string Role, IReadOnlyList<CameraLimit>? Limits = null, bool MailAllowed = true);
 
     private static async Task<IReadOnlyList<UserDto>> List(UserManager<AppUser> users, LittleSisterDbContext db, TimeProvider time)
     {
@@ -59,7 +61,7 @@ internal static class UserEndpoints
 
         // Konto und Einschränkungen zusammen, damit ein neuer Benutzer nie kurz zu viel sieht
         await using var transaction = await db.Database.BeginTransactionAsync();
-        var user = new AppUser { UserName = request.UserName.Trim(), CreatedAtUtc = time.GetUtcNow() };
+        var user = new AppUser { UserName = request.UserName.Trim(), CreatedAtUtc = time.GetUtcNow(), MailAllowed = request.MailAllowed || role == Roles.Admin };
         var created = await users.CreateAsync(user, request.Password ?? "");
         if (!created.Succeeded)
             return created.ToValidationProblem();
