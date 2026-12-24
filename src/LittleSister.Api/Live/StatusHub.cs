@@ -1,17 +1,19 @@
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 using LittleSister.Api.Endpoints;
 using LittleSister.Infrastructure.Ai;
 using LittleSister.Infrastructure.Recording;
+using LittleSister.Infrastructure.Security;
 using Microsoft.AspNetCore.SignalR;
 
 namespace LittleSister.Api.Live;
 
 /// <summary>
-/// Meldet Statusänderungen der Kameras sofort an alle angemeldeten Oberflächen.
+/// Meldet Statusänderungen der Kameras sofort an alle angemeldeten Oberflächen, die die Kamera sehen dürfen.
 /// Nachricht "status": Kamera-Id und neuer Status (null = Kamera gelöscht).
 /// Nachricht "detections": Kamera-Id und Rahmen der KI, nur an Oberflächen, die das Live-Bild dieser Kamera zeigen (WatchAi).
 /// </summary>
-internal sealed class StatusHub(AiLiveDetections live) : Hub
+internal sealed class StatusHub(AiLiveDetections live, HubConnections connections, CameraAccess access) : Hub
 {
     internal static string AiGroup(Guid cameraId) => $"ai:{cameraId}";
 
@@ -21,6 +23,8 @@ internal sealed class StatusHub(AiLiveDetections live) : Hub
     /// </summary>
     public async Task WatchAi(Guid cameraId, bool focused)
     {
+        if (Context.User is not { } user || !(await access.ForAsync(user)).CanSee(cameraId))
+            return;
         await Groups.AddToGroupAsync(Context.ConnectionId, AiGroup(cameraId));
         live.Watch(Context.ConnectionId, cameraId, focused);
     }
@@ -32,15 +36,40 @@ internal sealed class StatusHub(AiLiveDetections live) : Hub
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, AiGroup(cameraId));
     }
 
+    public override Task OnConnectedAsync()
+    {
+        connections.Add(Context.ConnectionId, CameraAccess.UserId(Context.User));
+        return base.OnConnectedAsync();
+    }
+
     public override Task OnDisconnectedAsync(Exception? exception)
     {
+        connections.Remove(Context.ConnectionId);
         live.UnwatchAll(Context.ConnectionId);
         return base.OnDisconnectedAsync(exception);
     }
 }
 
+/// <summary>Welche offene Verbindung zu welchem Benutzer gehört, um Meldungen gesperrter Kameras auszulassen.</summary>
+internal sealed class HubConnections(CameraAccess access)
+{
+    private readonly ConcurrentDictionary<string, Guid?> users = new();
+
+    public void Add(string connectionId, Guid? userId) => users[connectionId] = userId;
+
+    public void Remove(string connectionId) => users.TryRemove(connectionId, out _);
+
+    /// <summary>Verbindungen von Benutzern, für die diese Kamera unsichtbar ist.</summary>
+    public async ValueTask<IReadOnlyList<string>> HiddenForAsync(Guid cameraId, CancellationToken ct)
+    {
+        var hidden = await access.HiddenForAsync(cameraId, ct);
+        return hidden.Count == 0 ? [] : [.. users.Where(c => c.Value is { } id && hidden.Contains(id)).Select(c => c.Key)];
+    }
+}
+
 /// <summary>Leitet Rahmen der KI an die Oberflächen weiter, die das Live-Bild der Kamera zeigen.</summary>
-internal sealed class AiLiveBroadcaster(AiLiveDetections live, IHubContext<StatusHub> hub, ILogger<AiLiveBroadcaster> logger)
+internal sealed class AiLiveBroadcaster(
+    AiLiveDetections live, IHubContext<StatusHub> hub, HubConnections connections, ILogger<AiLiveBroadcaster> logger)
     : BackgroundService
 {
     // Nur das neueste Ergebnis zählt: bei langsamer Verbindung ältere verwerfen
@@ -69,7 +98,7 @@ internal sealed class AiLiveBroadcaster(AiLiveDetections live, IHubContext<Statu
             {
                 try
                 {
-                    await hub.Clients.Group(StatusHub.AiGroup(id)).SendAsync("detections", id, frame, stoppingToken);
+                    await hub.Clients.GroupExcept(StatusHub.AiGroup(id), await connections.HiddenForAsync(id, stoppingToken)).SendAsync("detections", id, frame, stoppingToken);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -82,7 +111,8 @@ internal sealed class AiLiveBroadcaster(AiLiveDetections live, IHubContext<Statu
 }
 
 /// <summary>Leitet Änderungen aus der <see cref="CameraStatusRegistry"/> der Reihe nach an den Hub weiter.</summary>
-internal sealed class StatusBroadcaster(CameraStatusRegistry statuses, IHubContext<StatusHub> hub, ILogger<StatusBroadcaster> logger)
+internal sealed class StatusBroadcaster(
+    CameraStatusRegistry statuses, IHubContext<StatusHub> hub, HubConnections connections, ILogger<StatusBroadcaster> logger)
     : BackgroundService
 {
     private readonly Channel<(Guid Id, CameraStatus? Status)> queue = Channel.CreateUnbounded<(Guid, CameraStatus?)>();
@@ -109,7 +139,7 @@ internal sealed class StatusBroadcaster(CameraStatusRegistry statuses, IHubConte
             {
                 try
                 {
-                    await hub.Clients.All.SendAsync("status", id, status is null ? null : CameraEndpoints.CameraStatusDto.From(status), stoppingToken);
+                    await hub.Clients.AllExcept(await connections.HiddenForAsync(id, stoppingToken)).SendAsync("status", id, status is null ? null : CameraEndpoints.CameraStatusDto.From(status), stoppingToken);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

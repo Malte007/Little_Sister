@@ -274,6 +274,24 @@ namespace LittleSister.Infrastructure.Data.Migrations
                     b.ToTable("Segments", (string)null);
                 });
 
+            modelBuilder.Entity("LittleSister.Core.Security.UserCameraLimit", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("CameraId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Live")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("UserId", "CameraId");
+
+                    b.HasIndex("CameraId");
+
+                    b.ToTable("UserCameraLimits", (string)null);
+                });
+
             modelBuilder.Entity("LittleSister.Core.Settings.SystemSettings", b =>
                 {
                     b.Property<int>("Id")
@@ -566,6 +584,21 @@ namespace LittleSister.Infrastructure.Data.Migrations
                     b.HasOne("LittleSister.Core.Cameras.Camera", null)
                         .WithMany()
                         .HasForeignKey("CameraId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("LittleSister.Core.Security.UserCameraLimit", b =>
+                {
+                    b.HasOne("LittleSister.Core.Cameras.Camera", null)
+                        .WithMany()
+                        .HasForeignKey("CameraId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("LittleSister.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

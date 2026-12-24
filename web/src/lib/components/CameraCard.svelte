@@ -59,16 +59,18 @@
 		</p>
 	{/if}
 
-	<StorageBar
-		value={camera.storage.usedBytes}
-		max={quotaBytes}
-		label={t('cameras.storageUsed', {
-			used: formatBytes(camera.storage.usedBytes, i18n.language),
-			quota: formatBytes(quotaBytes, i18n.language)
-		}) +
-			' · ' +
-			(days ? t('cameras.storageDays', { days }) : t('cameras.storageDaysUnknown'))}
-	/>
+	{#if camera.canViewRecordings}
+		<StorageBar
+			value={camera.storage.usedBytes}
+			max={quotaBytes}
+			label={t('cameras.storageUsed', {
+				used: formatBytes(camera.storage.usedBytes, i18n.language),
+				quota: formatBytes(quotaBytes, i18n.language)
+			}) +
+				' · ' +
+				(days ? t('cameras.storageDays', { days }) : t('cameras.storageDaysUnknown'))}
+		/>
+	{/if}
 
 	{#if editable}
 		<a class="edit" href="/cameras/{camera.id}">{t('cameras.edit')}</a>

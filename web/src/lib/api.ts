@@ -93,12 +93,20 @@ export interface CurrentUser {
 	roles: string[];
 }
 
+/** Eingeschränkte Rechte an einer Kamera; nicht genannte Kameras sind freigegeben */
+export interface CameraLimit {
+	cameraId: string;
+	live: boolean;
+	recordings: boolean;
+}
+
 export interface UserInfo {
 	id: string;
 	userName: string;
 	role: 'Admin' | 'Viewer';
 	lockedOut: boolean;
 	createdAtUtc: string;
+	limits: CameraLimit[];
 }
 
 export interface SystemInfo {
@@ -211,6 +219,8 @@ export interface Camera {
 		newestUtc: string | null;
 		estimatedDays: number | null;
 	};
+	/** Darf der angemeldete Benutzer die Aufnahmen ansehen? */
+	canViewRecordings: boolean;
 }
 
 /** Eingaben beim Anlegen/Ändern; password null = beim Ändern unverändert lassen. */
@@ -245,6 +255,8 @@ export interface CameraInput {
 	quotaGb: number;
 	maxRetentionDays: number | null;
 	rotation: number;
+	/** Nur beim Anlegen: Benutzer, die die Kamera nicht oder ohne Aufnahmen sehen sollen */
+	userLimits?: { userId: string; live: boolean; recordings: boolean }[];
 }
 
 export interface DiscoveredDevice {

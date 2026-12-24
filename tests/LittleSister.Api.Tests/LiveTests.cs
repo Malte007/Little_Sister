@@ -175,6 +175,41 @@ public class LiveTests
     }
 
     [Fact]
+    public async Task MitGo2rtc_EntzogeneFreigabeBeendetLaufendesLiveBild()
+    {
+        using var camera = new FakeCamera();
+        using var factory = CreateFactoryWithGo2rtc();
+        var admin = await factory.CreateAdminClientAsync();
+        var id = await CreateCameraAsync(admin, camera.Url);
+        var viewer = await factory.CreateUserClientAsync(admin, "anna", "Viewer");
+        var user = (await viewer.GetFromJsonAsync<JsonElement>("/api/auth/me")).GetProperty("id").GetGuid();
+        await EventuallyAsync(() => admin.GetFromJsonAsync<JsonElement>("/api/live"), s => s.GetProperty("available").GetBoolean());
+
+        var login = await factory.CreateClient().PostAsJsonAsync("/api/auth/login?useTokens=true", new { userName = "anna", password = "noch-geheimer-456" });
+        var token = (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString();
+        var ws = factory.Server.CreateWebSocketClient();
+        ws.ConfigureRequest = r => r.Headers.Authorization = $"Bearer {token}";
+        var uri = new Uri(factory.Server.BaseAddress, $"/api/live/{id}/ws");
+        using var socket = await ws.ConnectAsync(uri, CancellationToken.None);
+
+        // Nur die Aufnahmen zu sperren lässt das Live-Bild laufen
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var receive = socket.ReceiveAsync(new byte[1024], timeout.Token);
+        (await admin.PutAsJsonAsync($"/api/users/{user}/cameras", new[] { new { cameraId = id, live = true, recordings = false } })).EnsureSuccessStatusCode();
+        await Task.Delay(500);
+        Assert.False(receive.IsCompleted);
+
+        (await admin.PutAsJsonAsync($"/api/users/{user}/cameras", new[] { new { cameraId = id, live = false, recordings = false } })).EnsureSuccessStatusCode();
+        try
+        {
+            Assert.Equal(WebSocketMessageType.Close, (await receive).MessageType);
+        }
+        catch (Exception ex) when (ex is WebSocketException or IOException) { /* Hart getrennt ist ebenso in Ordnung */ }
+        Assert.False(timeout.IsCancellationRequested);
+        await Assert.ThrowsAnyAsync<Exception>(() => ws.ConnectAsync(uri, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task MitGo2rtc_GeloeschteKameraVerschwindetAusGo2rtc()
     {
         using var factory = CreateFactoryWithGo2rtc();

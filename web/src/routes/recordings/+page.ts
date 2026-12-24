@@ -10,7 +10,8 @@ export const load: PageLoad = async ({ fetch, parent, url, depends }) => {
 	await parent();
 	// Erlaubt der Seite, nur die Tagesdaten neu zu laden (z. B. heute jede Minute)
 	depends('app:recording-day');
-	const cameras = await api<Camera[]>('/api/cameras', { fetch });
+	const all = await api<Camera[]>('/api/cameras', { fetch });
+	const cameras = all.filter((c) => c.canViewRecordings);
 	const wanted = (url.searchParams.get('cameras') ?? '').split(',').filter(Boolean);
 	let selected = [...new Set(wanted)]
 		.map((id) => cameras.find((c) => c.id === id))
@@ -23,5 +24,7 @@ export const load: PageLoad = async ({ fetch, parent, url, depends }) => {
 	const days = await Promise.all(
 		selected.map((c) => api<RecordingDay>(`/api/recordings/${c.id}/day${query}`, { fetch }))
 	);
-	return { cameras, selected, days, at: url.searchParams.get('t') };
+	// Kameras vorhanden, aber keine mit freigegebenen Aufnahmen
+	const noAccess = cameras.length === 0 && all.length > 0;
+	return { cameras, noAccess, selected, days, at: url.searchParams.get('t') };
 };

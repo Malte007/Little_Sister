@@ -44,6 +44,7 @@ public static class DependencyInjection
 
         // Kameras und ONVIF
         services.AddSingleton<CameraCredentialProtector>();
+        services.AddSingleton<CameraAccess>();
         services.AddSingleton<OnvifDiscovery>();
         services.AddSingleton(sp => new OnvifClient(sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<StreamProbe>();

@@ -13,6 +13,9 @@
 	import CameraForm from '#lib/components/CameraForm.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import { t, tError } from '#lib/i18n/index.svelte.js';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 
 	type Step = 'search' | 'connect' | 'form';
 	let step = $state<Step>('search');
@@ -228,7 +231,7 @@
 							</ul>
 						</details>
 					{/if}
-					<CameraForm {initial} onsave={save} />
+					<CameraForm {initial} viewers={data.viewers} onsave={save} />
 					<button class="link" onclick={() => (step = 'search')}>← {t('cameras.back')}</button>
 				</section>
 			{/if}

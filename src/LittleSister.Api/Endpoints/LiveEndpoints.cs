@@ -3,6 +3,7 @@ using LittleSister.Api.Live;
 using LittleSister.Api.Security;
 using LittleSister.Infrastructure.Data;
 using LittleSister.Infrastructure.Live;
+using LittleSister.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace LittleSister.Api.Endpoints;
@@ -22,11 +23,11 @@ internal static class LiveEndpoints
 
     /// <param name="hd">true: Hauptstream statt Substream (nur, wenn die Kamera einen Substream hat).</param>
     private static async Task<IResult> Connect(
-        Guid id, bool? hd, HttpContext http, LittleSisterDbContext db, Go2rtcClient go2rtc, LiveStatus status, ILogger<Go2rtcClient> logger)
+        Guid id, bool? hd, HttpContext http, CameraAccess access, LittleSisterDbContext db, Go2rtcClient go2rtc, LiveStatus status, ILogger<Go2rtcClient> logger)
     {
         if (!http.WebSockets.IsWebSocketRequest)
             return Results.BadRequest();
-        if (await StreamNameAsync(id, hd, db) is not { } stream)
+        if (!(await access.ForAsync(http.User)).CanSee(id) || await StreamNameAsync(id, hd, db) is not { } stream)
             return Results.NotFound();
         if (!status.Current.Available)
             return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: status.Current.Error);
@@ -44,13 +45,34 @@ internal static class LiveEndpoints
         }
 
         using var browser = await http.WebSockets.AcceptWebSocketAsync();
-        await WebSocketRelay.RunAsync(browser, upstream, http.RequestAborted);
+        // Entzieht der Admin die Kamera, endet auch ein bereits laufendes Live-Bild
+        using var allowed = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted);
+        void Recheck() => _ = RecheckAsync();
+        async Task RecheckAsync()
+        {
+            try
+            {
+                if (!(await access.ForAsync(http.User)).CanSee(id))
+                    await allowed.CancelAsync();
+            }
+            catch (ObjectDisposedException) { /* Verbindung war gerade schon zu Ende */ }
+        }
+        access.Changed += Recheck;
+        try
+        {
+            Recheck(); // Entzug zwischen Prüfung und Anmeldung am Ereignis
+            await WebSocketRelay.RunAsync(browser, upstream, allowed.Token);
+        }
+        finally
+        {
+            access.Changed -= Recheck;
+        }
         return Results.Empty;
     }
 
-    private static async Task<IResult> Snapshot(Guid id, bool? hd, HttpContext http, LittleSisterDbContext db, Go2rtcClient go2rtc, LiveStatus status)
+    private static async Task<IResult> Snapshot(Guid id, bool? hd, HttpContext http, CameraAccess access, LittleSisterDbContext db, Go2rtcClient go2rtc, LiveStatus status)
     {
-        if (await StreamNameAsync(id, hd, db) is not { } stream)
+        if (!(await access.ForAsync(http.User)).CanSee(id) || await StreamNameAsync(id, hd, db) is not { } stream)
             return Results.NotFound();
         if (!status.Current.Available)
             return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: status.Current.Error);

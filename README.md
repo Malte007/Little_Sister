@@ -29,7 +29,7 @@ Selbst gehosteter Dienst für Überwachungskameras: Kameras verwalten, live anse
 - **Aufnahme** dauerhaft oder **bei Bewegung** (eigene Bilderkennung oder ONVIF-Ereignisse, Vor- und Nachlauf, Erkennungsbereiche). Kameras mit eigener KI (z. B. Reolink) können per ONVIF nur bei Personen, Fahrzeugen oder Tieren auslösen. Ein ffmpeg-Prozess je Kamera, Segmente ohne Umwandlung, Neustart bei Ausfall.
 - **Ringspeicher** mit Kontingent je Kamera, maximaler Aufbewahrung und globaler Freispeichergrenze.
 - **Wiedergabe**: Zeitleiste je Tag mit Vorschaubildern und Bewegungsmarkern, 1×–8×, bis zu neun Kameras synchron, Export eines Zeitraums als MP4.
-- **Benutzer** mit Rollen Admin/Betrachter, Login per Cookie (Web) oder Token (Apps).
+- **Benutzer** mit Rollen Admin/Betrachter, Live-Bild und Aufnahmen je Kamera einzeln freigeben, Login per Cookie (Web) oder Token (Apps).
 
 Technik: ASP.NET Core (.NET 10) mit EF Core und SQLite, SvelteKit + TypeScript als statische Single-Page-App, go2rtc und ffmpeg als eigene Prozesse. Betrieb als systemd-Dienst auf einem Ubuntu-Server oder als Docker-Container (z. B. Unraid).
 
@@ -253,6 +253,15 @@ Die Übersicht zeigt alle Kameras als Live-Kacheln. Ein Administrator kann sie �
 - **Spalten:** Wie viele Kacheln nebeneinander stehen (Auto, 2, 3 oder 4). Am Handy steht immer eine Kachel pro Zeile.
 
 Erst **Fertig** speichert die Anordnung, **Abbrechen** verwirft sie. Gibt es Gruppen, erscheinen oben in der Übersicht Knöpfe, mit denen jeder Benutzer nur eine Gruppe anzeigen kann. Diese Auswahl merkt sich jedes Gerät für sich.
+
+### Kameras für Benutzer freigeben
+
+Betrachter sehen zunächst alle Kameras. Ein Administrator kann das unter **Benutzer** einschränken: Beim gewünschten Benutzer auf **Bearbeiten** klicken und für jede Kamera **Live** und **Aufnahmen** ein- oder ausschalten.
+
+- **Live aus:** Die Kamera ist für diesen Benutzer unsichtbar, auch in der Übersicht und in den Aufnahmen.
+- **Nur Aufnahmen aus:** Der Benutzer sieht das Live-Bild, aber keine gespeicherten Aufnahmen.
+
+Beim Hinzufügen einer Kamera steht im Formular **Sichtbar für: alle Nutzer**. Ein Klick darauf öffnet die Auswahl. Administratoren sehen immer alle Kameras.
 
 ### Live-Ansicht
 
