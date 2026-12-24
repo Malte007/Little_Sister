@@ -132,3 +132,25 @@ jobs:
           password: ${{ secrets.REGISTRY_PASSWORD || secrets.GITHUB_TOKEN }}
       - name: Image bauen und veröffentlichen
         run: ./scripts/docker-build.sh
+
+  # Alte Betas aufräumen: die neuesten 3 Beta-Releases bleiben (einstellbar über Variable KEEP_BETAS),
+  # ältere Beta-Releases und ihre Docker-Images in ghcr.io werden gelöscht. Fertige Versionen und Git-Tags bleiben.
+  # Das Löschen der Images klappt mit dem GITHUB_TOKEN, weil dieser Workflow sie veröffentlicht hat
+  # (das Repository hat dann Admin-Recht am Paket).
+  cleanup-betas:
+    needs: [release, docker]
+    if: startsWith(github.ref, 'refs/tags/v') && github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Alte Betas löschen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          KEEP: ${{ vars.KEEP_BETAS || '3' }}
+          # Images nur aufräumen, wenn sie in ghcr.io liegen
+          IMAGE: ${{ (vars.REGISTRY || 'ghcr.io') == 'ghcr.io' && (vars.IMAGE_NAME || github.repository) || '' }}
+        run: ./scripts/cleanup-betas.sh
