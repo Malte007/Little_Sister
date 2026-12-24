@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Sockets;
 using LittleSister.Core.Settings;
 using LittleSister.Infrastructure.Security;
@@ -29,6 +30,9 @@ public sealed class MailSender(SmtpPasswordProtector passwords)
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
+    /// <summary>So lange darf der Verbindungsaufbau je Adresse des Mailservers dauern.</summary>
+    private static readonly TimeSpan AddressTimeout = TimeSpan.FromSeconds(10);
+
     /// <summary>Zugang aus den Einstellungen; null = noch nicht vollständig eingetragen.</summary>
     public MailServer? ServerFrom(SystemSettings s) =>
         string.IsNullOrWhiteSpace(s.SmtpHost) || string.IsNullOrWhiteSpace(s.MailFrom)
@@ -53,7 +57,9 @@ public sealed class MailSender(SmtpPasswordProtector passwords)
         var connected = false;
         try
         {
-            await client.ConnectAsync(server.Host, server.Port, Options(server), timeout.Token);
+            var addresses = await Dns.GetHostAddressesAsync(server.Host, timeout.Token);
+            var socket = await ConnectAsync(addresses, server.Port, AddressTimeout, timeout.Token);
+            await client.ConnectAsync(socket, server.Host, server.Port, Options(server), timeout.Token);
             connected = true;
             if (!string.IsNullOrEmpty(server.Username))
             {
@@ -89,6 +95,38 @@ public sealed class MailSender(SmtpPasswordProtector passwords)
         {
             throw Translate(ex, server, connected);
         }
+    }
+
+    /// <summary>
+    /// Verbindet mit der ersten erreichbaren Adresse, IPv4 zuerst. MailKit selbst würde die ganze Wartezeit an einer
+    /// Adresse verbrauchen, die nie antwortet (z. B. IPv6 eingerichtet, aber ohne Weg ins Internet).
+    /// </summary>
+    public static async Task<Socket> ConnectAsync(IEnumerable<IPAddress> addresses, int port, TimeSpan perAddress, CancellationToken ct)
+    {
+        Exception error = new SocketException((int)SocketError.HostNotFound);
+        foreach (var address in addresses.OrderBy(a => a.AddressFamily != AddressFamily.InterNetwork))
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(perAddress);
+            Socket? socket = null;
+            try
+            {
+                socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                await socket.ConnectAsync(address, port, limit.Token);
+                return socket;
+            }
+            catch (Exception ex) when (ex is SocketException or OperationCanceledException && !ct.IsCancellationRequested)
+            {
+                socket?.Dispose();
+                error = ex is OperationCanceledException ? new TimeoutException($"Keine Antwort von {address}:{port}") : ex;
+            }
+            catch
+            {
+                socket?.Dispose();
+                throw;
+            }
+        }
+        throw error;
     }
 
     private static SecureSocketOptions Options(MailServer server) => server.Security switch

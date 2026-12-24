@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using LittleSister.Infrastructure.Ai;
 using LittleSister.Infrastructure.Mail;
 
@@ -44,5 +46,35 @@ public class MailTests
         matches.Set(id, Match());
         Assert.NotNull(matches.Take(id, At));
         Assert.Null(matches.Take(id, At));
+    }
+
+    [Fact]
+    public async Task Verbindung_NimmtNaechsteAdresse_WennEineNichtAntwortet()
+    {
+        using var server = new TcpListener(IPAddress.Parse("127.0.0.2"), 0);
+        server.Start();
+        var port = ((IPEndPoint)server.LocalEndpoint).Port;
+        // Unter 127.0.0.1 ist die Warteschlange voll: Der Verbindungsaufbau bleibt ohne Antwort
+        using var silent = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        silent.Bind(new IPEndPoint(IPAddress.Loopback, port));
+        silent.Listen(0);
+        using var filler = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        await filler.ConnectAsync(IPAddress.Loopback, port);
+        IPAddress[] both = [IPAddress.Loopback, IPAddress.Parse("127.0.0.2")];
+
+        using var socket = await MailSender.ConnectAsync(both, port, TimeSpan.FromMilliseconds(500), CancellationToken.None);
+        Assert.Equal("127.0.0.2", ((IPEndPoint)socket.RemoteEndPoint!).Address.ToString());
+        await Assert.ThrowsAsync<TimeoutException>(() => MailSender.ConnectAsync(both[..1], port, TimeSpan.FromMilliseconds(500), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Verbindung_VersuchtIPv4Zuerst()
+    {
+        using var server = new TcpListener(IPAddress.Loopback, 0);
+        server.Start();
+        // 2001:db8:: ist nur für Beispiele da und nie erreichbar
+        using var socket = await MailSender.ConnectAsync([IPAddress.Parse("2001:db8::1"), IPAddress.Loopback],
+            ((IPEndPoint)server.LocalEndpoint).Port, TimeSpan.FromMinutes(1), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(socket.Connected);
     }
 }
