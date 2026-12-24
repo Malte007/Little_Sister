@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Formular für Kameradaten, genutzt beim Anlegen und Bearbeiten
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import {
 		api,
@@ -16,22 +16,33 @@
 	} from '#lib/api.js';
 	import { t, tError } from '#lib/i18n/index.svelte.js';
 	import Field from './Field.svelte';
+	import Fold from './Fold.svelte';
+	import HelpButton from './HelpButton.svelte';
 	import MotionZoneEditor from './MotionZoneEditor.svelte';
 	import RightsTable, { type RightsMap } from './RightsTable.svelte';
+	import Segments from './Segments.svelte';
+	import Switch from './Switch.svelte';
+
+	export type FormTab = 'camera' | 'recording' | 'storage';
 
 	let {
+		tab = $bindable(),
 		initial,
 		cameraId,
 		hasPassword = false,
 		viewers = [],
-		onsave
+		onsave,
+		oncancel
 	}: {
+		/** Sichtbarer Reiter; gespeichert werden immer alle */
+		tab: FormTab;
 		initial: CameraInput;
 		cameraId?: string;
 		hasPassword?: boolean;
 		/** Nur beim Anlegen: Betrachter für die Auswahl „Sichtbar für“ */
 		viewers?: UserInfo[];
 		onsave: (input: CameraInput) => Promise<void>;
+		oncancel: () => void;
 	} = $props();
 
 	// Formularwerte als Text, damit leere Zahlenfelder möglich sind
@@ -69,7 +80,6 @@
 		vehicles: ['car', 'truck', 'bus', 'motorcycle', 'bicycle'],
 		animals: ['cat', 'dog', 'bird']
 	};
-	const aiSensitivities: AiSensitivity[] = ['Low', 'Medium', 'High'];
 	// ONVIF: Objektmeldungen der Kamera-KI (z. B. Reolink); nichts gewählt = jede Bewegung.
 	// Angeboten wird nur, was die Kamera laut ihren Ereignisthemen meldet; bereits gewählte Gruppen bleiben sichtbar
 	const allOnvifGroups = ['persons', 'vehicles', 'animals'];
@@ -257,11 +267,56 @@
 			tests.some((x) => x.result.codec === 'hevc')
 	);
 
-	const modes: RecordingMode[] = ['Continuous', 'Motion', 'Off'];
-	const detections: MotionDetection[] = ['Video', 'Ai', 'Onvif'];
+	const modes = (['Continuous', 'Motion', 'Off'] satisfies RecordingMode[]).map((value) => ({
+		value,
+		label: t(`cameras.mode${value}`)
+	}));
+	const detections = (['Video', 'Ai', 'Onvif'] satisfies MotionDetection[]).map((value) => ({
+		value,
+		label: t(`cameras.detection${value}`)
+	}));
+	const rotations = [0, 90, 180, 270].map((value) => ({
+		value,
+		label: value === 0 ? t('cameras.rotationNone') : `${value}°`
+	}));
+	const sensitivities = (['Low', 'Medium', 'High'] satisfies AiSensitivity[]).map((value) => ({
+		value,
+		label: t(`cameras.aiLevel.${value}`)
+	}));
+	let rotationHelp = $state(false);
+
+	// Felder außerhalb des ersten Reiters, um bei einem Fehler dorthin zu wechseln
+	const storageFields = ['quotaGb', 'maxRetentionDays'];
+	const cameraFields = [
+		'name',
+		'mainStreamUrl',
+		'subStreamUrl',
+		'username',
+		'password',
+		'rotation'
+	];
+	const tabOf = (field: string): FormTab =>
+		storageFields.includes(field)
+			? 'storage'
+			: cameraFields.includes(field)
+				? 'camera'
+				: 'recording';
+
+	let element: HTMLFormElement;
+
+	/** Prüfung des Browsers für alle Reiter; er selbst kann ein Feld in einem verborgenen Reiter nicht anzeigen */
+	async function checkFields(): Promise<boolean> {
+		const invalid = element.querySelector<HTMLInputElement>('input:invalid');
+		if (!invalid) return true;
+		tab = invalid.closest<HTMLElement>('[data-tab]')!.dataset.tab as FormTab;
+		await tick();
+		invalid.reportValidity();
+		return false;
+	}
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
+		if (!(await checkFields())) return;
 		busy = true;
 		errors = {};
 		error = undefined;
@@ -275,6 +330,9 @@
 						tError(v[0])
 					])
 				);
+				// Fehler im sichtbaren Reiter zuerst, sonst zum ersten betroffenen wechseln
+				const tabs = Object.keys(errors).map(tabOf);
+				if (!tabs.includes(tab)) tab = tabs[0];
 			} else error = e instanceof ApiError ? tError(e.code) : t('errors.network');
 		} finally {
 			busy = false;
@@ -282,483 +340,442 @@
 	}
 </script>
 
-<form onsubmit={submit}>
-	{#if error}<div class="alert" role="alert">{error}</div>{/if}
+<form class="card parts" novalidate bind:this={element} onsubmit={submit}>
+	<div class="tab" data-tab="camera" hidden={tab !== 'camera'}>
+		<div class="part">
+			<Field
+				heading
+				label={t('cameras.name')}
+				bind:value={form.name}
+				placeholder={t('cameras.namePlaceholder')}
+				required
+				error={errors.name}
+			/>
+		</div>
 
-	<Field
-		label={t('cameras.name')}
-		bind:value={form.name}
-		placeholder={t('cameras.namePlaceholder')}
-		required
-		error={errors.name}
-	/>
-	<Field
-		label={t('cameras.mainStream')}
-		bind:value={form.mainStreamUrl}
-		hint={t('cameras.mainStreamHint')}
-		placeholder="rtsp://192.168.1.20:554/…"
-		spellcheck="false"
-		required
-		error={errors.mainStreamUrl}
-	/>
-	<Field
-		label={t('cameras.subStream')}
-		bind:value={form.subStreamUrl}
-		hint={t('cameras.subStreamHint')}
-		placeholder="rtsp://…"
-		spellcheck="false"
-		error={errors.subStreamUrl}
-	/>
-
-	<div class="row">
-		<Field
-			label={t('cameras.username')}
-			bind:value={form.username}
-			autocomplete="off"
-			spellcheck="false"
-		/>
-		<Field
-			label={t('cameras.password')}
-			type="password"
-			bind:value={form.password}
-			autocomplete="new-password"
-			placeholder={cameraId && hasPassword ? '••••••••' : ''}
-			hint={cameraId && hasPassword ? t('cameras.passwordKeep') : undefined}
-		/>
-	</div>
-
-	<div class="test">
-		<button
-			type="button"
-			class="secondary"
-			onclick={testStreams}
-			disabled={testing || !form.mainStreamUrl}
-		>
-			{testing ? t('cameras.testing') : t('cameras.test')}
-		</button>
-		{#each tests as { stream, result } (stream)}
-			<p class={result.success ? 'ok' : 'error'} transition:slide={{ duration: 200 }}>
-				<strong>{stream === 'main' ? t('cameras.mainShort') : t('cameras.subShort')}:</strong>
-				{result.success
-					? t('cameras.testOk', {
-							codec: (result.codec ?? '?').toUpperCase(),
-							width: result.width,
-							height: result.height
-						})
-					: tError(result.error ?? undefined)}
-			</p>
-		{/each}
-		{#if hevcWithoutLive}
-			<p class="muted small">{t('cameras.hevcHint')}</p>
-		{/if}
-	</div>
-
-	<div class="field">
-		<label for="rotation">{t('cameras.rotation')}</label>
-		<select id="rotation" bind:value={form.rotation}>
-			{#each [0, 90, 180, 270] as degrees (degrees)}
-				<option value={degrees}>{degrees === 0 ? t('cameras.rotationNone') : `${degrees}°`}</option>
-			{/each}
-		</select>
-		<p class="muted small">{t('cameras.rotationHint')}</p>
-	</div>
-
-	<fieldset class="modes">
-		<legend>{t('cameras.recording')}</legend>
-		{#each modes as mode (mode)}
-			<label class="toggle" class:selected={form.recordingMode === mode}>
-				<input type="radio" name="recordingMode" value={mode} bind:group={form.recordingMode} />
-				<span>
-					<strong>{t(`cameras.mode${mode}`)}</strong>
-					<span class="muted small">{t(`cameras.mode${mode}Hint`)}</span>
-				</span>
-			</label>
-		{/each}
-		{#if errors.recordingMode}<p class="error small">{errors.recordingMode}</p>{/if}
-	</fieldset>
-
-	{#if form.recordingMode === 'Motion'}
-		<div transition:slide={{ duration: 200 }}>
-			<fieldset class="modes">
-				<legend>{t('cameras.detection')}</legend>
-				{#each detections as detection (detection)}
-					<label class="toggle" class:selected={form.motionDetection === detection}>
-						<input
-							type="radio"
-							name="motionDetection"
-							value={detection}
-							bind:group={form.motionDetection}
-						/>
-						<span>
-							<strong>{t(`cameras.detection${detection}`)}</strong>
-							<span class="muted small">{t(`cameras.detection${detection}Hint`)}</span>
-						</span>
-					</label>
+		<div class="part">
+			<h2>{t('cameras.connection')}</h2>
+			<Field
+				label={t('cameras.mainStream')}
+				bind:value={form.mainStreamUrl}
+				info={t('cameras.mainStreamHint')}
+				placeholder="rtsp://192.168.1.20:554/…"
+				spellcheck="false"
+				required
+				error={errors.mainStreamUrl}
+			/>
+			<Field
+				label={t('cameras.subStream')}
+				bind:value={form.subStreamUrl}
+				info={t('cameras.subStreamHint')}
+				placeholder="rtsp://…"
+				spellcheck="false"
+				error={errors.subStreamUrl}
+			/>
+			<div class="two">
+				<Field
+					label={t('cameras.username')}
+					bind:value={form.username}
+					autocomplete="off"
+					spellcheck="false"
+				/>
+				<Field
+					label={t('cameras.password')}
+					type="password"
+					bind:value={form.password}
+					autocomplete="new-password"
+					placeholder={cameraId && hasPassword ? t('cameras.passwordStored') : ''}
+				/>
+			</div>
+			<button
+				type="button"
+				class="secondary"
+				onclick={testStreams}
+				disabled={testing || !form.mainStreamUrl}
+			>
+				{testing ? t('cameras.testing') : t('cameras.test')}
+			</button>
+			<div role="status">
+				{#each tests as { stream, result } (stream)}
+					<p class="result {result.success ? 'ok' : 'error'}" transition:slide={{ duration: 200 }}>
+						<strong
+							>{stream === 'main' ? t('cameras.mainStream') : t('cameras.subStreamShort')}:</strong
+						>
+						{result.success
+							? t('cameras.testOk', {
+									codec: (result.codec ?? '?').toUpperCase(),
+									width: result.width,
+									height: result.height
+								})
+							: tError(result.error ?? undefined)}
+					</p>
 				{/each}
-			</fieldset>
-			{#if form.motionDetection === 'Onvif' && checkingGroups && onvifGroups.length === 0}
-				<p class="muted small">{t('cameras.onvifObjectsChecking')}</p>
+				{#if hevcWithoutLive}
+					<p class="result muted">{t('cameras.hevcHint')}</p>
+				{/if}
+			</div>
+		</div>
+
+		<div class="part">
+			<div class="title">
+				<h2>{t('cameras.rotation')}</h2>
+				<HelpButton about={t('cameras.rotation')} bind:open={rotationHelp} />
+			</div>
+			{#if rotationHelp}
+				<p class="info" transition:slide={{ duration: 180 }}>{t('cameras.rotationHint')}</p>
 			{/if}
-			{#if form.motionDetection === 'Onvif' && onvifGroups.length > 0}
-				<fieldset class="modes" transition:slide={{ duration: 200 }}>
-					<legend>{t('cameras.onvifObjects')}</legend>
-					<div class="groups">
-						{#each onvifGroups as group (group)}
-							<label class="check">
-								<input
-									type="checkbox"
-									checked={form.onvifObjects.includes(group)}
-									onchange={(e) => toggleOnvifGroup(group, e.currentTarget.checked)}
-								/>
-								{t(`cameras.aiGroup.${group}`)}
-							</label>
-						{/each}
-					</div>
-					<p class="muted small">{t('cameras.onvifObjectsHint')}</p>
-					{#if errors.onvifObjects}<p class="error small">{errors.onvifObjects}</p>{/if}
-				</fieldset>
+			<Segments label={t('cameras.rotation')} bind:value={form.rotation} options={rotations} />
+		</div>
+
+		{#if viewers.length > 0}
+			<div class="part">
+				<Fold title={t('rights.visibleTo')} value={visibleText}>
+					<RightsTable rows={viewerRows} bind:rights label={t('rights.user')} />
+				</Fold>
+			</div>
+		{/if}
+
+		<!-- Technisches für Fortgeschrittene, eingeklappt; die Vorgaben passen für fast alle Kameras -->
+		<div class="part">
+			<Fold title={t('cameras.advanced')}>
+				<div class="rows">
+					<Switch
+						label={t('cameras.singleConnection')}
+						bind:checked={form.singleConnection}
+						info={t('cameras.singleConnectionHint')}
+					/>
+				</div>
+			</Fold>
+		</div>
+	</div>
+
+	<div class="tab" data-tab="recording" hidden={tab !== 'recording'}>
+		<div class="part">
+			<h2>{t('cameras.recording')}</h2>
+			<Segments label={t('cameras.recording')} bind:value={form.recordingMode} options={modes} />
+			<p class="muted hint">{t(`cameras.mode${form.recordingMode}Hint`)}</p>
+			{#if errors.recordingMode && !(form.recordingMode === 'Motion' && form.motionDetection === 'Onvif')}
+				<p class="error">{errors.recordingMode}</p>
 			{/if}
-			{#if form.motionDetection === 'Ai'}
-				{#if aiEnabled === false}
-					<p class="notice small">
+		</div>
+
+		{#if form.recordingMode === 'Motion'}
+			<div class="part">
+				<h2>{t('cameras.detection')}</h2>
+				<Segments
+					label={t('cameras.detection')}
+					bind:value={form.motionDetection}
+					options={detections}
+				/>
+				<p class="muted hint">{t(`cameras.detection${form.motionDetection}Hint`)}</p>
+				{#if form.motionDetection === 'Ai' && aiEnabled === false}
+					<p class="notice">
 						{t('cameras.aiDisabled')} <a href="/settings/ai">{t('cameras.aiSettingsLink')}</a>
 					</p>
 				{/if}
-				<div class="ai" class:dimmed={aiEnabled === false}>
-					<fieldset class="modes">
-						<legend>{t('cameras.aiObjects')}</legend>
-						<div class="groups">
-							{#each Object.keys(aiGroups) as group (group)}
-								<label class="check">
-									<input
-										type="checkbox"
-										checked={groupState(group) === 'all'}
-										indeterminate={groupState(group) === 'some'}
-										onchange={(e) => toggleGroup(group, e.currentTarget.checked)}
-									/>
-									{t(`cameras.aiGroup.${group}`)}
-								</label>
+				{#if form.motionDetection === 'Onvif' && checkingGroups && onvifGroups.length === 0}
+					<p class="muted hint">{t('cameras.onvifObjectsChecking')}</p>
+				{/if}
+			</div>
+
+			{#if form.motionDetection === 'Onvif'}
+				<div class="part">
+					<Field
+						label={t('cameras.onvifAddress')}
+						bind:value={form.onvifAddress}
+						placeholder="http://192.168.1.20:8080"
+						info={t('cameras.onvifAddressHint')}
+						spellcheck="false"
+						error={errors.onvifAddress ?? errors.recordingMode}
+					/>
+				</div>
+				{#if onvifGroups.length > 0}
+					<div class="part">
+						<h2>{t('cameras.onvifObjects')}</h2>
+						<div class="rows">
+							{#each onvifGroups as group (group)}
+								<Switch
+									label={t(`cameras.aiGroup.${group}`)}
+									checked={form.onvifObjects.includes(group)}
+									onchange={(on) => toggleOnvifGroup(group, on)}
+								/>
 							{/each}
 						</div>
-						{#if errors.aiObjects}<p class="error small">{errors.aiObjects}</p>{/if}
-					</fieldset>
-					<div class="field">
-						<label for="ai-sensitivity">{t('cameras.aiSensitivity')}</label>
-						<select id="ai-sensitivity" bind:value={form.aiSensitivity}>
-							{#each aiSensitivities as level (level)}
-								<option value={level}>{t(`cameras.aiLevel.${level}`)}</option>
-							{/each}
-						</select>
-						<p class="muted small">{t('cameras.aiSensitivityHint')}</p>
+						<p class="muted hint">{t('cameras.onvifObjectsHint')}</p>
+						{#if errors.onvifObjects}<p class="error">{errors.onvifObjects}</p>{/if}
 					</div>
-					<details class="advanced">
-						<summary>{t('cameras.aiAdvanced')}</summary>
+				{/if}
+			{/if}
+
+			{#if form.motionDetection === 'Ai'}
+				<div class="part" class:dimmed={aiEnabled === false}>
+					<h2>{t('cameras.aiObjects')}</h2>
+					<div class="rows">
+						{#each Object.keys(aiGroups) as group (group)}
+							<Switch
+								label={t(`cameras.aiGroup.${group}`)}
+								checked={groupState(group) === 'all'}
+								indeterminate={groupState(group) === 'some'}
+								onchange={(on) => toggleGroup(group, on)}
+							/>
+						{/each}
+					</div>
+					{#if errors.aiObjects}<p class="error">{errors.aiObjects}</p>{/if}
+				</div>
+				<div class="part" class:dimmed={aiEnabled === false}>
+					<h2>{t('cameras.aiSensitivity')}</h2>
+					<Segments
+						label={t('cameras.aiSensitivity')}
+						bind:value={form.aiSensitivity}
+						options={sensitivities}
+					/>
+					<p class="muted hint">{t(`cameras.aiLevelHint.${form.aiSensitivity}`)}</p>
+				</div>
+			{/if}
+
+			{#if form.motionDetection === 'Video'}
+				<div class="part">
+					<h2>{t('cameras.sensitivity')}</h2>
+					{@render slider(
+						'motionSensitivity',
+						t('cameras.level'),
+						t('cameras.sensitivityHint'),
+						100
+					)}
+				</div>
+			{/if}
+
+			{#if form.motionDetection !== 'Onvif'}
+				<div class="part">
+					<h2>{t('cameras.areas')}</h2>
+					<div class="rows">
+						<Switch
+							label={t('cameras.zones')}
+							bind:checked={zonesEnabled}
+							info={form.motionDetection === 'Ai'
+								? t('cameras.aiZonesHint')
+								: t('cameras.zonesHint')}
+						/>
+					</div>
+					{#if zonesEnabled}
+						<div class="zones" transition:slide={{ duration: 200 }}>
+							<MotionZoneEditor bind:value={form.motionZones} source={snapshotSource} />
+						</div>
+					{/if}
+					{#if errors.motionZones}<p class="error">{errors.motionZones}</p>{/if}
+				</div>
+			{/if}
+
+			<div class="part">
+				<h2>{t('cameras.length')}</h2>
+				<div class="two">
+					<Field
+						label={t('cameras.preRoll')}
+						unit={t('cameras.seconds')}
+						type="number"
+						min="0"
+						max="60"
+						step="1"
+						bind:value={form.preRollSeconds}
+						info={t('cameras.preRollHint')}
+						error={errors.preRollSeconds}
+					/>
+					<Field
+						label={t('cameras.postRoll')}
+						unit={t('cameras.seconds')}
+						type="number"
+						min="0"
+						max="600"
+						step="1"
+						bind:value={form.postRollSeconds}
+						info={t('cameras.postRollHint')}
+						error={errors.postRollSeconds}
+					/>
+				</div>
+				{#if form.motionDetection === 'Ai' && Number(form.preRollSeconds || 0) === 0}
+					<p class="notice">{t('cameras.aiPreRollHint')}</p>
+				{/if}
+			</div>
+
+			{#if form.motionDetection === 'Ai'}
+				<div class="part" class:dimmed={aiEnabled === false}>
+					<Fold title={t('cameras.advanced')}>
 						<div class="field">
 							<span class="label">{t('cameras.aiClasses')}</span>
-							<div class="groups">
+							<div class="rows">
 								{#each groupClasses as name (name)}
-									<label class="check">
-										<input
-											type="checkbox"
-											checked={form.aiObjects.includes(name)}
-											onchange={(e) => toggleClass(name, e.currentTarget.checked)}
-										/>
-										{t(`objects.${name}`)}
-									</label>
+									<Switch
+										label={t(`objects.${name}`)}
+										checked={form.aiObjects.includes(name)}
+										onchange={(on) => toggleClass(name, on)}
+									/>
 								{/each}
 							</div>
 						</div>
 						<Field
 							label={t('cameras.aiExtra')}
 							bind:value={aiExtra}
-							hint={t('cameras.aiExtraHint')}
+							info={t('cameras.aiExtraHint')}
 							spellcheck="false"
 						/>
-						<div class="row">
-							<div class="field">
-								<label for="ai-fps">
-									{t('cameras.aiFps')}: <strong>{form.aiFramesPerSecond}</strong>
-								</label>
-								<input
-									id="ai-fps"
-									type="range"
-									min="1"
-									max="10"
-									step="1"
-									bind:value={form.aiFramesPerSecond}
-								/>
-								<p class="muted small">{t('cameras.aiFpsHint')}</p>
-								{#if errors.aiFramesPerSecond}<p class="error small">
-										{errors.aiFramesPerSecond}
-									</p>{/if}
-							</div>
-							<div class="field">
-								<label for="ai-overlap">
-									{t('cameras.aiOverlap')}: <strong>{form.aiMinOverlapPercent} %</strong>
-								</label>
-								<input
-									id="ai-overlap"
-									type="range"
-									min="1"
-									max="100"
-									step="1"
-									bind:value={form.aiMinOverlapPercent}
-								/>
-								<p class="muted small">{t('cameras.aiOverlapHint')}</p>
-								{#if errors.aiMinOverlapPercent}<p class="error small">
-										{errors.aiMinOverlapPercent}
-									</p>{/if}
-							</div>
-						</div>
-						<label class="toggle" class:selected={form.aiUseMainStream}>
-							<input type="checkbox" bind:checked={form.aiUseMainStream} />
-							<span>
-								<strong>{t('cameras.aiMainStream')}</strong>
-								<span class="muted small">{t('cameras.aiMainStreamHint')}</span>
-							</span>
-						</label>
-						<div class="field">
-							<label for="prefilter">
-								{t('cameras.aiPrefilter')}: <strong>{form.motionSensitivity}</strong>
-							</label>
-							<input
-								id="prefilter"
-								type="range"
-								min="1"
-								max="100"
-								step="1"
-								bind:value={form.motionSensitivity}
+						{@render slider('aiFramesPerSecond', t('cameras.aiFps'), t('cameras.aiFpsHint'), 10)}
+						{@render slider(
+							'aiMinOverlapPercent',
+							t('cameras.aiOverlap'),
+							t('cameras.aiOverlapHint'),
+							100,
+							' %'
+						)}
+						{@render slider(
+							'motionSensitivity',
+							t('cameras.aiPrefilter'),
+							t('cameras.aiPrefilterHint'),
+							100
+						)}
+						<div class="rows">
+							<Switch
+								label={t('cameras.aiMainStream')}
+								bind:checked={form.aiUseMainStream}
+								info={t('cameras.aiMainStreamHint')}
 							/>
-							<p class="muted small">{t('cameras.aiPrefilterHint')}</p>
 						</div>
-					</details>
+					</Fold>
 				</div>
 			{/if}
-			{#if form.motionDetection === 'Video'}
-				<div class="field">
-					<label for="sensitivity">
-						{t('cameras.sensitivity')}: <strong>{form.motionSensitivity}</strong>
-					</label>
-					<input
-						id="sensitivity"
-						type="range"
-						min="1"
-						max="100"
-						step="1"
-						bind:value={form.motionSensitivity}
-					/>
-					<p class="muted small">{t('cameras.sensitivityHint')}</p>
-					{#if errors.motionSensitivity}<p class="error small">{errors.motionSensitivity}</p>{/if}
-				</div>
-			{/if}
-			{#if form.motionDetection !== 'Onvif'}
-				<label class="toggle" class:selected={zonesEnabled}>
-					<input type="checkbox" bind:checked={zonesEnabled} />
-					<span>
-						<strong>{t('cameras.zones')}</strong>
-						<span class="muted small"
-							>{form.motionDetection === 'Ai'
-								? t('cameras.aiZonesHint')
-								: t('cameras.zonesHint')}</span
-						>
-					</span>
-				</label>
-				{#if zonesEnabled}
-					<div transition:slide={{ duration: 200 }}>
-						<MotionZoneEditor bind:value={form.motionZones} source={snapshotSource} />
-						{#if errors.motionZones}<p class="error small">{errors.motionZones}</p>{/if}
-					</div>
-				{/if}
-			{:else}
-				<Field
-					label={t('cameras.onvifAddress')}
-					bind:value={form.onvifAddress}
-					placeholder="http://192.168.1.20:8080"
-					hint={t('cameras.onvifAddressHint')}
-					spellcheck="false"
-					error={errors.onvifAddress ?? errors.recordingMode}
-				/>
-			{/if}
-			<div class="row">
-				<Field
-					label={t('cameras.preRoll')}
-					type="number"
-					min="0"
-					max="60"
-					step="1"
-					bind:value={form.preRollSeconds}
-					hint={t('cameras.preRollHint')}
-					error={errors.preRollSeconds}
-				/>
-				<Field
-					label={t('cameras.postRoll')}
-					type="number"
-					min="0"
-					max="600"
-					step="1"
-					bind:value={form.postRollSeconds}
-					hint={t('cameras.postRollHint')}
-					error={errors.postRollSeconds}
-				/>
-			</div>
-			{#if form.motionDetection === 'Ai' && Number(form.preRollSeconds || 0) === 0}
-				<p class="notice small">{t('cameras.aiPreRollHint')}</p>
-			{/if}
-		</div>
-	{/if}
-
-	<div class="row">
-		<Field
-			label={t('cameras.quota')}
-			type="number"
-			min="1"
-			step="1"
-			bind:value={form.quotaGb}
-			hint={t('cameras.quotaHint')}
-			error={errors.quotaGb}
-		/>
-		<Field
-			label={t('cameras.retention')}
-			type="number"
-			min="1"
-			step="1"
-			bind:value={form.maxRetentionDays}
-			hint={t('cameras.retentionHint')}
-			error={errors.maxRetentionDays}
-		/>
+		{/if}
 	</div>
 
-	{#if viewers.length > 0}
-		<details class="visible">
-			<summary>{t('rights.visibleTo')}: <strong>{visibleText}</strong></summary>
-			<RightsTable rows={viewerRows} bind:rights label={t('rights.user')} />
-		</details>
-	{/if}
+	<div class="tab" data-tab="storage" hidden={tab !== 'storage'}>
+		<div class="part">
+			<h2>{t('cameras.space')}</h2>
+			<Field
+				label={t('cameras.quota')}
+				unit="GB"
+				type="number"
+				min="1"
+				step="1"
+				required
+				bind:value={form.quotaGb}
+				hint={t('cameras.quotaHint')}
+				error={errors.quotaGb}
+			/>
+		</div>
+		<div class="part">
+			<h2>{t('cameras.keep')}</h2>
+			<Field
+				label={t('cameras.retention')}
+				unit={t('cameras.days')}
+				type="number"
+				min="1"
+				step="1"
+				bind:value={form.maxRetentionDays}
+				info={t('cameras.retentionHint')}
+				error={errors.maxRetentionDays}
+			/>
+		</div>
+	</div>
 
-	<!-- Technisches für Fortgeschrittene, eingeklappt; die Vorgaben passen für fast alle Kameras -->
-	<details class="advanced">
-		<summary>{t('cameras.advanced')}</summary>
-		<label class="toggle" class:selected={form.singleConnection}>
-			<input type="checkbox" bind:checked={form.singleConnection} />
-			<span>
-				<strong>{t('cameras.singleConnection')}</strong>
-				<span class="muted small">{t('cameras.singleConnectionHint')}</span>
-			</span>
-		</label>
-	</details>
-
-	<button type="submit" disabled={busy}>{busy ? t('common.loading') : t('cameras.save')}</button>
+	<div class="part">
+		{#if error}<div class="alert" role="alert">{error}</div>{/if}
+		<div class="actions">
+			<button type="submit" disabled={busy}>{busy ? t('common.loading') : t('common.save')}</button>
+			<button type="button" class="secondary" disabled={busy} onclick={oncancel}
+				>{t('common.cancel')}</button
+			>
+		</div>
+	</div>
 </form>
 
+{#snippet slider(
+	key: 'motionSensitivity' | 'aiFramesPerSecond' | 'aiMinOverlapPercent',
+	label: string,
+	hint: string,
+	max: number,
+	unit = ''
+)}
+	<div class="field">
+		<label for="slider-{key}">{label}: <strong>{form[key]}{unit}</strong></label>
+		<input id="slider-{key}" type="range" min="1" {max} step="1" bind:value={form[key]} />
+		<p class="muted hint">{hint}</p>
+		{#if errors[key]}<p class="error">{errors[key]}</p>{/if}
+	</div>
+{/snippet}
+
 <style>
-	.row {
+	/* Ein Reiter ist nur Hülle; Abstand und Linie kommen von seinen Abschnitten */
+	.tab {
+		display: contents;
+	}
+	.tab[hidden] {
+		display: none;
+	}
+	.tab > .part + .part {
+		margin-top: 1.375rem;
+		padding-top: 1.375rem;
+		border-top: 1px solid var(--border);
+	}
+	.two {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 1rem;
+		gap: 0 1rem;
+		align-items: start;
+	}
+	/* Abstand unter dem letzten Feld ausgleichen */
+	.two:last-child {
+		margin-bottom: -1.1rem;
 	}
 	@media (max-width: 640px) {
-		.row {
+		.two {
 			grid-template-columns: 1fr;
-			gap: 0;
 		}
 	}
-	.test,
 	.field {
-		margin-bottom: 1.25rem;
+		margin-bottom: 1.1rem;
 	}
-	.field p {
-		margin: 0.35rem 0 0;
+	.title {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin-bottom: 0.75rem;
 	}
-	.test p {
+	.title h2 {
+		margin: 0;
+		font-size: 1.15rem;
+	}
+	.hint,
+	.result {
 		margin: 0.6rem 0 0;
 		font-size: 0.875rem;
+	}
+	.field .hint {
+		margin-top: 0.35rem;
 	}
 	.ok {
 		color: var(--success);
 	}
-	.small {
-		font-size: 0.8rem;
-	}
-	.toggle {
-		display: flex;
-		gap: 0.75rem;
-		align-items: flex-start;
-		font-weight: 400;
-		margin-bottom: 1.25rem;
-		padding: 0.9rem 1rem;
-		border: 1px solid var(--border);
-		border-radius: 10px;
-		cursor: pointer;
-	}
-	.toggle input {
-		margin-top: 0.25rem;
-	}
-	.modes {
-		border: 0;
-		padding: 0;
-		margin: 0 0 1.25rem;
-	}
-	.modes legend {
-		font-weight: 600;
-		margin-bottom: 0.5rem;
-	}
-	.modes .toggle {
-		margin-bottom: 0.5rem;
-	}
-	.toggle.selected {
-		border-color: var(--accent);
-		background: color-mix(in srgb, var(--accent) 8%, transparent);
-	}
-	.error {
-		color: var(--danger);
-	}
-	.toggle span {
-		display: flex;
-		flex-direction: column;
-	}
-	.groups {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem 1.25rem;
-	}
-	.check {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		font-weight: 400;
-		cursor: pointer;
+	.zones {
+		margin-top: 0.75rem;
 	}
 	.label {
 		display: block;
-		font-weight: 600;
-		margin-bottom: 0.5rem;
+		margin-bottom: 0.35rem;
+		font-size: 0.875rem;
+		font-weight: 500;
 	}
 	.notice {
+		margin: 0.75rem 0 0;
 		padding: 0.6rem 0.9rem;
 		border-radius: 10px;
-		margin: 0 0 1.25rem;
+		font-size: 0.875rem;
 		color: var(--motion);
 		background: color-mix(in srgb, var(--motion) 12%, transparent);
 	}
 	.dimmed {
 		opacity: 0.55;
 	}
-	.visible {
-		margin-bottom: 1.25rem;
-		padding: 0 1rem;
-		border: 1px solid var(--border);
-		border-radius: 10px;
-	}
-	.visible summary {
-		padding: 0.8rem 0;
-		cursor: pointer;
-	}
-	.advanced {
-		margin-bottom: 1.25rem;
-	}
-	.advanced summary {
-		cursor: pointer;
-		font-weight: 600;
-		margin-bottom: 1rem;
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
 	}
 </style>

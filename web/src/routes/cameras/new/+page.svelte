@@ -10,8 +10,9 @@
 		type DiscoveredDevice,
 		type OnvifProbeResult
 	} from '#lib/api.js';
-	import CameraForm from '#lib/components/CameraForm.svelte';
+	import CameraForm, { type FormTab } from '#lib/components/CameraForm.svelte';
 	import Field from '#lib/components/Field.svelte';
+	import Tabs from '#lib/components/Tabs.svelte';
 	import { t, tError } from '#lib/i18n/index.svelte.js';
 	import type { PageProps } from './$types';
 
@@ -19,6 +20,12 @@
 
 	type Step = 'search' | 'connect' | 'form';
 	let step = $state<Step>('search');
+	let tab = $state<FormTab>('camera');
+	const tabs: { value: FormTab; label: string }[] = [
+		{ value: 'camera', label: t('cameras.tabCamera') },
+		{ value: 'recording', label: t('cameras.tabRecording') },
+		{ value: 'storage', label: t('cameras.tabStorage') }
+	];
 
 	// Suche
 	let searching = $state(false);
@@ -111,6 +118,7 @@
 				model: probe.device.model
 			};
 			deviceName = model || deviceName;
+			tab = 'camera';
 			step = 'form';
 		} catch (e) {
 			connectError = e instanceof ApiError ? tError(e.code) : t('errors.network');
@@ -122,6 +130,7 @@
 	function manual() {
 		probe = undefined;
 		initial = empty();
+		tab = 'camera';
 		step = 'form';
 	}
 
@@ -133,7 +142,7 @@
 
 <div class="page">
 	<h1>{t('cameras.newTitle')}</h1>
-	<p class="muted">{t('cameras.enableHint')}</p>
+	{#if step !== 'form'}<p class="muted">{t('cameras.enableHint')}</p>{/if}
 
 	{#key step}
 		<div in:fly={{ y: 10, duration: 300 }}>
@@ -215,25 +224,30 @@
 					</form>
 				</section>
 			{:else}
-				<section class="card narrow">
-					{#if probe}
-						<p class="found">{t('cameras.found', { device: deviceName })}</p>
-						<details>
-							<summary class="muted small">{t('cameras.profiles')}</summary>
-							<ul class="profiles small">
-								{#each probe.profiles as profile (profile.token)}
-									<li>
-										<strong>{profile.name}</strong> · {profile.encoding}
-										{profile.width} × {profile.height}
-										<code>{profile.streamUri}</code>
-									</li>
-								{/each}
-							</ul>
-						</details>
-					{/if}
-					<CameraForm {initial} viewers={data.viewers} onsave={save} />
-					<button class="link" onclick={() => (step = 'search')}>← {t('cameras.back')}</button>
-				</section>
+				{#if probe}
+					<p class="found">{t('cameras.found', { device: deviceName })}</p>
+					<details>
+						<summary class="muted small">{t('cameras.profiles')}</summary>
+						<ul class="profiles small">
+							{#each probe.profiles as profile (profile.token)}
+								<li>
+									<strong>{profile.name}</strong> · {profile.encoding}
+									{profile.width} × {profile.height}
+									<code>{profile.streamUri}</code>
+								</li>
+							{/each}
+						</ul>
+					</details>
+				{/if}
+				<Tabs bind:value={tab} {tabs} />
+				<CameraForm
+					bind:tab
+					{initial}
+					viewers={data.viewers}
+					onsave={save}
+					oncancel={() => goto('/cameras')}
+				/>
+				<button class="link" onclick={() => (step = 'search')}>← {t('cameras.back')}</button>
 			{/if}
 		</div>
 	{/key}
@@ -241,10 +255,13 @@
 
 <style>
 	.page {
-		max-width: 44rem;
+		max-width: 42.5rem;
+	}
+	h1 {
+		font-size: 1.8rem;
 	}
 	h2 {
-		font-size: 1.1rem;
+		font-size: 1.15rem;
 		margin: 0;
 	}
 	.narrow h2 {

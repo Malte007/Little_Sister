@@ -230,6 +230,57 @@ button.danger:hover:not(:disabled) {
 	margin-bottom: 1rem;
 }
 
+/* Einstellungsseiten: eine Karte, Abschnitte mit Trennlinie, Überschrift deutlich größer als die Werte */
+.parts {
+	padding: 1.5rem;
+}
+.parts > .part {
+	min-width: 0;
+	margin: 1.375rem 0 0;
+	padding: 1.375rem 0 0;
+	border: 0;
+	border-top: 1px solid var(--border);
+}
+.parts > .part:first-child {
+	margin-top: 0;
+	padding-top: 0;
+	border-top: 0;
+}
+.part > h2 {
+	margin: 0 0 0.75rem;
+	font-size: 1.15rem;
+}
+.part > .field:last-child,
+.part > p:last-child {
+	margin-bottom: 0;
+}
+.part .small,
+.info {
+	font-size: 0.875rem;
+}
+
+/* Kasten für Schalterzeilen */
+.rows {
+	padding: 0 0.875rem;
+	border: 1px solid var(--border);
+	border-radius: 12px;
+	background: var(--bg);
+}
+
+/* Erklärung, die das „?“ aufklappt */
+.info {
+	margin: 0 0 0.6rem;
+	padding: 0.6rem 0.75rem;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+@media (max-width: 640px) {
+	.parts {
+		padding: 1.1rem;
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
