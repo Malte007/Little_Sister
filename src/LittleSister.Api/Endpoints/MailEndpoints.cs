@@ -29,9 +29,10 @@ internal static class MailEndpoints
 
     /// <param name="Blocked">Warum gerade keine Mails möglich sind: "mailOff" (Versand aus), "mailNotAllowed" (Admin) oder null.</param>
     /// <param name="MutedCameras">Kameras, von denen der Benutzer keine Mails möchte.</param>
-    internal sealed record MyMails(string? Blocked, bool Enabled, string? Email, IReadOnlyList<Guid> MutedCameras);
+    /// <param name="QuietTimes">Zeiten, in denen er keine Mails möchte.</param>
+    internal sealed record MyMails(string? Blocked, bool Enabled, string? Email, IReadOnlyList<Guid> MutedCameras, IReadOnlyList<QuietTime> QuietTimes);
 
-    internal sealed record MyMailsUpdate(bool Enabled, string? Email, IReadOnlyList<Guid>? MutedCameras);
+    internal sealed record MyMailsUpdate(bool Enabled, string? Email, IReadOnlyList<Guid>? MutedCameras, IReadOnlyList<QuietTime>? QuietTimes);
 
     /// <param name="HasPassword">Passwort ist gespeichert; es selbst wird nie ausgeliefert.</param>
     internal sealed record MailServerDto(
@@ -54,7 +55,8 @@ internal static class MailEndpoints
     private static async Task<IResult> GetMine(ClaimsPrincipal principal, UserManager<AppUser> users, LittleSisterDbContext db, MailSender sender) =>
         await users.GetUserAsync(principal) is { } user
             ? Results.Ok(new MyMails(BlockedReason(await SettingsAsync(db), user, sender), user.MailEnabled, user.Email,
-                await db.UserMutedCameras.Where(m => m.UserId == user.Id).Select(m => m.CameraId).ToListAsync()))
+                await db.UserMutedCameras.Where(m => m.UserId == user.Id).Select(m => m.CameraId).ToListAsync(),
+                QuietTime.Parse(user.MailQuietTimes)))
             : Results.Unauthorized();
 
     private static async Task<IResult> SaveMine(
@@ -67,10 +69,14 @@ internal static class MailEndpoints
         var email = string.IsNullOrWhiteSpace(update.Email) ? null : update.Email.Trim();
         if (email is not null && !MailSender.IsAddress(email))
             return Invalid("email", "invalidEmail");
+        var quiet = update.QuietTimes ?? [];
+        if (quiet.Count > QuietTime.MaxCount || quiet.Any(q => q is not { IsValid: true }))
+            return Invalid("quietTimes", "invalidQuietTimes");
 
         // Direkt statt über den UserManager: Die Adresse dient nur für Mails, nicht zur Anmeldung, und soll niemanden abmelden
         user.Email = email;
         user.MailEnabled = update.Enabled;
+        user.MailQuietTimes = QuietTime.Serialize(quiet);
         // Nur sichtbare Kameras ändern; Abwahlen gerade gesperrter Kameras bleiben für später erhalten
         var rights = await access.ForAsync(principal);
         var visible = (await db.Cameras.Select(c => c.Id).ToListAsync()).Where(rights.CanSee).ToHashSet();

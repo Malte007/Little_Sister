@@ -12,4 +12,7 @@ public sealed class AppUser : IdentityUser<Guid>
 
     /// <summary>Vom Benutzer selbst gewählt; wirkt erst mit eingetragener Adresse (<c>Email</c>).</summary>
     public bool MailEnabled { get; set; } = true;
+
+    /// <summary>Ruhezeiten als JSON, siehe <see cref="Core.Settings.QuietTime"/>; null = keine.</summary>
+    public string? MailQuietTimes { get; set; }
 }

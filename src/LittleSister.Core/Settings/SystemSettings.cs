@@ -72,7 +72,7 @@ public sealed class SystemSettings
     /// <summary>Größte einstellbare Verzögerung für <see cref="MailPhotoDelaySeconds"/>.</summary>
     public const int MaxMailPhotoDelaySeconds = 60;
 
-    /// <summary>So viele Sekunden nach Beginn der Aufnahme entsteht das Foto (und damit die Mail); endet die Aufnahme früher, dann an ihrem Ende.</summary>
+    /// <summary>So viele Sekunden nach Beginn der Aufnahme entsteht das Foto (und damit die Mail), auch wenn sie dann schon zu Ende ist.</summary>
     public int MailPhotoDelaySeconds { get; set; }
 
     /// <summary>KI-Rahmen ins Foto der Mail zeichnen.</summary>

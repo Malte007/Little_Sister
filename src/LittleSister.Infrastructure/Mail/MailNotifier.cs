@@ -4,7 +4,6 @@ using LittleSister.Core.Cameras;
 using LittleSister.Core.Settings;
 using LittleSister.Infrastructure.Ai;
 using LittleSister.Infrastructure.Data;
-using LittleSister.Infrastructure.Events;
 using LittleSister.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,7 +17,7 @@ namespace LittleSister.Infrastructure.Mail;
 /// Erkennung und Aufnahme legen nur einen Eintrag ab und warten nie auf Foto oder Mailserver.
 /// </summary>
 public sealed class MailNotifier(
-    IServiceScopeFactory scopes, CameraAccess access, AiMatches matches, MotionSignals signals, MailPhoto photos, MailSender sender,
+    IServiceScopeFactory scopes, CameraAccess access, AiMatches matches, MailPhoto photos, MailSender sender,
     TimeProvider time, ILogger<MailNotifier> logger) : BackgroundService
 {
     /// <summary>Wartezeiten vor einem neuen Versuch, wenn der Mailserver gerade nicht erreichbar ist.</summary>
@@ -75,14 +74,20 @@ public sealed class MailNotifier(
         var hidden = await access.HiddenForAsync(id, ct);
         var users = await db.Users.AsNoTracking()
             .Where(u => u.MailAllowed && u.MailEnabled && u.Email != null && !db.UserMutedCameras.Any(m => m.UserId == u.Id && m.CameraId == id))
-            .Select(u => new { u.Id, u.Email }).ToListAsync(ct);
-        var recipients = users.Where(u => !hidden.Contains(u.Id)).Select(u => u.Email!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            .Select(u => new { u.Id, u.Email, u.MailQuietTimes }).ToListAsync(ct);
+        var local = LocalTime(start, settings).DateTime;
+        var recipients = users.Where(u => !hidden.Contains(u.Id) && !QuietTime.Parse(u.MailQuietTimes).Any(q => q.Covers(local)))
+            .Select(u => u.Email!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (recipients.Count == 0)
             return null;
 
         lastMail[id] = start.At;
         return (settings, server, recipients);
     }
+
+    /// <summary>Beginn der Aufnahme in der Zeitzone der Installation.</summary>
+    private static DateTimeOffset LocalTime(Start start, SystemSettings settings) =>
+        TimeZoneInfo.ConvertTime(start.At, TimeZoneInfo.TryFindSystemTimeZoneById(settings.TimeZoneId, out var zone) ? zone : TimeZoneInfo.Utc);
 
     private async Task QueueAsync(Start start, SystemSettings settings, MailServer server, List<string> recipients, CancellationToken ct)
     {
@@ -91,12 +96,14 @@ public sealed class MailNotifier(
             var picture = start.Match;
             if (settings.MailPhotoDelaySeconds > 0)
             {
-                await WaitForPhotoAsync(start, TimeSpan.FromSeconds(settings.MailPhotoDelaySeconds), ct);
+                // Immer zum eingestellten Zeitpunkt, auch wenn die Aufnahme dann schon zu Ende ist
+                var wait = start.At + TimeSpan.FromSeconds(settings.MailPhotoDelaySeconds) - time.GetUtcNow();
+                if (wait > TimeSpan.Zero)
+                    await Task.Delay(wait, time, ct);
                 picture = matches.Latest(start.Camera.Id, time.GetUtcNow());
             }
             var photo = await photos.CreateAsync(start.Camera, picture, settings.MailDrawBoxes, ct);
-            var zone = TimeZoneInfo.TryFindSystemTimeZoneById(settings.TimeZoneId, out var z) ? z : TimeZoneInfo.Utc;
-            var local = TimeZoneInfo.ConvertTime(start.At, zone);
+            var local = LocalTime(start, settings);
             var text = MailText.Recording(settings.Language, start.Camera.Name, local, start.Match, photo is not null);
             outbox.Writer.TryWrite(new Outgoing(start.Camera.Name, server, text, photo, $"{local:yyyy-MM-dd_HH-mm-ss}.jpg", recipients, settings.MailBcc));
         }
@@ -104,25 +111,6 @@ public sealed class MailNotifier(
         catch (Exception ex)
         {
             logger.LogError(ex, "Mail für {Camera} nicht vorbereitet", start.Camera.Name);
-        }
-    }
-
-    /// <summary>Wartet bis zum eingestellten Zeitpunkt; endet die Aufnahme (Bewegung plus Nachlauf) früher, nur bis dahin.</summary>
-    private async Task WaitForPhotoAsync(Start start, TimeSpan delay, CancellationToken ct)
-    {
-        var postRoll = TimeSpan.FromSeconds(start.Camera.PostRollSeconds);
-        while (true)
-        {
-            var now = time.GetUtcNow();
-            var (motion, changed) = signals.Snapshot(start.Camera.Id);
-            var until = start.At + delay;
-            if (!motion.Active && (motion.EndUtc ?? now) + postRoll is var end && end < until)
-                until = end;
-            if (now >= until)
-                return;
-            // Beginnt oder endet eine Bewegung, verschiebt sich das Ende der Aufnahme
-            await Task.WhenAny(changed, Task.Delay(until - now, time, ct));
-            ct.ThrowIfCancellationRequested();
         }
     }
 

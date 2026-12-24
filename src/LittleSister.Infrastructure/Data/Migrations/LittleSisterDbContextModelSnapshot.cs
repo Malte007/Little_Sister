@@ -447,6 +447,9 @@ namespace LittleSister.Infrastructure.Data.Migrations
                     b.Property<bool>("MailEnabled")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("MailQuietTimes")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("NormalizedEmail")
                         .HasMaxLength(256)
                         .HasColumnType("TEXT");

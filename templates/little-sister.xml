@@ -18,7 +18,7 @@ The container uses host networking and occupies ports 8080 (web UI), 8555 TCP/UD
   <!-- Release notes shown in Community Apps (Markdown). Add a new block on top for every stable release (vX.Y.Z on main). -->
   <Changes>
 ### 1.3.1    
-- New: email notification with photo when a recording starts (Settings → Notifications)
+- New: email notification with photo when a recording starts, with quiet times per user (Settings → Notifications)
 - New: choose per user which cameras are visible and whether their recordings can be viewed (Users → Edit)
 - New: log page for admins (Settings → Log), debug log switchable there
     

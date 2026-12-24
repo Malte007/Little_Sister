@@ -5,16 +5,19 @@
 	import { api, ApiError, type Camera, type MyMails } from '#lib/api.js';
 	import { t, tError } from '#lib/i18n/index.svelte.js';
 	import Field from './Field.svelte';
+	import QuietTimes from './QuietTimes.svelte';
 
 	let { mine, cameras, isAdmin }: { mine: MyMails; cameras: Camera[]; isAdmin: boolean } = $props();
 
 	let enabled = $state(untrack(() => mine.enabled));
 	let email = $state(untrack(() => mine.email ?? ''));
 	let muted = $state(untrack(() => [...mine.mutedCameras]));
+	let quietTimes = $state(untrack(() => mine.quietTimes));
 	let busy = $state(false);
 	let message = $state('');
 	let error = $state('');
 	let emailError = $state('');
+	let quietError = $state('');
 
 	const why = $derived(
 		mine.blocked === 'mailNotAllowed'
@@ -32,7 +35,7 @@
 	/** Speichert; die Testmail geht immer an die gespeicherte Adresse, deshalb speichert auch ihr Knopf zuerst */
 	async function save(test: boolean) {
 		busy = true;
-		message = error = emailError = '';
+		message = error = emailError = quietError = '';
 		try {
 			if (test && !email.trim()) {
 				emailError = t('errors.required');
@@ -40,7 +43,7 @@
 			}
 			await api('/api/notifications', {
 				method: 'PUT',
-				body: { enabled, email, mutedCameras: muted }
+				body: { enabled, email, mutedCameras: muted, quietTimes }
 			});
 			if (test) {
 				const result = await api<{ email: string }>('/api/notifications/test', { method: 'POST' });
@@ -48,6 +51,8 @@
 			} else message = t('mail.saved');
 		} catch (e) {
 			if (e instanceof ApiError && e.field('email')) emailError = tError(e.field('email'));
+			else if (e instanceof ApiError && e.field('quietTimes'))
+				quietError = tError(e.field('quietTimes'));
 			else error = e instanceof ApiError ? tError(e.code) : t('errors.network');
 			// Inzwischen gesperrt: Seite neu laden, damit der Grund oben steht
 			if (e instanceof ApiError && e.status === 409) await invalidateAll();
@@ -98,6 +103,7 @@
 				{/each}
 			</div>
 		{/if}
+		<QuietTimes bind:times={quietTimes} error={quietError} onchange={() => (message = '')} />
 		{#if error}<p class="alert" role="alert">{error}</p>{/if}
 		<div class="actions">
 			<button type="submit" disabled={busy}>{t('common.save')}</button>
