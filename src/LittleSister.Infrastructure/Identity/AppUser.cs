@@ -6,4 +6,10 @@ namespace LittleSister.Infrastructure.Identity;
 public sealed class AppUser : IdentityUser<Guid>
 {
     public DateTimeOffset CreatedAtUtc { get; set; }
+
+    /// <summary>Vom Admin erlaubt; aus = der Benutzer bekommt keine Mails und kann nichts daran ändern.</summary>
+    public bool MailAllowed { get; set; } = true;
+
+    /// <summary>Vom Benutzer selbst gewählt; wirkt erst mit eingetragener Adresse (<c>Email</c>).</summary>
+    public bool MailEnabled { get; set; } = true;
 }

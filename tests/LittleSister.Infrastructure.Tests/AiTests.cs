@@ -220,7 +220,7 @@ public class AiTests
         var statuses = new CameraStatusRegistry(TimeProvider.System);
         // Ohne Datenbank: der Rekorder sammelt nur, geschrieben wird hier nichts
         recorder ??= new AiDetectionRecorder(null!, TimeProvider.System, NullLogger<AiDetectionRecorder>.Instance);
-        return (new AiMotionSource(prefilter, detector, frames, statuses, live ?? new AiLiveDetections(), recorder, TimeProvider.System,
+        return (new AiMotionSource(prefilter, detector, frames, statuses, live ?? new AiLiveDetections(), recorder, new AiMatches(), TimeProvider.System,
             NullLogger<AiMotionSource>.Instance), statuses);
     }
 

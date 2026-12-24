@@ -18,6 +18,7 @@ internal static class UserEndpoints
         group.MapGet("", List);
         group.MapPost("", Create);
         group.MapPut("/{id:guid}/cameras", SetCameras);
+        group.MapPut("/{id:guid}/mail", SetMail);
         group.MapDelete("/{id:guid}", Delete);
     }
 
@@ -25,8 +26,12 @@ internal static class UserEndpoints
     internal sealed record CameraLimit(Guid CameraId, bool Live, bool Recordings);
 
     /// <param name="Limits">Nur Kameras mit eingeschränkten Rechten; alle übrigen sind freigegeben.</param>
+    /// <param name="MailAllowed">Darf der Benutzer Mails bekommen? Abschaltbar durch den Admin.</param>
     internal sealed record UserDto(
-        Guid Id, string UserName, string Role, bool LockedOut, DateTimeOffset CreatedAtUtc, IReadOnlyList<CameraLimit> Limits);
+        Guid Id, string UserName, string Role, bool LockedOut, DateTimeOffset CreatedAtUtc, IReadOnlyList<CameraLimit> Limits,
+        bool MailAllowed, string? Email);
+
+    internal sealed record MailPermission(bool Allowed);
 
     /// <param name="Limits">Einschränkungen für Betrachter; ohne Angabe sind alle Kameras freigegeben.</param>
     internal sealed record CreateUserRequest(string UserName, string Password, string Role, IReadOnlyList<CameraLimit>? Limits = null);
@@ -39,7 +44,7 @@ internal static class UserEndpoints
         foreach (var u in all)
         {
             var role = (await users.GetRolesAsync(u)).FirstOrDefault() ?? "";
-            result.Add(new UserDto(u.Id, u.UserName!, role, u.LockoutEnd > time.GetUtcNow(), u.CreatedAtUtc, [.. limits[u.Id]]));
+            result.Add(new UserDto(u.Id, u.UserName!, role, u.LockoutEnd > time.GetUtcNow(), u.CreatedAtUtc, [.. limits[u.Id]], u.MailAllowed, u.Email));
         }
         return result;
     }
@@ -63,7 +68,7 @@ internal static class UserEndpoints
         var limits = role == Roles.Admin ? [] : await SaveLimitsAsync(db, user.Id, request.Limits ?? []);
         await transaction.CommitAsync();
         await access.ReloadAsync();
-        return Results.Created($"/api/users/{user.Id}", new UserDto(user.Id, user.UserName, role, false, user.CreatedAtUtc, limits));
+        return Results.Created($"/api/users/{user.Id}", new UserDto(user.Id, user.UserName, role, false, user.CreatedAtUtc, limits, user.MailAllowed, user.Email));
     }
 
     /// <summary>Kamerafreigaben eines Betrachters ersetzen; nicht genannte Kameras sind freigegeben.</summary>
@@ -82,6 +87,17 @@ internal static class UserEndpoints
         await transaction.CommitAsync();
         await access.ReloadAsync();
         return Results.Ok(saved);
+    }
+
+    /// <summary>Benachrichtigungen für einen Benutzer erlauben oder abschalten.</summary>
+    private static async Task<IResult> SetMail(Guid id, MailPermission request, LittleSisterDbContext db)
+    {
+        var user = await db.Users.FindAsync(id);
+        if (user is null)
+            return Results.NotFound();
+        user.MailAllowed = request.Allowed;
+        await db.SaveChangesAsync();
+        return Results.NoContent();
     }
 
     /// <summary>Speichert nur echte Einschränkungen vorhandener Kameras.</summary>

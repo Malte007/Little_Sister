@@ -11,4 +11,7 @@ internal static class Policies
 
     /// <summary>Drosselung für Login und Ersteinrichtung.</summary>
     public const string LoginRateLimit = "login";
+
+    /// <summary>Drosselung für Testmails.</summary>
+    public const string TestMailRateLimit = "testMail";
 }

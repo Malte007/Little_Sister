@@ -47,8 +47,46 @@ public sealed class SystemSettings
     /// <summary>Ausführliches Protokoll (Stufe Debug) für Little Sister; hat Vorrang vor appsettings/Umgebungsvariablen.</summary>
     public bool DebugLogging { get; set; }
 
+    /// <summary>Hauptschalter für Benachrichtigungen per E-Mail.</summary>
+    public bool MailEnabled { get; set; }
+
+    /// <summary>Mailserver (SMTP), z. B. smtp.example.com.</summary>
+    public string? SmtpHost { get; set; }
+
+    public int SmtpPort { get; set; } = 587;
+
+    /// <summary>Verschlüsselung zum Mailserver, siehe <see cref="SmtpSecurity"/>.</summary>
+    public string SmtpSecurity { get; set; } = Settings.SmtpSecurity.Auto;
+
+    public string? SmtpUsername { get; set; }
+
+    /// <summary>Verschlüsseltes SMTP-Passwort; verlässt den Server nie und gehört nie ins Protokoll.</summary>
+    public string? SmtpProtectedPassword { get; set; }
+
+    /// <summary>Absenderadresse der Mails.</summary>
+    public string? MailFrom { get; set; }
+
+    /// <summary>So viele Minuten kommt nach einer Mail keine weitere von derselben Kamera.</summary>
+    public int MailLockMinutes { get; set; } = 5;
+
+    /// <summary>KI-Rahmen ins Foto der Mail zeichnen.</summary>
+    public bool MailDrawBoxes { get; set; }
+
+    /// <summary>Eine Mail an alle per BCC statt einer eigenen Mail je Benutzer.</summary>
+    public bool MailBcc { get; set; } = true;
+
     /// <summary>Zeitpunkt, zu dem die Ersteinrichtung abgeschlossen wurde.</summary>
     public DateTimeOffset SetupCompletedAtUtc { get; set; }
+}
+
+/// <summary>Mögliche Werte für <see cref="SystemSettings.SmtpSecurity"/>.</summary>
+public static class SmtpSecurity
+{
+    /// <summary>Port 465 mit TLS, sonst STARTTLS; ohne Verschlüsselung wird kein Passwort gesendet.</summary>
+    public const string Auto = "Auto";
+    public const string Ssl = "Ssl", StartTls = "StartTls", None = "None";
+
+    public static readonly string[] All = [Auto, Ssl, StartTls, None];
 }
 
 /// <summary>Mögliche Werte für <see cref="SystemSettings.AiEngine"/>.</summary>
