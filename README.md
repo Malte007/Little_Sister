@@ -270,12 +270,19 @@ Little Sister schickt auf Wunsch eine Mail, sobald eine Aufnahme beginnt, zum Be
 
 **Einrichten (Administrator):** Unter **Einstellungen → Benachrichtigung → Mailserver und Versand** die Zugangsdaten eines Mailkontos eintragen, **Mails verschicken** einschalten und speichern. Die Daten stehen in der Hilfe deines Mail-Anbieters, meist unter „SMTP“ oder „Postausgang“. **Testmail senden** prüft die Angaben. Die Testmail geht an deine eigene Adresse, die du vorher unter **Meine Mails** einträgst.
 
-**Mails bekommen (jeder Benutzer):** Unter **Einstellungen → Benachrichtigung** die eigene E-Mail-Adresse eintragen und speichern. Dort lassen sich die Mails auch ganz oder für einzelne Kameras abschalten. Mails gibt es nur von Kameras, die der Benutzer sehen darf. Ein Administrator kann sie unter **Benutzer → Bearbeiten** auch ganz sperren.
+**Mails bekommen (jeder Benutzer):** Unter **Einstellungen → Benachrichtigung** die eigene E-Mail-Adresse eintragen und speichern. Dort lassen sich die Mails auch ganz oder für einzelne Kameras abschalten. Mit **Ruhezeiten** legt jeder Benutzer fest, an welchen Tagen und zu welcher Uhrzeit er keine Mails möchte. Sie werden später nicht nachgeschickt. Mails gibt es nur von Kameras, die der Benutzer sehen darf. Ein Administrator kann sie unter **Benutzer → Bearbeiten** auch ganz sperren.
 
 <details>
 <summary>Warum bekomme ich nicht für jede Aufnahme eine Mail?</summary>
 
 Nach einer Mail macht Little Sister für diese Kamera eine Pause, ab Werk 5 Minuten. So füllt ein Baum im Wind nicht dein Postfach. Ein Administrator stellt die Dauer unter **Mailserver und Versand** als **Sperrzeit je Kamera** ein.
+
+</details>
+
+<details>
+<summary>Auf dem Foto in der Mail ist noch kaum etwas zu sehen. Was hilft?</summary>
+
+Das Foto entsteht normalerweise sofort, wenn die Aufnahme beginnt. Ein Administrator kann unter **Mailserver und Versand** bei **Foto nach (Sekunden)** einstellen, wie lange Little Sister damit wartet (höchstens 60 Sekunden). Die Mail kommt entsprechend später. Das Foto zeigt immer das Bild zu diesem Zeitpunkt, auch wenn die Aufnahme dann schon zu Ende ist. Bei Kameras ohne KI-Erkennung kann es einige Sekunden später werden, weil Little Sister dort auf das nächste vollständige Bild der Kamera wartet.
 
 </details>
 

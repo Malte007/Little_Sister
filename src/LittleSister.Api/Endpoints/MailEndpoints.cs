@@ -29,19 +29,20 @@ internal static class MailEndpoints
 
     /// <param name="Blocked">Warum gerade keine Mails möglich sind: "mailOff" (Versand aus), "mailNotAllowed" (Admin) oder null.</param>
     /// <param name="MutedCameras">Kameras, von denen der Benutzer keine Mails möchte.</param>
-    internal sealed record MyMails(string? Blocked, bool Enabled, string? Email, IReadOnlyList<Guid> MutedCameras);
+    /// <param name="QuietTimes">Zeiten, in denen er keine Mails möchte.</param>
+    internal sealed record MyMails(string? Blocked, bool Enabled, string? Email, IReadOnlyList<Guid> MutedCameras, IReadOnlyList<QuietTime> QuietTimes);
 
-    internal sealed record MyMailsUpdate(bool Enabled, string? Email, IReadOnlyList<Guid>? MutedCameras);
+    internal sealed record MyMailsUpdate(bool Enabled, string? Email, IReadOnlyList<Guid>? MutedCameras, IReadOnlyList<QuietTime>? QuietTimes);
 
     /// <param name="HasPassword">Passwort ist gespeichert; es selbst wird nie ausgeliefert.</param>
     internal sealed record MailServerDto(
         bool Enabled, string? Host, int Port, string Security, string? Username, bool HasPassword, string? From,
-        int LockMinutes, bool DrawBoxes, bool Bcc);
+        int LockMinutes, int PhotoDelaySeconds, bool DrawBoxes, bool Bcc);
 
     /// <param name="Password">Leer = gespeichertes Passwort behalten.</param>
     internal sealed record MailServerUpdate(
         bool Enabled, string? Host, int Port, string? Security, string? Username, string? Password, string? From,
-        int LockMinutes, bool DrawBoxes, bool Bcc);
+        int LockMinutes, int PhotoDelaySeconds, bool DrawBoxes, bool Bcc);
 
     internal sealed record TestResult(string Email);
 
@@ -54,7 +55,8 @@ internal static class MailEndpoints
     private static async Task<IResult> GetMine(ClaimsPrincipal principal, UserManager<AppUser> users, LittleSisterDbContext db, MailSender sender) =>
         await users.GetUserAsync(principal) is { } user
             ? Results.Ok(new MyMails(BlockedReason(await SettingsAsync(db), user, sender), user.MailEnabled, user.Email,
-                await db.UserMutedCameras.Where(m => m.UserId == user.Id).Select(m => m.CameraId).ToListAsync()))
+                await db.UserMutedCameras.Where(m => m.UserId == user.Id).Select(m => m.CameraId).ToListAsync(),
+                QuietTime.Parse(user.MailQuietTimes)))
             : Results.Unauthorized();
 
     private static async Task<IResult> SaveMine(
@@ -67,10 +69,14 @@ internal static class MailEndpoints
         var email = string.IsNullOrWhiteSpace(update.Email) ? null : update.Email.Trim();
         if (email is not null && !MailSender.IsAddress(email))
             return Invalid("email", "invalidEmail");
+        var quiet = update.QuietTimes ?? [];
+        if (quiet.Count > QuietTime.MaxCount || quiet.Any(q => q is not { IsValid: true }))
+            return Invalid("quietTimes", "invalidQuietTimes");
 
         // Direkt statt über den UserManager: Die Adresse dient nur für Mails, nicht zur Anmeldung, und soll niemanden abmelden
         user.Email = email;
         user.MailEnabled = update.Enabled;
+        user.MailQuietTimes = QuietTime.Serialize(quiet);
         // Nur sichtbare Kameras ändern; Abwahlen gerade gesperrter Kameras bleiben für später erhalten
         var rights = await access.ForAsync(principal);
         var visible = (await db.Cameras.Select(c => c.Id).ToListAsync()).Where(rights.CanSee).ToHashSet();
@@ -98,7 +104,7 @@ internal static class MailEndpoints
     {
         var s = await SettingsAsync(db);
         return new MailServerDto(s.MailEnabled, s.SmtpHost, s.SmtpPort, s.SmtpSecurity, s.SmtpUsername, s.SmtpProtectedPassword is not null,
-            s.MailFrom, s.MailLockMinutes, s.MailDrawBoxes, s.MailBcc);
+            s.MailFrom, s.MailLockMinutes, s.MailPhotoDelaySeconds, s.MailDrawBoxes, s.MailBcc);
     }
 
     private static async Task<IResult> SaveServer(MailServerUpdate update, LittleSisterDbContext db, SmtpPasswordProtector passwords)
@@ -145,13 +151,16 @@ internal static class MailEndpoints
             return Invalid("port", "outOfRange");
         if (update.LockMinutes is < 0 or > 1440)
             return Invalid("lockMinutes", "outOfRange");
+        if (update.PhotoDelaySeconds is < 0 or > SystemSettings.MaxMailPhotoDelaySeconds)
+            return Invalid("photoDelaySeconds", "outOfRange");
         if (security is null)
             return Invalid("security", "unknown");
         if (username?.Length > 200)
             return Invalid("username", "outOfRange");
 
         (s.MailEnabled, s.SmtpHost, s.SmtpPort, s.SmtpSecurity) = (update.Enabled, host, update.Port, security);
-        (s.MailFrom, s.MailLockMinutes, s.MailDrawBoxes, s.MailBcc) = (from, update.LockMinutes, update.DrawBoxes, update.Bcc);
+        (s.MailFrom, s.MailLockMinutes, s.MailPhotoDelaySeconds) = (from, update.LockMinutes, update.PhotoDelaySeconds);
+        (s.MailDrawBoxes, s.MailBcc) = (update.DrawBoxes, update.Bcc);
         // Ohne Benutzername meldet sich niemand an, dann braucht es auch kein Passwort mehr
         if (username is null)
             s.SmtpProtectedPassword = null;

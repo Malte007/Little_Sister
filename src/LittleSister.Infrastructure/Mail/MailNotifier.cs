@@ -74,8 +74,10 @@ public sealed class MailNotifier(
         var hidden = await access.HiddenForAsync(id, ct);
         var users = await db.Users.AsNoTracking()
             .Where(u => u.MailAllowed && u.MailEnabled && u.Email != null && !db.UserMutedCameras.Any(m => m.UserId == u.Id && m.CameraId == id))
-            .Select(u => new { u.Id, u.Email }).ToListAsync(ct);
-        var recipients = users.Where(u => !hidden.Contains(u.Id)).Select(u => u.Email!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            .Select(u => new { u.Id, u.Email, u.MailQuietTimes }).ToListAsync(ct);
+        var local = LocalTime(start, settings).DateTime;
+        var recipients = users.Where(u => !hidden.Contains(u.Id) && !QuietTime.Parse(u.MailQuietTimes).Any(q => q.Covers(local)))
+            .Select(u => u.Email!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (recipients.Count == 0)
             return null;
 
@@ -83,13 +85,25 @@ public sealed class MailNotifier(
         return (settings, server, recipients);
     }
 
+    /// <summary>Beginn der Aufnahme in der Zeitzone der Installation.</summary>
+    private static DateTimeOffset LocalTime(Start start, SystemSettings settings) =>
+        TimeZoneInfo.ConvertTime(start.At, TimeZoneInfo.TryFindSystemTimeZoneById(settings.TimeZoneId, out var zone) ? zone : TimeZoneInfo.Utc);
+
     private async Task QueueAsync(Start start, SystemSettings settings, MailServer server, List<string> recipients, CancellationToken ct)
     {
         try
         {
-            var photo = await photos.CreateAsync(start.Camera, start.Match, settings.MailDrawBoxes, ct);
-            var zone = TimeZoneInfo.TryFindSystemTimeZoneById(settings.TimeZoneId, out var z) ? z : TimeZoneInfo.Utc;
-            var local = TimeZoneInfo.ConvertTime(start.At, zone);
+            var picture = start.Match;
+            if (settings.MailPhotoDelaySeconds > 0)
+            {
+                // Immer zum eingestellten Zeitpunkt, auch wenn die Aufnahme dann schon zu Ende ist
+                var wait = start.At + TimeSpan.FromSeconds(settings.MailPhotoDelaySeconds) - time.GetUtcNow();
+                if (wait > TimeSpan.Zero)
+                    await Task.Delay(wait, time, ct);
+                picture = matches.Latest(start.Camera.Id, time.GetUtcNow());
+            }
+            var photo = await photos.CreateAsync(start.Camera, picture, settings.MailDrawBoxes, ct);
+            var local = LocalTime(start, settings);
             var text = MailText.Recording(settings.Language, start.Camera.Name, local, start.Match, photo is not null);
             outbox.Writer.TryWrite(new Outgoing(start.Camera.Name, server, text, photo, $"{local:yyyy-MM-dd_HH-mm-ss}.jpg", recipients, settings.MailBcc));
         }

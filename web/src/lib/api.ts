@@ -118,6 +118,14 @@ export interface MyMails {
 	enabled: boolean;
 	email: string | null;
 	mutedCameras: string[];
+	quietTimes: QuietTime[];
+}
+
+/** Ruhezeit: Tage 0 = Montag … 6 = Sonntag, Uhrzeiten als HH:mm; Ende vor Beginn = am nächsten Tag */
+export interface QuietTime {
+	days: number[];
+	from: string;
+	to: string;
 }
 
 /** Mailserver und Versand (Admin); das Passwort liefert der Server nie aus */
@@ -130,6 +138,7 @@ export interface MailServer {
 	hasPassword: boolean;
 	from: string | null;
 	lockMinutes: number;
+	photoDelaySeconds: number;
 	drawBoxes: boolean;
 	bcc: boolean;
 }

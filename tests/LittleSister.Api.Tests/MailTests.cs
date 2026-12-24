@@ -19,8 +19,8 @@ public class MailTests
     private const string Secret = "smtp-geheim-789";
 
     private static object Server(int port, bool enabled = true, string? password = null, string? username = null, int lockMinutes = 0, bool bcc = true,
-        string security = "None", bool drawBoxes = false) =>
-        new { enabled, host = "127.0.0.1", port, security, username, password, from = "kamera@example.com", lockMinutes, drawBoxes, bcc };
+        string security = "None", bool drawBoxes = false, int photoDelaySeconds = 0) =>
+        new { enabled, host = "127.0.0.1", port, security, username, password, from = "kamera@example.com", lockMinutes, photoDelaySeconds, drawBoxes, bcc };
 
     private static async Task SaveServerAsync(HttpClient admin, object settings) =>
         (await admin.PutAsJsonAsync("/api/mail", settings)).EnsureSuccessStatusCode();
@@ -277,5 +277,62 @@ public class MailTests
         await photo.Content!.DecodeToAsync(jpeg);
         Assert.True(jpeg.ToArray() is [0xFF, 0xD8, ..]);
         Assert.Contains($"cid:{photo.ContentId}", message.HtmlBody);
+    }
+
+    [Fact]
+    public async Task Verzoegerung_FotoUndMailErstNachDerEingestelltenZeit()
+    {
+        using var smtp = new FakeSmtpServer();
+        using var factory = new LittleSisterFactory();
+        factory.Settings["LittleSister:Recording:FfmpegPath"] = "ffmpeg";
+        var admin = await factory.CreateAdminClientAsync();
+        var hof = await AddCameraAsync(factory, admin, "Einfahrt");
+        foreach (var invalid in new[] { -1, 61 })
+            Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/mail", Server(smtp.Port, photoDelaySeconds: invalid))).StatusCode);
+        await SaveServerAsync(admin, Server(smtp.Port, photoDelaySeconds: 3));
+        await SaveMineAsync(admin, "malte@example.com");
+
+        // Auslöser: kleines Bild; beim Foto prüft die KI schon ein anderes, größeres
+        var matches = factory.Services.GetRequiredService<AiMatches>();
+        var now = DateTimeOffset.UtcNow;
+        matches.Set(hof.Id, new AiMatch(new RgbFrame(64, 64, new byte[64 * 64 * 3]), [new("person", 0.87f, 0, 0, 1, 1, true)], now));
+        factory.Services.GetRequiredService<MailNotifier>().RecordingStarted(hof, now);
+        await Task.Delay(2000);
+        Assert.Empty(smtp.Mails);
+        matches.SetLatest(hof.Id, new AiMatch(new RgbFrame(128, 72, new byte[128 * 72 * 3]), [], DateTimeOffset.UtcNow));
+
+        var message = Assert.Single(await smtp.WaitAsync(1)).Message;
+        Assert.True(DateTimeOffset.UtcNow - now >= TimeSpan.FromSeconds(3));
+        Assert.Equal("Person erkannt – Einfahrt", message.Subject); // Text nennt weiter den Auslöser
+        using var jpeg = new MemoryStream();
+        await Assert.Single(message.BodyParts.OfType<MimeKit.MimePart>(), p => p.ContentType.IsMimeType("image", "jpeg")).Content!.DecodeToAsync(jpeg);
+        // Bildgröße im JPEG-Kopf (SOF0): Höhe 72, Breite 128
+        Assert.True(jpeg.ToArray().AsSpan().IndexOf(new byte[] { 0xFF, 0xC0, 0, 17, 8, 0, 72, 0, 128 }) > 0);
+    }
+
+    [Fact]
+    public async Task Ruhezeit_GiltJeBenutzerInOrtszeit()
+    {
+        using var smtp = new FakeSmtpServer();
+        using var factory = new LittleSisterFactory();
+        var admin = await factory.CreateAdminClientAsync();
+        var hof = await AddCameraAsync(factory, admin, "Hof");
+        await SaveServerAsync(admin, Server(smtp.Port));
+        await SaveMineAsync(admin, "malte@example.com");
+        var anna = await factory.CreateUserClientAsync(admin, "anna", "Viewer");
+        Task<HttpResponseMessage> Quiet(params object[] quietTimes) =>
+            anna.PutAsJsonAsync("/api/notifications", new { enabled = true, email = "anna@example.com", quietTimes });
+        Assert.Equal(HttpStatusCode.BadRequest, (await Quiet(new { days = Array.Empty<int>(), from = "22:00", to = "06:00" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Quiet([null!])).StatusCode);
+        (await Quiet(new { days = new[] { 3 }, from = "22:00", to = "06:00" })).EnsureSuccessStatusCode();
+        var stored = (await anna.GetFromJsonAsync<JsonElement>("/api/notifications")).GetProperty("quietTimes")[0];
+        Assert.Equal(("22:00", 3), (stored.GetProperty("from").GetString(), stored.GetProperty("days")[0].GetInt32()));
+
+        // Donnerstag, 24.12.2026: 21:30 UTC ist 22:30 Uhr in Berlin, also Ruhe für Anna; 20:30 UTC noch nicht
+        var notifier = factory.Services.GetRequiredService<MailNotifier>();
+        notifier.RecordingStarted(hof, new DateTimeOffset(2026, 12, 24, 20, 30, 0, TimeSpan.Zero));
+        Assert.Equal(2, Assert.Single(await smtp.WaitAsync(1)).Recipients.Length);
+        notifier.RecordingStarted(hof, new DateTimeOffset(2026, 12, 24, 21, 30, 0, TimeSpan.Zero));
+        Assert.Equal(["malte@example.com"], (await smtp.WaitAsync(2))[1].Recipients);
     }
 }

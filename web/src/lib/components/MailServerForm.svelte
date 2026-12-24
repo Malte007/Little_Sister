@@ -16,6 +16,7 @@
 			from: server.from ?? '',
 			port: String(server.port),
 			lockMinutes: String(server.lockMinutes),
+			photoDelaySeconds: String(server.photoDelaySeconds),
 			password: ''
 		}))
 	);
@@ -34,7 +35,9 @@
 			hasPassword: undefined,
 			// Leeres Zahlenfeld: 0 ist beim Port ungültig und wird dort gemeldet
 			port: Math.trunc(Number(form.port)),
-			lockMinutes: form.lockMinutes === '' ? -1 : Math.trunc(Number(form.lockMinutes))
+			lockMinutes: form.lockMinutes === '' ? -1 : Math.trunc(Number(form.lockMinutes)),
+			photoDelaySeconds:
+				form.photoDelaySeconds === '' ? -1 : Math.trunc(Number(form.photoDelaySeconds))
 		};
 		try {
 			if (test) {
@@ -126,13 +129,20 @@
 
 	<div class="card">
 		<h2>{t('mail.delivery')}</h2>
-		<div class="lock">
+		<div class="numbers">
 			<Field
 				label={t('mail.lock')}
 				bind:value={form.lockMinutes}
 				inputmode="numeric"
 				hint={t('mail.lockHint')}
 				error={errors.lockMinutes}
+			/>
+			<Field
+				label={t('mail.photoDelay')}
+				bind:value={form.photoDelaySeconds}
+				inputmode="numeric"
+				hint={t('mail.photoDelayHint')}
+				error={errors.photoDelaySeconds}
 			/>
 		</div>
 		<label class="switch">
@@ -181,7 +191,7 @@
 	.field {
 		margin-bottom: 1.1rem;
 	}
-	.lock :global(input) {
+	.numbers :global(input) {
 		max-width: 9rem;
 	}
 	.switch {
