@@ -605,6 +605,8 @@
 		"delivery": "Delivery",
 		"lock": "Pause per camera (minutes)",
 		"lockHint": "After an email, no further one is sent for the same camera during this time.",
+		"photoDelay": "Photo after (seconds)",
+		"photoDelayHint": "The email is sent right after the photo.",
 		"boxes": "Draw AI boxes into the photo",
 		"boxesHint": "Only for cameras with AI detection.",
 		"bcc": "One email for everyone (BCC)",

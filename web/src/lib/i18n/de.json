@@ -605,6 +605,8 @@
 		"delivery": "Versand",
 		"lock": "Sperrzeit je Kamera (Minuten)",
 		"lockHint": "So lange kommt nach einer Mail keine weitere von derselben Kamera.",
+		"photoDelay": "Foto nach (Sekunden)",
+		"photoDelayHint": "Die Mail wird direkt nach dem Foto verschickt.",
 		"boxes": "KI-Rahmen ins Foto zeichnen",
 		"boxesHint": "Nur bei Kameras mit KI-Erkennung.",
 		"bcc": "Eine Mail an alle (BCC)",

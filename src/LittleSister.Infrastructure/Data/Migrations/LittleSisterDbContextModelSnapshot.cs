@@ -364,6 +364,9 @@ namespace LittleSister.Infrastructure.Data.Migrations
                     b.Property<int>("MailLockMinutes")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("MailPhotoDelaySeconds")
+                        .HasColumnType("INTEGER");
+
                     b.Property<double>("MinFreeGb")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("REAL")

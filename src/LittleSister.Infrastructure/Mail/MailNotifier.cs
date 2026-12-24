@@ -4,6 +4,7 @@ using LittleSister.Core.Cameras;
 using LittleSister.Core.Settings;
 using LittleSister.Infrastructure.Ai;
 using LittleSister.Infrastructure.Data;
+using LittleSister.Infrastructure.Events;
 using LittleSister.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,7 +18,7 @@ namespace LittleSister.Infrastructure.Mail;
 /// Erkennung und Aufnahme legen nur einen Eintrag ab und warten nie auf Foto oder Mailserver.
 /// </summary>
 public sealed class MailNotifier(
-    IServiceScopeFactory scopes, CameraAccess access, AiMatches matches, MailPhoto photos, MailSender sender,
+    IServiceScopeFactory scopes, CameraAccess access, AiMatches matches, MotionSignals signals, MailPhoto photos, MailSender sender,
     TimeProvider time, ILogger<MailNotifier> logger) : BackgroundService
 {
     /// <summary>Wartezeiten vor einem neuen Versuch, wenn der Mailserver gerade nicht erreichbar ist.</summary>
@@ -87,7 +88,13 @@ public sealed class MailNotifier(
     {
         try
         {
-            var photo = await photos.CreateAsync(start.Camera, start.Match, settings.MailDrawBoxes, ct);
+            var picture = start.Match;
+            if (settings.MailPhotoDelaySeconds > 0)
+            {
+                await WaitForPhotoAsync(start, TimeSpan.FromSeconds(settings.MailPhotoDelaySeconds), ct);
+                picture = matches.Latest(start.Camera.Id, time.GetUtcNow());
+            }
+            var photo = await photos.CreateAsync(start.Camera, picture, settings.MailDrawBoxes, ct);
             var zone = TimeZoneInfo.TryFindSystemTimeZoneById(settings.TimeZoneId, out var z) ? z : TimeZoneInfo.Utc;
             var local = TimeZoneInfo.ConvertTime(start.At, zone);
             var text = MailText.Recording(settings.Language, start.Camera.Name, local, start.Match, photo is not null);
@@ -97,6 +104,25 @@ public sealed class MailNotifier(
         catch (Exception ex)
         {
             logger.LogError(ex, "Mail für {Camera} nicht vorbereitet", start.Camera.Name);
+        }
+    }
+
+    /// <summary>Wartet bis zum eingestellten Zeitpunkt; endet die Aufnahme (Bewegung plus Nachlauf) früher, nur bis dahin.</summary>
+    private async Task WaitForPhotoAsync(Start start, TimeSpan delay, CancellationToken ct)
+    {
+        var postRoll = TimeSpan.FromSeconds(start.Camera.PostRollSeconds);
+        while (true)
+        {
+            var now = time.GetUtcNow();
+            var (motion, changed) = signals.Snapshot(start.Camera.Id);
+            var until = start.At + delay;
+            if (!motion.Active && (motion.EndUtc ?? now) + postRoll is var end && end < until)
+                until = end;
+            if (now >= until)
+                return;
+            // Beginnt oder endet eine Bewegung, verschiebt sich das Ende der Aufnahme
+            await Task.WhenAny(changed, Task.Delay(until - now, time, ct));
+            ct.ThrowIfCancellationRequested();
         }
     }
 

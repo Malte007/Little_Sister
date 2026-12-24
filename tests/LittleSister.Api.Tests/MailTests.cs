@@ -19,8 +19,8 @@ public class MailTests
     private const string Secret = "smtp-geheim-789";
 
     private static object Server(int port, bool enabled = true, string? password = null, string? username = null, int lockMinutes = 0, bool bcc = true,
-        string security = "None", bool drawBoxes = false) =>
-        new { enabled, host = "127.0.0.1", port, security, username, password, from = "kamera@example.com", lockMinutes, drawBoxes, bcc };
+        string security = "None", bool drawBoxes = false, int photoDelaySeconds = 0) =>
+        new { enabled, host = "127.0.0.1", port, security, username, password, from = "kamera@example.com", lockMinutes, photoDelaySeconds, drawBoxes, bcc };
 
     private static async Task SaveServerAsync(HttpClient admin, object settings) =>
         (await admin.PutAsJsonAsync("/api/mail", settings)).EnsureSuccessStatusCode();
@@ -277,5 +277,59 @@ public class MailTests
         await photo.Content!.DecodeToAsync(jpeg);
         Assert.True(jpeg.ToArray() is [0xFF, 0xD8, ..]);
         Assert.Contains($"cid:{photo.ContentId}", message.HtmlBody);
+    }
+
+    [Fact]
+    public async Task Verzoegerung_FotoUndMailErstNachDerEingestelltenZeit()
+    {
+        using var smtp = new FakeSmtpServer();
+        using var factory = new LittleSisterFactory();
+        factory.Settings["LittleSister:Recording:FfmpegPath"] = "ffmpeg";
+        var admin = await factory.CreateAdminClientAsync();
+        var hof = await AddCameraAsync(factory, admin, "Einfahrt");
+        foreach (var invalid in new[] { -1, 61 })
+            Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/mail", Server(smtp.Port, photoDelaySeconds: invalid))).StatusCode);
+        await SaveServerAsync(admin, Server(smtp.Port, photoDelaySeconds: 3));
+        await SaveMineAsync(admin, "malte@example.com");
+
+        // Auslöser: kleines Bild; beim Foto prüft die KI schon ein anderes, größeres
+        var matches = factory.Services.GetRequiredService<AiMatches>();
+        var now = DateTimeOffset.UtcNow;
+        matches.Set(hof.Id, new AiMatch(new RgbFrame(64, 64, new byte[64 * 64 * 3]), [new("person", 0.87f, 0, 0, 1, 1, true)], now));
+        factory.Services.GetRequiredService<MotionSignals>().Set(hof.Id, true, now);
+        factory.Services.GetRequiredService<MailNotifier>().RecordingStarted(hof, now);
+        await Task.Delay(2000);
+        Assert.Empty(smtp.Mails);
+        matches.SetLatest(hof.Id, new AiMatch(new RgbFrame(128, 72, new byte[128 * 72 * 3]), [], DateTimeOffset.UtcNow));
+
+        var message = Assert.Single(await smtp.WaitAsync(1)).Message;
+        Assert.True(DateTimeOffset.UtcNow - now >= TimeSpan.FromSeconds(3));
+        Assert.Equal("Person erkannt – Einfahrt", message.Subject); // Text nennt weiter den Auslöser
+        using var jpeg = new MemoryStream();
+        await Assert.Single(message.BodyParts.OfType<MimeKit.MimePart>(), p => p.ContentType.IsMimeType("image", "jpeg")).Content!.DecodeToAsync(jpeg);
+        // Bildgröße im JPEG-Kopf (SOF0): Höhe 72, Breite 128
+        Assert.True(jpeg.ToArray().AsSpan().IndexOf(new byte[] { 0xFF, 0xC0, 0, 17, 8, 0, 72, 0, 128 }) > 0);
+    }
+
+    [Fact]
+    public async Task Verzoegerung_EndetSpaetestensMitDerAufnahme()
+    {
+        using var smtp = new FakeSmtpServer();
+        using var factory = new LittleSisterFactory();
+        var admin = await factory.CreateAdminClientAsync();
+        var hof = await AddCameraAsync(factory, admin, "Hof");
+        hof.PostRollSeconds = 2;
+        await SaveServerAsync(admin, Server(smtp.Port, photoDelaySeconds: 60));
+        await SaveMineAsync(admin, "malte@example.com");
+
+        var signals = factory.Services.GetRequiredService<MotionSignals>();
+        var now = DateTimeOffset.UtcNow;
+        signals.Set(hof.Id, true, now);
+        factory.Services.GetRequiredService<MailNotifier>().RecordingStarted(hof, now);
+        await Task.Delay(500);
+        var end = DateTimeOffset.UtcNow;
+        signals.Set(hof.Id, false, end);
+        Assert.Single(await smtp.WaitAsync(1));
+        Assert.True(DateTimeOffset.UtcNow - end >= TimeSpan.FromSeconds(2)); // Nachlauf gehört zur Aufnahme
     }
 }

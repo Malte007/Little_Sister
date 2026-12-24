@@ -130,6 +130,7 @@ export interface MailServer {
 	hasPassword: boolean;
 	from: string | null;
 	lockMinutes: number;
+	photoDelaySeconds: number;
 	drawBoxes: boolean;
 	bcc: boolean;
 }

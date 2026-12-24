@@ -280,6 +280,13 @@ Nach einer Mail macht Little Sister für diese Kamera eine Pause, ab Werk 5 Minu
 </details>
 
 <details>
+<summary>Auf dem Foto in der Mail ist noch kaum etwas zu sehen. Was hilft?</summary>
+
+Das Foto entsteht normalerweise sofort, wenn die Aufnahme beginnt. Ein Administrator kann unter **Mailserver und Versand** bei **Foto nach (Sekunden)** einstellen, wie lange Little Sister damit wartet (höchstens 60 Sekunden). Die Mail kommt entsprechend später. Ist die Aufnahme vorher zu Ende, entsteht das Foto an ihrem Ende. Bei Kameras ohne KI-Erkennung kann es einige Sekunden später werden, weil Little Sister dort auf das nächste vollständige Bild der Kamera wartet.
+
+</details>
+
+<details>
 <summary>Der Mailserver lehnt mein Passwort ab. Was hilft?</summary>
 
 Viele Anbieter erlauben fremden Programmen nicht das normale Passwort. Lege dann in deinem Mailkonto ein eigenes **App-Passwort** an und trage es in Little Sister ein. Manchmal muss der Versand über SMTP dort auch erst eingeschaltet werden.

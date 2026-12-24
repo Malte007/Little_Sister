@@ -69,6 +69,12 @@ public sealed class SystemSettings
     /// <summary>So viele Minuten kommt nach einer Mail keine weitere von derselben Kamera.</summary>
     public int MailLockMinutes { get; set; } = 5;
 
+    /// <summary>Größte einstellbare Verzögerung für <see cref="MailPhotoDelaySeconds"/>.</summary>
+    public const int MaxMailPhotoDelaySeconds = 60;
+
+    /// <summary>So viele Sekunden nach Beginn der Aufnahme entsteht das Foto (und damit die Mail); endet die Aufnahme früher, dann an ihrem Ende.</summary>
+    public int MailPhotoDelaySeconds { get; set; }
+
     /// <summary>KI-Rahmen ins Foto der Mail zeichnen.</summary>
     public bool MailDrawBoxes { get; set; }
 

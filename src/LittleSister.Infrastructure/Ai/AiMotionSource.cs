@@ -192,7 +192,10 @@ public sealed class AiMotionSource(
                         owner.Live.Publish(camera.Id, checkedFrame);
                     // Für die Wiedergabe nur speichern, wenn gerade aufgenommen werden kann (Bewegung oder Objekt), nicht fürs Live-Bild allein
                     if (relevant)
+                    {
                         owner.Recorder.Add(camera.Id, checkedFrame);
+                        owner.Matches.SetLatest(camera.Id, new AiMatch(frame, checkedFrame.Boxes, at));
+                    }
                 }
                 if (MotionWindow && trigger.FirstMatch(detections) is { } match)
                 {
