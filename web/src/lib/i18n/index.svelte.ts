@@ -8,18 +8,23 @@ export const languages = Object.keys(dictionaries);
 const fallback = 'de';
 const storageKey = 'littlesister.language';
 
-/** Gewählte Sprache des Browsers merken (pro Gerät), sonst Browsersprache. */
-function initialLanguage(): string {
+/** In diesem Browser gewählte Sprache, sonst undefined. */
+function storedLanguage(): string | undefined {
 	try {
 		const stored = localStorage.getItem(storageKey);
 		if (stored && languages.includes(stored)) return stored;
 	} catch {
 		// localStorage kann gesperrt sein (privater Modus)
 	}
-	return matchLanguage(globalThis.navigator?.language, languages, fallback);
 }
 
-const state = $state({ language: initialLanguage(), chosen: false });
+// Eine gespeicherte Wahl gilt auch nach dem Neuladen, die Sprache der Installation ersetzt nur die Browsersprache
+const stored = storedLanguage();
+const state = $state({
+	language: stored ?? matchLanguage(globalThis.navigator?.language, languages, fallback),
+	chosen: stored !== undefined
+});
+if (globalThis.document) document.documentElement.lang = state.language;
 
 export const i18n = {
 	get language() {
