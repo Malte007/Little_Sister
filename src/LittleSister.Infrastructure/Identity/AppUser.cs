@@ -15,4 +15,7 @@ public sealed class AppUser : IdentityUser<Guid>
 
     /// <summary>Ruhezeiten als JSON, siehe <see cref="Core.Settings.QuietTime"/>; null = keine.</summary>
     public string? MailQuietTimes { get; set; }
+
+    /// <summary>Sprache der Mails; null = Sprache aus der Einrichtung.</summary>
+    public string? MailLanguage { get; set; }
 }

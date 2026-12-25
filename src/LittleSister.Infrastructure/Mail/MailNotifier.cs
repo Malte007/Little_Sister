@@ -25,6 +25,7 @@ public sealed class MailNotifier(
     private static readonly TimeSpan[] Retries = [TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(60)];
 
     private sealed record Start(Camera Camera, DateTimeOffset At, AiMatch? Match);
+    private sealed record Recipient(string Email, string Language);
     private sealed record Outgoing(string About, MailServer Server, MailText Text, byte[]? Photo, string PhotoName, List<string> Recipients, bool Bcc);
 
     // Begrenzt: Hängt der Mailserver, fallen die ältesten Mails weg statt den Speicher zu füllen
@@ -37,25 +38,31 @@ public sealed class MailNotifier(
 
     /// <summary>
     /// Meldung zum System an alle Admins, die Mails erhalten; gilt auch in Ruhezeiten.
-    /// <paramref name="text"/> bekommt die Umrechnung in die Zeitzone der Installation.
+    /// <paramref name="text"/> bekommt die Sprache der Empfänger und die Umrechnung in die Zeitzone der Installation.
     /// </summary>
     /// <returns>false, wenn der Versand aus ist oder kein Admin eine Adresse hat.</returns>
-    public async Task<bool> SystemAsync(Func<Func<DateTimeOffset, DateTimeOffset>, MailText> text, CancellationToken ct)
+    public async Task<bool> SystemAsync(Func<string, Func<DateTimeOffset, DateTimeOffset>, MailText> text, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LittleSisterDbContext>();
         var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId, ct);
         if (settings is not { MailEnabled: true } || sender.ServerFrom(settings) is not { } server)
             return false;
-        var addresses = await db.Users.AsNoTracking()
+        var admins = await db.Users.AsNoTracking()
             .Where(u => u.MailAllowed && u.MailEnabled && u.Email != null
                 && db.UserRoles.Any(ur => ur.UserId == u.Id && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == Roles.Admin)))
-            .Select(u => u.Email!).ToListAsync(ct);
-        if (addresses.Count == 0)
-            return false;
-        var mail = text(at => LocalTime(at, settings));
-        return outbox.Writer.TryWrite(new Outgoing(mail.Subject, server, mail, null, "", [.. addresses.Distinct(StringComparer.OrdinalIgnoreCase)], settings.MailBcc));
+            .Select(u => new Recipient(u.Email!, u.MailLanguage ?? settings.Language)).ToListAsync(ct);
+        foreach (var (language, emails) in ByLanguage(admins))
+        {
+            var mail = text(language, at => LocalTime(at, settings));
+            outbox.Writer.TryWrite(new Outgoing(mail.Subject, server, mail, null, "", emails, settings.MailBcc));
+        }
+        return admins.Count > 0;
     }
+
+    /// <summary>Jede Adresse nur einmal, zusammengefasst nach Sprache: So bleibt es bei einer Mail je Sprache.</summary>
+    private static IEnumerable<(string Language, List<string> Emails)> ByLanguage(IEnumerable<Recipient> recipients) =>
+        recipients.DistinctBy(r => r.Email, StringComparer.OrdinalIgnoreCase).GroupBy(r => r.Language).Select(g => (g.Key, g.Select(r => r.Email).ToList()));
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
         Task.WhenAll(PrepareLoopAsync(stoppingToken), SendLoopAsync(stoppingToken));
@@ -82,7 +89,7 @@ public sealed class MailNotifier(
     }
 
     /// <summary>Prüft Einstellungen, Empfänger und Sperrzeit; null = keine Mail.</summary>
-    private async Task<(SystemSettings Settings, MailServer Server, List<string> Recipients)?> RecipientsAsync(Start start, CancellationToken ct)
+    private async Task<(SystemSettings Settings, MailServer Server, List<Recipient> Recipients)?> RecipientsAsync(Start start, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LittleSisterDbContext>();
@@ -97,10 +104,10 @@ public sealed class MailNotifier(
         var hidden = await access.HiddenForAsync(id, ct);
         var users = await db.Users.AsNoTracking()
             .Where(u => u.MailAllowed && u.MailEnabled && u.Email != null && !db.UserMutedCameras.Any(m => m.UserId == u.Id && m.CameraId == id))
-            .Select(u => new { u.Id, u.Email, u.MailQuietTimes }).ToListAsync(ct);
+            .Select(u => new { u.Id, u.Email, u.MailQuietTimes, u.MailLanguage }).ToListAsync(ct);
         var local = LocalTime(start.At, settings).DateTime;
         var recipients = users.Where(u => !hidden.Contains(u.Id) && !QuietTime.Parse(u.MailQuietTimes).Any(q => q.Covers(local)))
-            .Select(u => u.Email!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            .Select(u => new Recipient(u.Email!, u.MailLanguage ?? settings.Language)).ToList();
         if (recipients.Count == 0)
             return null;
 
@@ -112,7 +119,7 @@ public sealed class MailNotifier(
     private static DateTimeOffset LocalTime(DateTimeOffset at, SystemSettings settings) =>
         TimeZoneInfo.ConvertTime(at, TimeZoneInfo.TryFindSystemTimeZoneById(settings.TimeZoneId, out var zone) ? zone : TimeZoneInfo.Utc);
 
-    private async Task QueueAsync(Start start, SystemSettings settings, MailServer server, List<string> recipients, CancellationToken ct)
+    private async Task QueueAsync(Start start, SystemSettings settings, MailServer server, List<Recipient> recipients, CancellationToken ct)
     {
         try
         {
@@ -127,8 +134,11 @@ public sealed class MailNotifier(
             }
             var photo = await photos.CreateAsync(start.Camera, picture, settings.MailDrawBoxes, ct);
             var local = LocalTime(start.At, settings);
-            var text = MailText.Recording(settings.Language, start.Camera.Name, local, start.Match, photo is not null);
-            outbox.Writer.TryWrite(new Outgoing(start.Camera.Name, server, text, photo, $"{local:yyyy-MM-dd_HH-mm-ss}.jpg", recipients, settings.MailBcc));
+            foreach (var (language, emails) in ByLanguage(recipients))
+            {
+                var text = MailText.Recording(language, start.Camera.Name, local, start.Match, photo is not null);
+                outbox.Writer.TryWrite(new Outgoing(start.Camera.Name, server, text, photo, $"{local:yyyy-MM-dd_HH-mm-ss}.jpg", emails, settings.MailBcc));
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex)

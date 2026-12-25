@@ -6,6 +6,7 @@
 	import { t, tError } from '#lib/i18n/index.svelte.js';
 	import Field from './Field.svelte';
 	import QuietTimes from './QuietTimes.svelte';
+	import Segments from './Segments.svelte';
 	import Switch from './Switch.svelte';
 
 	let { mine, cameras, isAdmin }: { mine: MyMails; cameras: Camera[]; isAdmin: boolean } = $props();
@@ -14,6 +15,7 @@
 	let email = $state(untrack(() => mine.email ?? ''));
 	let muted = $state(untrack(() => [...mine.mutedCameras]));
 	let quietTimes = $state(untrack(() => mine.quietTimes));
+	let language = $state(untrack(() => mine.language));
 	let busy = $state(false);
 	let message = $state('');
 	let error = $state('');
@@ -44,7 +46,7 @@
 			}
 			await api('/api/notifications', {
 				method: 'PUT',
-				body: { enabled, email, mutedCameras: muted, quietTimes }
+				body: { enabled, email, mutedCameras: muted, quietTimes, language }
 			});
 			if (test) {
 				const result = await api<{ email: string }>('/api/notifications/test', { method: 'POST' });
@@ -85,6 +87,17 @@
 				bind:value={email}
 				placeholder={t('mail.addressPlaceholder')}
 				error={emailError}
+			/>
+		</div>
+		<div class="part">
+			<h2>{t('mail.language')}</h2>
+			<Segments
+				label={t('mail.language')}
+				bind:value={() => language, (value) => ((language = value), (message = ''))}
+				options={[
+					{ value: 'de', label: 'Deutsch' },
+					{ value: 'en', label: 'English' }
+				]}
 			/>
 		</div>
 		{#if cameras.length > 0}

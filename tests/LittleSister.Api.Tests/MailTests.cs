@@ -175,6 +175,40 @@ public class MailTests
         Assert.Contains(single, m => m.Recipients[0] == "abgewaehlt@example.com");
     }
 
+    [Fact]
+    public async Task Sprache_WaehltJederBenutzerSelbst_EineMailJeSprache()
+    {
+        using var smtp = new FakeSmtpServer();
+        using var factory = new LittleSisterFactory();
+        var admin = await factory.CreateAdminClientAsync();
+        var hof = await AddCameraAsync(factory, admin, "Hof");
+        await SaveServerAsync(admin, Server(smtp.Port));
+        await SaveMineAsync(admin, "malte@example.com");
+        async Task<string?> LanguageAsync(HttpClient client) =>
+            (await client.GetFromJsonAsync<JsonElement>("/api/notifications")).GetProperty("language").GetString();
+        foreach (var (name, language) in new[] { ("john", "en"), ("mary", "en"), ("anna", null) })
+        {
+            var client = await factory.CreateUserClientAsync(admin, name, "Viewer");
+            (await client.PutAsJsonAsync("/api/notifications", new { enabled = true, email = $"{name}@example.com", language })).EnsureSuccessStatusCode();
+            // Ohne eigene Wahl gilt die Sprache aus der Einrichtung
+            Assert.Equal(language ?? "de", await LanguageAsync(client));
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/notifications", new { enabled = true, language = "fr" })).StatusCode);
+
+        var notifier = factory.Services.GetRequiredService<MailNotifier>();
+        notifier.RecordingStarted(hof, DateTimeOffset.UtcNow);
+        var mails = (await smtp.WaitAsync(2)).ToDictionary(m => m.Message.Subject!, m => m.Recipients.Order());
+        Assert.Equal(["anna@example.com", "malte@example.com"], mails["Bewegung erkannt – Hof"]);
+        Assert.Equal(["john@example.com", "mary@example.com"], mails["Motion detected – Hof"]);
+
+        // Auch Testmail und Systemmeldung
+        (await admin.PutAsJsonAsync("/api/notifications", new { enabled = true, email = "malte@example.com", language = "en" })).EnsureSuccessStatusCode();
+        (await admin.PostAsync("/api/notifications/test", null)).EnsureSuccessStatusCode();
+        Assert.Equal(MailText.Test("en").Subject, (await smtp.WaitAsync(3))[2].Message.Subject);
+        await notifier.SystemAsync((language, _) => MailText.Test(language), default);
+        Assert.Equal(MailText.Test("en").Subject, (await smtp.WaitAsync(4))[3].Message.Subject);
+    }
+
     /// <summary>Meldet sofort eine Bewegung und bleibt dann ruhig.</summary>
     private sealed class OneMotion : IMotionSource
     {
