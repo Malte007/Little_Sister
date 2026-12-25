@@ -119,6 +119,8 @@ export interface MyMails {
 	email: string | null;
 	mutedCameras: string[];
 	quietTimes: QuietTime[];
+	/** Sprache der Mails */
+	language: string;
 }
 
 /** Ruhezeit: Tage 0 = Montag … 6 = Sonntag, Uhrzeiten als HH:mm; Ende vor Beginn = am nächsten Tag */

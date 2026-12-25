@@ -605,6 +605,7 @@
 		"receiveHint": "Mit Foto, Kamera, Uhrzeit und dem, was erkannt wurde.",
 		"address": "E-Mail-Adresse",
 		"addressPlaceholder": "name@example.com",
+		"language": "Sprache der Mails",
 		"cameras": "Für diese Kameras",
 		"quiet": "Ruhezeiten",
 		"quietHint": "In dieser Zeit bekommst du keine Mails.",

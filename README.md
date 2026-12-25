@@ -270,7 +270,7 @@ Little Sister schickt auf Wunsch eine Mail, sobald eine Aufnahme beginnt, zum Be
 
 **Einrichten (Administrator):** Unter **Einstellungen → Benachrichtigung → Mailserver und Versand** die Zugangsdaten eines Mailkontos eintragen, **Mails verschicken** einschalten und speichern. Die Daten stehen in der Hilfe deines Mail-Anbieters, meist unter „SMTP“ oder „Postausgang“. **Testmail senden** prüft die Angaben. Die Testmail geht an deine eigene Adresse, die du vorher unter **Meine Mails** einträgst.
 
-**Mails bekommen (jeder Benutzer):** Unter **Einstellungen → Benachrichtigung** die eigene E-Mail-Adresse eintragen und speichern. Dort lassen sich die Mails auch ganz oder für einzelne Kameras abschalten. Mit **Ruhezeiten** legt jeder Benutzer fest, an welchen Tagen und zu welcher Uhrzeit er keine Mails möchte. Sie werden später nicht nachgeschickt. Mails gibt es nur von Kameras, die der Benutzer sehen darf. Ein Administrator kann sie für Betrachter auch ganz sperren: gleich beim Anlegen oder später unter **Benutzer → Bearbeiten**.
+**Mails bekommen (jeder Benutzer):** Unter **Einstellungen → Benachrichtigung** die eigene E-Mail-Adresse eintragen und speichern. Dort lässt sich auch die Sprache der Mails wählen (Deutsch oder Englisch), und die Mails lassen sich ganz oder für einzelne Kameras abschalten. Mit **Ruhezeiten** legt jeder Benutzer fest, an welchen Tagen und zu welcher Uhrzeit er keine Mails möchte. Sie werden später nicht nachgeschickt. Mails gibt es nur von Kameras, die der Benutzer sehen darf. Ein Administrator kann sie für Betrachter auch ganz sperren: gleich beim Anlegen oder später unter **Benutzer → Bearbeiten**.
 
 **Störungen melden (Administratoren):** Administratoren sehen oben in der Menüleiste ein gelbes Warnzeichen, sobald etwas nicht stimmt. Ein Klick zeigt, was los ist, und führt zur passenden Einstellung. Ist alles wieder in Ordnung, verschwindet es von selbst. Zusätzlich kommt eine Mail, wenn die Störung beginnt und wenn sie vorbei ist. Abschalten lassen sich diese Mails unter **Mailserver und Versand** mit **Störungen an Admins melden**. Das Warnzeichen bleibt davon unberührt.
 
@@ -323,7 +323,7 @@ Viele Anbieter erlauben fremden Programmen nicht das normale Passwort. Lege dann
 
 Mails laufen über eine eigene Warteschlange, Aufnahme und Erkennung warten nie darauf. Bei Kameras mit KI-Erkennung ist das Foto genau das Bild, in dem die KI etwas gefunden hat. Bei den übrigen ist es ein Standbild aus dem Substream. Ist der Mailserver nicht erreichbar, versucht Little Sister es noch zweimal; danach steht der Grund im Protokoll.
 
-Das SMTP-Passwort liegt verschlüsselt in der Datenbank und wird weder angezeigt noch protokolliert. Mit der Verschlüsselung **Automatisch** sendet Little Sister es nur über eine gesicherte Verbindung. Bei **Eine Mail an alle (BCC)** sehen die Empfänger die Adressen der anderen nicht.
+Das SMTP-Passwort liegt verschlüsselt in der Datenbank und wird weder angezeigt noch protokolliert. Mit der Verschlüsselung **Automatisch** sendet Little Sister es nur über eine gesicherte Verbindung. Bei **Eine Mail an alle (BCC)** sehen die Empfänger die Adressen der anderen nicht. Sind verschiedene Sprachen gewählt, geht eine Mail je Sprache hinaus.
 
 </details>
 

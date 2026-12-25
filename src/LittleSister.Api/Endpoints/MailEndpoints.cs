@@ -30,9 +30,13 @@ internal static class MailEndpoints
     /// <param name="Blocked">Warum gerade keine Mails möglich sind: "mailOff" (Versand aus), "mailNotAllowed" (Admin) oder null.</param>
     /// <param name="MutedCameras">Kameras, von denen der Benutzer keine Mails möchte.</param>
     /// <param name="QuietTimes">Zeiten, in denen er keine Mails möchte.</param>
-    internal sealed record MyMails(string? Blocked, bool Enabled, string? Email, IReadOnlyList<Guid> MutedCameras, IReadOnlyList<QuietTime> QuietTimes);
+    /// <param name="Language">Sprache der Mails; ohne eigene Wahl die aus der Einrichtung.</param>
+    internal sealed record MyMails(
+        string? Blocked, bool Enabled, string? Email, IReadOnlyList<Guid> MutedCameras, IReadOnlyList<QuietTime> QuietTimes, string Language);
 
-    internal sealed record MyMailsUpdate(bool Enabled, string? Email, IReadOnlyList<Guid>? MutedCameras, IReadOnlyList<QuietTime>? QuietTimes);
+    /// <param name="Language">Ohne Angabe bleibt die Sprache, wie sie ist.</param>
+    internal sealed record MyMailsUpdate(
+        bool Enabled, string? Email, IReadOnlyList<Guid>? MutedCameras, IReadOnlyList<QuietTime>? QuietTimes, string? Language = null);
 
     /// <param name="HasPassword">Passwort ist gespeichert; es selbst wird nie ausgeliefert.</param>
     internal sealed record MailServerDto(
@@ -52,12 +56,15 @@ internal static class MailEndpoints
     private static string? BlockedReason(SystemSettings settings, AppUser user, MailSender sender) =>
         !settings.MailEnabled || sender.ServerFrom(settings) is null ? "mailOff" : user.MailAllowed ? null : "mailNotAllowed";
 
-    private static async Task<IResult> GetMine(ClaimsPrincipal principal, UserManager<AppUser> users, LittleSisterDbContext db, MailSender sender) =>
-        await users.GetUserAsync(principal) is { } user
-            ? Results.Ok(new MyMails(BlockedReason(await SettingsAsync(db), user, sender), user.MailEnabled, user.Email,
-                await db.UserMutedCameras.Where(m => m.UserId == user.Id).Select(m => m.CameraId).ToListAsync(),
-                QuietTime.Parse(user.MailQuietTimes)))
-            : Results.Unauthorized();
+    private static async Task<IResult> GetMine(ClaimsPrincipal principal, UserManager<AppUser> users, LittleSisterDbContext db, MailSender sender)
+    {
+        if (await users.GetUserAsync(principal) is not { } user)
+            return Results.Unauthorized();
+        var settings = await SettingsAsync(db);
+        return Results.Ok(new MyMails(BlockedReason(settings, user, sender), user.MailEnabled, user.Email,
+            await db.UserMutedCameras.Where(m => m.UserId == user.Id).Select(m => m.CameraId).ToListAsync(),
+            QuietTime.Parse(user.MailQuietTimes), user.MailLanguage ?? settings.Language));
+    }
 
     private static async Task<IResult> SaveMine(
         MyMailsUpdate update, ClaimsPrincipal principal, UserManager<AppUser> users, LittleSisterDbContext db, CameraAccess access, MailSender sender)
@@ -72,11 +79,14 @@ internal static class MailEndpoints
         var quiet = update.QuietTimes ?? [];
         if (quiet.Count > QuietTime.MaxCount || quiet.Any(q => q is not { IsValid: true }))
             return Invalid("quietTimes", "invalidQuietTimes");
+        if (update.Language is not null && !SupportedLanguages.IsSupported(update.Language))
+            return Invalid("language", "unsupported");
 
         // Direkt statt über den UserManager: Die Adresse dient nur für Mails, nicht zur Anmeldung, und soll niemanden abmelden
         user.Email = email;
         user.MailEnabled = update.Enabled;
         user.MailQuietTimes = QuietTime.Serialize(quiet);
+        user.MailLanguage = update.Language?.ToLowerInvariant() ?? user.MailLanguage;
         // Nur sichtbare Kameras ändern; Abwahlen gerade gesperrter Kameras bleiben für später erhalten
         var rights = await access.ForAsync(principal);
         var visible = (await db.Cameras.Select(c => c.Id).ToListAsync()).Where(rights.CanSee).ToHashSet();
@@ -97,7 +107,7 @@ internal static class MailEndpoints
         var settings = await SettingsAsync(db);
         return BlockedReason(settings, user, sender) is { } blocked
             ? Results.Problem(statusCode: StatusCodes.Status409Conflict, title: blocked)
-            : await SendTestAsync(user, settings.Language, sender.ServerFrom(settings)!, sender, logger, ct);
+            : await SendTestAsync(user, user.MailLanguage ?? settings.Language, sender.ServerFrom(settings)!, sender, logger, ct);
     }
 
     private static async Task<MailServerDto> GetServer(LittleSisterDbContext db)
@@ -129,7 +139,7 @@ internal static class MailEndpoints
         // Kopie außerhalb der Datenbank: hier wird nichts gespeichert
         var settings = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == SystemSettings.SingletonId) ?? new SystemSettings();
         return Apply(update, settings, passwords, complete: true)
-            ?? await SendTestAsync(user, settings.Language, sender.ServerFrom(settings)!, sender, logger, ct);
+            ?? await SendTestAsync(user, user.MailLanguage ?? settings.Language, sender.ServerFrom(settings)!, sender, logger, ct);
     }
 
     /// <summary>Prüft die Angaben und überträgt sie; liefert bei Fehlern die Antwort.</summary>

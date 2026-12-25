@@ -172,13 +172,13 @@ public sealed class FaultMonitor(
                         tracks.Remove(key);
                         logger.LogInformation("Störung behoben: {Kind} {Camera}", fault.Kind, fault.Camera);
                         if (track.Mailed && settings.MailSystemFaults)
-                            await mails.SystemAsync(local => MailText.FaultOver(settings.Language, track.Fault, local(track.OkSince.Value),
+                            await mails.SystemAsync((language, local) => MailText.FaultOver(language, track.Fault, local(track.OkSince.Value),
                                 track.OkSince.Value - track.Fault.SinceUtc), ct);
                         return;
                 }
                 // Auch später noch, wenn der Schalter oder die Adresse erst nach Beginn der Störung dazukommt
                 if (track is { Reported: true, Mailed: false, OkSince: null } && settings.MailSystemFaults)
-                    track.Mailed = await mails.SystemAsync(local => MailText.FaultBegan(settings.Language, track.Fault, local(track.Fault.SinceUtc),
+                    track.Mailed = await mails.SystemAsync((language, local) => MailText.FaultBegan(language, track.Fault, local(track.Fault.SinceUtc),
                         settings.RecordingsPath, retention.Shortage), ct);
             }
         }

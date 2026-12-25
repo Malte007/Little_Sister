@@ -453,6 +453,9 @@ namespace LittleSister.Infrastructure.Data.Migrations
                     b.Property<bool>("MailEnabled")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("MailLanguage")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("MailQuietTimes")
                         .HasColumnType("TEXT");
 
