@@ -17,7 +17,7 @@ namespace LittleSister.Infrastructure.Ai;
 /// </summary>
 public sealed class AiMotionSource(
     IMotionSource prefilter, IObjectDetector detector, IAiFrameSource frames, CameraStatusRegistry statuses,
-    AiLiveDetections live, AiDetectionRecorder recorder, TimeProvider time, ILogger<AiMotionSource> logger) : IMotionSource
+    AiLiveDetections live, AiDetectionRecorder recorder, AiMatches matches, TimeProvider time, ILogger<AiMotionSource> logger) : IMotionSource
 {
     /// <summary>So lange nach der letzten passenden Erkennung gilt das Objekt noch als da.</summary>
     public static readonly TimeSpan Hold = TimeSpan.FromSeconds(5);
@@ -34,12 +34,13 @@ public sealed class AiMotionSource(
     private CameraStatusRegistry Statuses => statuses;
     private AiLiveDetections Live => live;
     private AiDetectionRecorder Recorder => recorder;
+    private AiMatches Matches => matches;
     private TimeProvider Time => time;
     private ILogger Logger => logger;
 
     private abstract record Signal;
     private sealed record MotionSignal(bool Active) : Signal;
-    /// <summary>Bild von ffmpeg; At = Ankunftszeit, damit gespeicherte Rahmen nicht um die Rechenzeit der KI zu spät liegen.</summary>
+    /// <summary>Bild von ffmpeg; At = Aufnahmezeit (Ankunft minus bekannte Verzögerung), damit gespeicherte Rahmen nicht um die Rechenzeit der KI zu spät liegen.</summary>
     private sealed record FrameSignal(RgbFrame Frame, DateTimeOffset At) : Signal;
     private sealed record FramesEnded(int Generation, Exception? Error) : Signal;
     private sealed record PrefilterFailed(Exception Error) : Signal;
@@ -191,12 +192,18 @@ public sealed class AiMotionSource(
                         owner.Live.Publish(camera.Id, checkedFrame);
                     // Für die Wiedergabe nur speichern, wenn gerade aufgenommen werden kann (Bewegung oder Objekt), nicht fürs Live-Bild allein
                     if (relevant)
+                    {
                         owner.Recorder.Add(camera.Id, checkedFrame);
+                        owner.Matches.SetLatest(camera.Id, new AiMatch(frame, checkedFrame.Boxes, at));
+                    }
                 }
                 if (MotionWindow && trigger.FirstMatch(detections) is { } match)
                 {
                     if (Now - lastMatch > Hold)
+                    {
                         owner.Logger.LogDebug("KI {Camera}: {Label} {Confidence:P0}", camera.Name, match.Label, match.Confidence);
+                        owner.Matches.Set(camera.Id, new AiMatch(frame, trigger.Boxes(detections), Now));
+                    }
                     lastMatch = Now;
                     owner.Statuses.Update(camera.Id, s => s with { AiObject = match.Label });
                 }
@@ -242,7 +249,7 @@ public sealed class AiMotionSource(
                         {
                             // Ist die KI noch mit dem letzten Bild beschäftigt, wird dieses verworfen
                             if (Interlocked.Exchange(ref framePending, 1) == 0)
-                                writer.TryWrite(new FrameSignal(frame, owner.Time.GetUtcNow()));
+                                writer.TryWrite(new FrameSignal(frame, owner.Time.GetUtcNow() - frame.Delay));
                         }
                     }
                     catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }

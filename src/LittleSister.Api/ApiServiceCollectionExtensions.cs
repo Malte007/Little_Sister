@@ -70,12 +70,16 @@ internal static class ApiServiceCollectionExtensions
             o.AddPolicy(Policies.LoginRateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(
                 ctx.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+            o.AddPolicy(Policies.TestMailRateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(
+                ctx.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
         });
 
         services.AddSingleton<StoragePathChecker>();
 
         // Kamerastatus live an die Oberfläche
         services.AddSignalR();
+        services.AddSingleton<HubConnections>();
         services.AddHostedService<StatusBroadcaster>();
         services.AddHostedService<AiLiveBroadcaster>();
         return services;

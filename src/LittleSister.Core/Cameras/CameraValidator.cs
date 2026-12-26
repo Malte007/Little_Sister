@@ -1,9 +1,11 @@
+using LittleSister.Core.Settings;
+
 namespace LittleSister.Core.Cameras;
 
 /// <summary>Prüft Kameradaten, bevor sie gespeichert werden.</summary>
 public static class CameraValidator
 {
-    public const double MinQuotaGb = 1;
+    public const int MinQuotaGb = 1;
 
     public static readonly int[] Rotations = [0, 90, 180, 270];
 
@@ -34,10 +36,10 @@ public static class CameraValidator
             errors["subStreamUrl"] = ["rtspUrlRequired"];
 
         if (quotaGb < MinQuotaGb)
-            errors["quotaGb"] = ["tooSmall"];
+            errors["quotaGb"] = [LimitError.AtLeast(MinQuotaGb)];
 
         if (maxRetentionDays is < 1)
-            errors["maxRetentionDays"] = ["tooSmall"];
+            errors["maxRetentionDays"] = [LimitError.AtLeast(1)];
 
         if (!Rotations.Contains(rotation))
             errors["rotation"] = ["invalidRotation"];
@@ -50,13 +52,13 @@ public static class CameraValidator
             errors["onvifObjects"] = ["invalidOnvifObjects"];
 
         if (preRollSeconds is < 0 or > MaxPreRollSeconds)
-            errors["preRollSeconds"] = ["outOfRange"];
+            errors["preRollSeconds"] = [LimitError.Range(0, MaxPreRollSeconds)];
 
         if (postRollSeconds is < 0 or > MaxPostRollSeconds)
-            errors["postRollSeconds"] = ["outOfRange"];
+            errors["postRollSeconds"] = [LimitError.Range(0, MaxPostRollSeconds)];
 
         if (sensitivity is < MinSensitivity or > MaxSensitivity)
-            errors["motionSensitivity"] = ["outOfRange"];
+            errors["motionSensitivity"] = [LimitError.Range(MinSensitivity, MaxSensitivity)];
 
         // Mindestens ein Feld muss überwacht werden, sonst gäbe es nie Bewegung
         if (zones is not null && !MotionZones.IsValid(zones))
@@ -69,9 +71,9 @@ public static class CameraValidator
             if (objects.Count == 0 || objects.Count > 100 || objects.Any(o => o.Length > 50))
                 errors["aiObjects"] = ["invalidAiObjects"];
             if (aiFramesPerSecond is < AiDefaults.MinFramesPerSecond or > AiDefaults.MaxFramesPerSecond)
-                errors["aiFramesPerSecond"] = ["outOfRange"];
+                errors["aiFramesPerSecond"] = [LimitError.Range(AiDefaults.MinFramesPerSecond, AiDefaults.MaxFramesPerSecond)];
             if (aiMinOverlapPercent is < 1 or > 100)
-                errors["aiMinOverlapPercent"] = ["outOfRange"];
+                errors["aiMinOverlapPercent"] = [LimitError.Range(1, 100)];
         }
 
         return errors;

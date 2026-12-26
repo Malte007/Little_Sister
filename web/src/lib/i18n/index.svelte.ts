@@ -8,18 +8,23 @@ export const languages = Object.keys(dictionaries);
 const fallback = 'de';
 const storageKey = 'littlesister.language';
 
-/** Gewählte Sprache des Browsers merken (pro Gerät), sonst Browsersprache. */
-function initialLanguage(): string {
+/** In diesem Browser gewählte Sprache, sonst undefined. */
+function storedLanguage(): string | undefined {
 	try {
 		const stored = localStorage.getItem(storageKey);
 		if (stored && languages.includes(stored)) return stored;
 	} catch {
 		// localStorage kann gesperrt sein (privater Modus)
 	}
-	return matchLanguage(globalThis.navigator?.language, languages, fallback);
 }
 
-const state = $state({ language: initialLanguage(), chosen: false });
+// Eine gespeicherte Wahl gilt auch nach dem Neuladen, die Sprache der Installation ersetzt nur die Browsersprache
+const stored = storedLanguage();
+const state = $state({
+	language: stored ?? matchLanguage(globalThis.navigator?.language, languages, fallback),
+	chosen: stored !== undefined
+});
+if (globalThis.document) document.documentElement.lang = state.language;
 
 export const i18n = {
 	get language() {
@@ -55,9 +60,10 @@ export function t(key: string, params?: Record<string, string | number>): string
 	);
 }
 
-/** Übersetzt einen Fehlercode der API; unbekannte Codes ergeben eine allgemeine Meldung. */
+/** Übersetzt einen Fehlercode der API, auch mit Grenzwert („outOfRange:0:60“, „tooSmall:1“); unbekannte Codes ergeben eine allgemeine Meldung. */
 export function tError(code: string | undefined): string {
 	if (!code) return t('errors.generic');
-	const text = t(`errors.${code}`);
-	return text === `errors.${code}` ? t('errors.generic') : text;
+	const [, name, first, last] = /^(\w+):(\d+)(?::(\d+))?$/.exec(code) ?? [null, code];
+	const text = t(`errors.${name}`, first ? { min: first, max: last ?? first } : undefined);
+	return text === `errors.${name}` ? t('errors.generic') : text;
 }

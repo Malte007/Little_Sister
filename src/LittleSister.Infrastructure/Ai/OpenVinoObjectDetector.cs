@@ -37,6 +37,7 @@ public sealed class OpenVinoObjectDetector(
     private Loaded? loaded;
     private string? fingerprint;
     private volatile bool externalActive;
+    private volatile int failures;
     private volatile AiStatus status = new("Off", "aiDisabled", null, null, null, null, null, null);
 
     /// <summary>Geladenes Modell mit Eingabepuffer; <paramref name="infer"/> rechnet lokal oder auf dem Server.</summary>
@@ -57,6 +58,9 @@ public sealed class OpenVinoObjectDetector(
     public AiStatus Status => status;
 
     public bool IsReady => status.State == "Ready";
+
+    /// <summary>Modell ist geladen, aber die letzten Bilder ließen sich alle nicht auswerten.</summary>
+    public bool Failing => failures >= 10;
 
     public string? UnavailableReason => IsReady ? null : status.Reason ?? (status.State == "Loading" ? "aiLoading" : "aiUnavailable");
 
@@ -84,7 +88,13 @@ public sealed class OpenVinoObjectDetector(
             var ms = watch.Elapsed.TotalMilliseconds;
             var s = status;
             status = s with { AverageMs = s.AverageMs is { } avg ? avg * 0.9 + ms * 0.1 : ms };
+            failures = 0;
             return result;
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            failures = Math.Min(failures + 1, 1000);
+            throw;
         }
         finally { inference.Release(); }
     }
@@ -280,6 +290,7 @@ public sealed class OpenVinoObjectDetector(
         {
             loaded?.Dispose();
             loaded = null;
+            failures = 0;
         }
         finally { inference.Release(); }
     }

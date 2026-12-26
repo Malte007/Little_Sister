@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Kachel einer Kamera: Name, Zustand, Speicherbelegung
+	// Eine Kamera mit Name, Zustand und Speicherbelegung: als Kachel oder als Zeile einer Liste
 	import type { Camera } from '#lib/api.js';
 	import { formatBytes, formatDays } from '#lib/format.js';
 	import { i18n, t, tError } from '#lib/i18n/index.svelte.js';
@@ -7,7 +7,11 @@
 	import StatusPill from './StatusPill.svelte';
 	import StorageBar from './StorageBar.svelte';
 
-	let { camera, editable = false }: { camera: Camera; editable?: boolean } = $props();
+	let {
+		camera,
+		row = false,
+		editable = false
+	}: { camera: Camera; row?: boolean; editable?: boolean } = $props();
 
 	const status = $derived(statusOf(camera));
 	const quotaBytes = $derived(camera.quotaGb * 1024 ** 3);
@@ -32,15 +36,24 @@
 	}
 </script>
 
-<article class="card camera">
+<article class="camera" class:card={!row} class:row>
 	<div class="head">
-		<div>
-			<h3>{camera.name}</h3>
-			{#if camera.manufacturer || camera.model}
-				<p class="muted small">{[camera.manufacturer, camera.model].filter(Boolean).join(' ')}</p>
-			{/if}
+		<div class="who">
+			<div>
+				<h3>{camera.name}</h3>
+				{#if camera.manufacturer || camera.model}
+					<p class="muted small">{[camera.manufacturer, camera.model].filter(Boolean).join(' ')}</p>
+				{/if}
+			</div>
+			<StatusPill state={status.state} title={statusTitle} motion={status.motion} />
 		</div>
-		<StatusPill state={status.state} title={statusTitle} motion={status.motion} />
+		{#if editable}
+			<a
+				class="button secondary"
+				href="/cameras/{camera.id}"
+				aria-label={t('cameras.editNamed', { name: camera.name })}>{t('cameras.edit')}</a
+			>
+		{/if}
 	</div>
 
 	{#if status.state === 'Error' && status.lastError}
@@ -59,41 +72,47 @@
 		</p>
 	{/if}
 
-	<StorageBar
-		value={camera.storage.usedBytes}
-		max={quotaBytes}
-		label={t('cameras.storageUsed', {
-			used: formatBytes(camera.storage.usedBytes, i18n.language),
-			quota: formatBytes(quotaBytes, i18n.language)
-		}) +
-			' · ' +
-			(days ? t('cameras.storageDays', { days }) : t('cameras.storageDaysUnknown'))}
-	/>
-
-	{#if editable}
-		<a class="edit" href="/cameras/{camera.id}">{t('cameras.edit')}</a>
+	{#if camera.canViewRecordings}
+		<StorageBar
+			value={camera.storage.usedBytes}
+			max={quotaBytes}
+			label={t('cameras.storageUsed', {
+				used: formatBytes(camera.storage.usedBytes, i18n.language),
+				quota: formatBytes(quotaBytes, i18n.language)
+			}) +
+				' · ' +
+				(days ? t('cameras.storageDays', { days }) : t('cameras.storageDaysUnknown'))}
+		/>
 	{/if}
 </article>
 
 <style>
 	.camera {
-		padding: 1.25rem 1.4rem;
 		display: flex;
 		flex-direction: column;
 		gap: 0.9rem;
+	}
+	.card {
+		padding: 1.25rem 1.4rem;
 		transition:
 			transform 0.25s var(--ease),
 			border-color 0.25s;
 	}
-	.camera:hover {
+	.card:hover {
 		transform: translateY(-2px);
 		border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
 	}
-	.head {
+	.head,
+	.who {
 		display: flex;
 		justify-content: space-between;
 		align-items: flex-start;
 		gap: 0.75rem;
+	}
+	.who {
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 	h3 {
 		margin: 0;
@@ -106,12 +125,19 @@
 	.error {
 		margin: 0;
 	}
-	.edit {
-		align-self: flex-end;
-		color: var(--accent);
-		text-decoration: none;
-		font-size: 0.875rem;
-		font-weight: 600;
+	/* Zeile: Zustand direkt neben dem Namen, Knopf rechts */
+	.row .who {
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-start;
+		min-height: 2.9rem;
+		gap: 0.4rem 0.75rem;
+	}
+	.row :global(.pills) {
+		display: contents;
+	}
+	.row h3 {
+		font-size: 1.15rem;
 	}
 	.warning {
 		margin: 0;

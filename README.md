@@ -29,7 +29,8 @@ Selbst gehosteter Dienst für Überwachungskameras: Kameras verwalten, live anse
 - **Aufnahme** dauerhaft oder **bei Bewegung** (eigene Bilderkennung oder ONVIF-Ereignisse, Vor- und Nachlauf, Erkennungsbereiche). Kameras mit eigener KI (z. B. Reolink) können per ONVIF nur bei Personen, Fahrzeugen oder Tieren auslösen. Ein ffmpeg-Prozess je Kamera, Segmente ohne Umwandlung, Neustart bei Ausfall.
 - **Ringspeicher** mit Kontingent je Kamera, maximaler Aufbewahrung und globaler Freispeichergrenze.
 - **Wiedergabe**: Zeitleiste je Tag mit Vorschaubildern und Bewegungsmarkern, 1×–8×, bis zu neun Kameras synchron, Export eines Zeitraums als MP4.
-- **Benutzer** mit Rollen Admin/Betrachter, Login per Cookie (Web) oder Token (Apps).
+- **Benachrichtigung per E-Mail**, sobald eine Aufnahme beginnt: mit Foto und dem, was erkannt wurde; jeder Benutzer wählt seine Kameras selbst.
+- **Benutzer** mit Rollen Admin/Betrachter, Live-Bild und Aufnahmen je Kamera einzeln freigeben, Login per Cookie (Web) oder Token (Apps).
 
 Technik: ASP.NET Core (.NET 10) mit EF Core und SQLite, SvelteKit + TypeScript als statische Single-Page-App, go2rtc und ffmpeg als eigene Prozesse. Betrieb als systemd-Dienst auf einem Ubuntu-Server oder als Docker-Container (z. B. Unraid).
 
@@ -254,6 +255,78 @@ Die Übersicht zeigt alle Kameras als Live-Kacheln. Ein Administrator kann sie �
 
 Erst **Fertig** speichert die Anordnung, **Abbrechen** verwirft sie. Gibt es Gruppen, erscheinen oben in der Übersicht Knöpfe, mit denen jeder Benutzer nur eine Gruppe anzeigen kann. Diese Auswahl merkt sich jedes Gerät für sich.
 
+### Kameras für Benutzer freigeben
+
+Betrachter sehen zunächst alle Kameras. Ein Administrator kann das unter **Benutzer** einschränken: Beim gewünschten Benutzer auf **Bearbeiten** klicken und für jede Kamera **Live** und **Aufnahmen** ein- oder ausschalten.
+
+- **Live aus:** Die Kamera ist für diesen Benutzer unsichtbar, auch in der Übersicht und in den Aufnahmen.
+- **Nur Aufnahmen aus:** Der Benutzer sieht das Live-Bild, aber keine gespeicherten Aufnahmen.
+
+Beim Hinzufügen einer Kamera steht im Formular **Sichtbar für: alle Nutzer**. Ein Klick darauf öffnet die Auswahl. Administratoren sehen immer alle Kameras.
+
+### Benachrichtigung per E-Mail
+
+Little Sister schickt auf Wunsch eine Mail, sobald eine Aufnahme beginnt, zum Beispiel „Person erkannt – Einfahrt“ mit Foto und Uhrzeit. Bei Kameras mit Daueraufnahme gibt es keine Mails.
+
+**Einrichten (Administrator):** Unter **Einstellungen → Benachrichtigung → Mailserver und Versand** die Zugangsdaten eines Mailkontos eintragen, **Mails verschicken** einschalten und speichern. Die Daten stehen in der Hilfe deines Mail-Anbieters, meist unter „SMTP“ oder „Postausgang“. **Testmail senden** prüft die Angaben. Die Testmail geht an deine eigene Adresse, die du vorher unter **Meine Mails** einträgst.
+
+**Mails bekommen (jeder Benutzer):** Unter **Einstellungen → Benachrichtigung** die eigene E-Mail-Adresse eintragen und speichern. Dort lässt sich auch die Sprache der Mails wählen (Deutsch oder Englisch), und die Mails lassen sich ganz oder für einzelne Kameras abschalten. Mit **Ruhezeiten** legt jeder Benutzer fest, an welchen Tagen und zu welcher Uhrzeit er keine Mails möchte. Sie werden später nicht nachgeschickt. Mails gibt es nur von Kameras, die der Benutzer sehen darf. Ein Administrator kann sie für Betrachter auch ganz sperren: gleich beim Anlegen oder später unter **Benutzer → Bearbeiten**.
+
+**Störungen melden (Administratoren):** Administratoren sehen oben in der Menüleiste ein gelbes Warnzeichen, sobald etwas nicht stimmt. Ein Klick zeigt, was los ist, und führt zur passenden Einstellung. Ist alles wieder in Ordnung, verschwindet es von selbst. Zusätzlich kommt eine Mail, wenn die Störung beginnt und wenn sie vorbei ist. Abschalten lassen sich diese Mails unter **Mailserver und Versand** mit **Störungen an Admins melden**. Das Warnzeichen bleibt davon unberührt.
+
+<details>
+<summary>Welche Störungen werden gemeldet?</summary>
+
+| Störung | Wann |
+| --- | --- |
+| Kamera offline | wenn eine Kamera 5 Minuten lang keine Verbindung hat; die Zeit ist unter **Mailserver und Versand** einstellbar |
+| Aufnahmeordner nicht erreichbar | sofort; eine Meldung für alle Kameras zusammen |
+| Speicher voll | erst wenn es keine alten Aufnahmen mehr zum Löschen gibt. Dass Little Sister alte Aufnahmen überschreibt, ist normal |
+| KI ausgefallen | wenn die KI 2 Minuten lang gar nichts mehr erkennen kann, zum Beispiel weil das Modell fehlt. Rechnet sie nur auf dem Prozessor statt auf der Grafik, ist das keine Störung |
+
+Als behoben gilt eine Störung erst, wenn eine Minute lang alles wieder läuft, beim Speicher fünf Minuten. So gibt es bei einem Wackelkontakt nicht ständig neue Mails.
+
+Kameras, deren Aufnahme ausgeschaltet ist, werden nicht überwacht. Fallen der Server, das Internet oder der Mail-Anbieter selbst aus, kann Little Sister keine Mail schicken.
+
+</details>
+
+<details>
+<summary>Wer bekommt die Mails zu Störungen?</summary>
+
+Alle Administratoren, die unter **Meine Mails** eine Adresse eingetragen und **Mails erhalten** eingeschaltet haben. Diese Mails kommen auch in den Ruhezeiten.
+
+</details>
+
+<details>
+<summary>Warum bekomme ich nicht für jede Aufnahme eine Mail?</summary>
+
+Nach einer Mail macht Little Sister für diese Kamera eine Pause, ab Werk 5 Minuten. So füllt ein Baum im Wind nicht dein Postfach. Ein Administrator stellt die Dauer unter **Mailserver und Versand** als **Sperrzeit je Kamera** ein.
+
+</details>
+
+<details>
+<summary>Auf dem Foto in der Mail ist noch kaum etwas zu sehen. Was hilft?</summary>
+
+Das Foto entsteht normalerweise sofort, wenn die Aufnahme beginnt. Ein Administrator kann unter **Mailserver und Versand** bei **Foto nach** einstellen, wie viele Sekunden Little Sister damit wartet (höchstens 60 Sekunden). Die Mail kommt entsprechend später. Das Foto zeigt immer das Bild zu diesem Zeitpunkt, auch wenn die Aufnahme dann schon zu Ende ist. Bei Kameras ohne KI-Erkennung kann es einige Sekunden später werden, weil Little Sister dort auf das nächste vollständige Bild der Kamera wartet.
+
+</details>
+
+<details>
+<summary>Der Mailserver lehnt mein Passwort ab. Was hilft?</summary>
+
+Viele Anbieter erlauben fremden Programmen nicht das normale Passwort. Lege dann in deinem Mailkonto ein eigenes **App-Passwort** an und trage es in Little Sister ein. Manchmal muss der Versand über SMTP dort auch erst eingeschaltet werden.
+
+</details>
+
+<details>
+<summary>Wie funktioniert der Versand technisch?</summary>
+
+Mails laufen über eine eigene Warteschlange, Aufnahme und Erkennung warten nie darauf. Bei Kameras mit KI-Erkennung ist das Foto genau das Bild, in dem die KI etwas gefunden hat. Bei den übrigen ist es ein Standbild aus dem Substream. Ist der Mailserver nicht erreichbar, versucht Little Sister es noch zweimal; danach steht der Grund im Protokoll.
+
+Das SMTP-Passwort liegt verschlüsselt in der Datenbank und wird weder angezeigt noch protokolliert. Mit der Verschlüsselung **Automatisch** sendet Little Sister es nur über eine gesicherte Verbindung. Bei **Eine Mail an alle (BCC)** sehen die Empfänger die Adressen der anderen nicht. Sind verschiedene Sprachen gewählt, geht eine Mail je Sprache hinaus.
+
+</details>
+
 ### Live-Ansicht
 
 Ein Klick auf eine Kamera in der Übersicht öffnet die Einzelansicht. Unten im Bild liegt eine Leiste mit Schaltern für **Ton**, **KI-Rahmen** und **HD** (volle Auflösung). Ein blau gefüllter Schalter ist eingeschaltet, ein weiterer Klick schaltet ihn wieder aus. Daneben öffnet **Aufnahmen** die Wiedergabe dieser Kamera, und der Knopf ganz rechts schaltet auf Vollbild. Am Handy steht die Leiste unter dem Bild und ist zunächst eingeklappt: Ein Tipp auf **Live-Steuerung** klappt die Schalter auf, das Vollbild-Symbol daneben ist immer zu sehen.
@@ -264,7 +337,7 @@ Tipp fürs Handy: Öffne Little Sister im Browser und wähle im Browser-Menü **
 
 Little Sister startet go2rtc selbst und hält dessen Streams mit den Kameras in Sync. Die go2rtc-API lauscht nur auf `127.0.0.1` und ist mit einem Passwort geschützt, das bei jedem Start neu entsteht (dafür ist go2rtc ab 1.9.12 nötig; Skript und Docker-Image bringen 1.9.14 mit). Nur die benötigten go2rtc-Module sind aktiv, Befehlsquellen wie `exec:` lassen sich über die API nicht anlegen. Der Browser bekommt Bilder ausschließlich über die angemeldete Little-Sister-API. Für WebRTC (Latenz unter einer Sekunde) muss Port **8555 TCP und UDP** erreichbar sein, sonst fällt der Player auf MSE zurück (etwas mehr Verzögerung). Fehlt go2rtc, ist nur die Live-Ansicht aus; die Aufnahme läuft weiter.
 
-**Nur eine Verbindung zur Kamera:** Little Sister holt das Bild jeder Kamera nur einmal ab und verteilt es selbst an Aufnahme, Live-Bild, Bewegungs- und KI-Erkennung. Das schont die Kamera und ihr Netzwerk, und Kameras, die nur einen Zugriff gleichzeitig erlauben, funktionieren damit überhaupt erst. Die Einstellung ist ab Werk an und steht beim Bearbeiten einer Kamera ganz unten unter **Erweiterte Einstellungen**.
+**Nur eine Verbindung zur Kamera:** Little Sister holt das Bild jeder Kamera nur einmal ab und verteilt es selbst an Aufnahme, Live-Bild, Bewegungs- und KI-Erkennung. Das schont die Kamera und ihr Netzwerk, und Kameras, die nur einen Zugriff gleichzeitig erlauben, funktionieren damit überhaupt erst. Die Einstellung ist ab Werk an und steht beim Bearbeiten einer Kamera im Reiter **Kamera** ganz unten unter **Erweiterte Einstellungen**.
 
 <details>
 <summary>Wann sollte ich „Nur eine Verbindung zur Kamera“ ausschalten?</summary>
@@ -310,19 +383,19 @@ Unter **Aufnahmen** zeigt die Zeitleiste je Kamera und Tag, wann aufgenommen wur
 
 ### Aufnahme bei Bewegung
 
-Je Kamera unter **Einstellungen → Kameras → Bearbeiten**: Aufnahmeart **Dauerhaft**, **Bei Bewegung** oder **Aus**. Bewegung wird auf zwei Arten erkannt:
+Je Kamera unter **Einstellungen → Kameras → Bearbeiten → Aufnahme**: **Dauerhaft**, **Bei Bewegung** oder **Aus**. Bewegung wird auf zwei Arten erkannt:
 
 | Erkennung | Wie | Voraussetzung |
 | --- | --- | --- |
-| **Im Bild** (Standard) | ffmpeg dekodiert den Substream (5 Bilder/s, 80×60 Graustufen); Little Sister zählt Pixel, die deutlich vom gleitenden Hintergrund abweichen. Regler **Empfindlichkeit**: 1 = 10 % des Bildes, 50 ≈ 1,4 %, 100 = 0,2 %. Nach 3 s Ruhe endet die Bewegung; ändert sich fast das ganze Bild (Licht, Nachtsicht), zählt das nicht. | jede Kamera; Substream empfohlen. CPU: ca. 3 % eines Kerns bei 640×360, 6 % bei 1280×720 |
-| **Von der Kamera (ONVIF)** | Die Kamera meldet Bewegung per ONVIF-Ereignis. | ONVIF-Adresse (`http://IP:Port`) und eingeschaltete Erkennung in der Kamera; viele günstige Kameras können das nur teilweise |
+| **Im Bild** (Standard) | ffmpeg dekodiert den Substream (5 Bilder/s, 80×60 Graustufen); Little Sister zählt Pixel, die deutlich vom gleitenden Hintergrund abweichen. Regler unter **Empfindlichkeit**: 1 = 10 % des Bildes, 50 ≈ 1,4 %, 100 = 0,2 %. Nach 3 s Ruhe endet die Bewegung; ändert sich fast das ganze Bild (Licht, Nachtsicht), zählt das nicht. | jede Kamera; Substream empfohlen. CPU: ca. 3 % eines Kerns bei 640×360, 6 % bei 1280×720 |
+| **Von der Kamera** | Die Kamera meldet Bewegung per ONVIF-Ereignis. | ONVIF-Adresse (`http://IP:Port`) und eingeschaltete Erkennung in der Kamera; viele günstige Kameras können das nur teilweise |
 
 
 Mit **Nur in bestimmten Bereichen erkennen** wird das Standbild in 16×12 Felder geteilt; per Klicken und Ziehen markierte Felder werden überwacht, der Rest (Straße, Baum, Nachbargrundstück) ignoriert.
 
 | Vorlauf | Verhalten |
 | --- | --- |
-| 0 s | ffmpeg startet erst mit der Bewegung und endet nach dem Nachlauf. Die ersten 1–3 s bis zum Verbindungsaufbau fehlen. |
+| 0 s | Der Stream läuft dauernd, gemerkt werden nur die letzten Sekunden im Arbeitsspeicher. Die Aufnahme beginnt mit dem letzten Vollbild vor der Bewegung (je nach Kamera meist 1–5 s davor, denn ein Video kann nur mit einem Vollbild anfangen), ohne Bewegung wird nichts auf die Platte geschrieben. Ist im Arbeitsspeicher kein Platz (Docker: `/dev/shm`, meist 64 MB), dient `.buffer` im Aufnahmeordner. |
 | > 0 s | Der Stream läuft dauernd in einen kurzen Zwischenspeicher (`.buffer`); bei Bewegung wird das Stück davor übernommen. |
 
 Der Nachlauf (0–600 s) bestimmt, wie lange nach der Bewegung weiter aufgenommen wird. Bewegungen erscheinen als gelbe Balken auf der Zeitleiste, **‹ Bewegung** und **Bewegung ›** springen dorthin. Im Kamerastatus bedeutet **Wartet auf Bewegung**, dass gerade nichts gespeichert wird. Bei Daueraufnahme werden Bewegungen nur per ONVIF markiert (die Bilderkennung läuft nur im Modus „Bei Bewegung“).
@@ -336,12 +409,12 @@ Manche Kameras erkennen selbst, ob eine Person, ein Auto oder ein Tier im Bild i
 So richtest du es ein:
 
 1. In der App oder Weboberfläche der Kamera die gewünschte Erkennung einschalten (z. B. „Person“).
-2. In Little Sister unter **Einstellungen → Kameras** bei der Kamera **Bearbeiten** wählen.
-3. Aufnahme **Bei Bewegung** und Erkennungsart **Von der Kamera (ONVIF)** wählen; die ONVIF-Adresse muss eingetragen sein.
-4. Little Sister fragt jetzt kurz bei der Kamera nach, was sie erkennen kann. Nach ein paar Sekunden erscheint **Nur bei diesen Objekten (Erkennung der Kamera)**.
-5. Ankreuzen, wobei aufgenommen werden soll, z. B. **Personen**, und **Speichern**.
+2. In Little Sister unter **Einstellungen → Kameras** bei der Kamera **Bearbeiten** wählen und den Reiter **Aufnahme** öffnen.
+3. **Bei Bewegung** und darunter **Von der Kamera** wählen; die ONVIF-Adresse muss eingetragen sein.
+4. Little Sister fragt jetzt kurz bei der Kamera nach, was sie erkennen kann. Nach ein paar Sekunden erscheint **Auslösen bei**.
+5. Einschalten, wobei aufgenommen werden soll, z. B. **Personen**, und **Speichern**.
 
-| Angekreuzt | Aufnahme startet |
+| Eingeschaltet | Aufnahme startet |
 | --- | --- |
 | nichts | bei jeder Bewegung, die die Kamera meldet (wie bisher) |
 | z. B. **Personen** | nur, wenn die Kamera eine Person erkennt; reine Bewegung zählt dann nicht mehr |
@@ -367,7 +440,7 @@ Die normale Bewegungserkennung startet bei jeder Veränderung im Bild eine Aufna
 1. Im Menü **Einstellungen → KI-Erkennung** öffnen.
 2. Unter **Modell** den empfohlenen Eintrag **Ausgewogen** auswählen und **Herunterladen** klicken. Das Modell ist die Datei, mit der die KI Dinge erkennt; sie wird einmal geladen (rund 40 MB).
 3. **KI-Erkennung einschalten** klicken. Oben steht dann „Bereit“.
-4. Unter **Einstellungen → Kameras** bei der gewünschten Kamera **Bearbeiten** wählen: Aufnahme **Bei Bewegung**, Erkennungsart **KI-Erkennung**, ankreuzen, was erkannt werden soll, und **Speichern**.
+4. Unter **Einstellungen → Kameras** bei der gewünschten Kamera **Bearbeiten** wählen und den Reiter **Aufnahme** öffnen: **Bei Bewegung**, darunter **Mit KI**, einschalten, was erkannt werden soll, und **Speichern**.
 
 Fertig. Im Live-Bild dieser Kamera erscheinen jetzt Rahmen um erkannte Personen, Fahrzeuge und Tiere.
 
@@ -378,7 +451,7 @@ Fertig. Im Live-Bild dieser Kamera erscheinen jetzt Rahmen um erkannte Personen,
 | Auslösen bei | Was eine Aufnahme starten soll: Personen, Fahrzeuge und/oder Tiere. Standard: Personen und Fahrzeuge. |
 | Empfindlichkeit | **Niedrig** nimmt nur bei ganz sicheren Treffern auf. **Hoch** nimmt auch bei unsicheren auf: verpasst weniger, löst aber öfter grundlos aus. Standard: **Mittel**. |
 
-Alles unter **Erweitert** kann auf dem Standard bleiben; was es bedeutet, steht unten in den Fragen.
+Alles unter **Erweiterte Einstellungen** kann auf dem Standard bleiben; was es bedeutet, steht unten in den Fragen.
 
 **Rahmen im Live-Bild:** Erkannte Objekte bekommen einen farbigen Rahmen mit Namen und einer Prozentzahl, wie sicher sich die KI ist: **grün** Personen, **orange** Fahrzeuge, **violett** Tiere. Ein **gestrichelter** Rahmen liegt außerhalb des Erkennungsbereichs und startet keine Aufnahme. In der Einzelansicht und in der Wiedergabe blendet der Schalter **KI-Rahmen** sie aus und wieder ein.
 
@@ -388,7 +461,7 @@ Alles unter **Erweitert** kann auf dem Standard bleiben; was es bedeutet, steht 
 
 **Gut zu wissen:**
 
-- Die Aufnahme startet etwas später als bei reiner Bewegung, weil die KI erst hinsehen muss. Ein **Vorlauf** von ein paar Sekunden (in den Kamera-Einstellungen) sorgt dafür, dass der Anfang trotzdem drauf ist.
+- Die KI muss erst hinsehen, bevor sie auslöst. Ein **Vorlauf** von ein paar Sekunden (in den Kamera-Einstellungen) zeigt auch, was davor geschah.
 - Ein geparktes Auto oder eine stillstehende Person hält die Aufnahme nicht endlos offen: Aufgenommen wird nur, solange sich etwas bewegt, und bis 10 Sekunden danach.
 - Zeigt die Kachel einer Kamera eine gelbe Warnung, ist die KI gerade nicht bereit (ausgeschaltet, kein Modell, Fehler). Die Kamera nimmt dann bei jeder Bewegung auf.
 - Die KI rechnet am schnellsten auf der Intel-Grafik im Prozessor. Bei Docker auf Unraid muss man ihr die Grafik einmal freigeben, siehe [Docker auf Unraid](#docker-auf-unraid). Ohne Freigabe läuft sie auf dem Prozessor, nur etwas langsamer.
@@ -431,17 +504,17 @@ Die normale Bewegungserkennung läuft als Vorfilter weiter. Nur während einer B
 </details>
 
 <details>
-<summary>Was bedeuten die Einstellungen unter „Erweitert“?</summary>
+<summary>Was bedeuten die „Erweiterten Einstellungen“?</summary>
 
 | Einstellung | Standard | Bedeutung |
 | --- | --- | --- |
 | Einzelne / weitere Objektarten | – | einzelne Arten an- oder abwählen (z. B. nur Auto, kein Fahrrad), weitere per englischem Namen (z. B. `horse`). Die Gruppen: Fahrzeuge = Auto, Lkw, Bus, Motorrad, Fahrrad; Tiere = Katze, Hund, Vogel |
-| Bilder pro Sekunde | 2 (1–10) | wie oft während einer Bewegung geprüft wird; mehr = schnellere Reaktion, mehr Rechenzeit |
+| Bilder pro Sekunde | 2 (1–10) | wie oft während einer Bewegung geprüft wird; mehr = dichtere Prüfung, mehr Rechenzeit. Über 5 beginnt die KI einige Sekunden später (siehe Hauptstream) |
 | Mindestüberlappung | 30 % | so viel des Objekts muss im Erkennungsbereich liegen (nur mit Erkennungsbereichen) |
-| Hauptstream für die KI | aus | höhere Auflösung für kleine Objekte, deutlich mehr Rechenzeit; Standard ist der Substream |
+| Hauptstream für die KI | aus | höhere Auflösung für kleine Objekte, deutlich mehr Rechenzeit; Standard ist der Substream. Mit dem Hauptstream beginnt die KI nach einer Bewegung erst einige Sekunden später zu prüfen, weil sie auf das nächste Vollbild der Kamera warten muss. Beim Substream bekommt sie die Bilder sofort von der Bewegungserkennung |
 | Bewegungs-Vorprüfung | 50 | Empfindlichkeit der Bewegungserkennung, die die KI anstößt |
 
-Auf der KI-Seite gibt es außerdem **Erweitert → Recheneinheit**: **Automatisch** (Grafik, sonst CPU) oder fest GPU bzw. CPU.
+Auf der KI-Seite gibt es außerdem **Erweiterte Einstellungen → Recheneinheit**: **Automatisch** (Grafik, sonst CPU) oder fest GPU bzw. CPU.
 
 </details>
 
@@ -467,7 +540,7 @@ Die Erkennung läuft mit Intels [OpenVINO](https://github.com/openvinotoolkit/op
 <details>
 <summary>Kann ich ein eigenes Modell verwenden, z. B. ohne Internet?</summary>
 
-Ja: auf der KI-Seite unter **Erweitert → Eigenes Modell hochladen** eine `.onnx`-Datei wählen. Unterstützt werden die Modellfamilien D-FINE/RT-DETR und YOLOX; Little Sister erkennt die Familie selbst und prüft das Modell mit einem Testlauf. Eine Katalogdatei unter ihrer Kennung hochladen (z. B. `dfine-s.onnx` oder `yolox-s.onnx`), dann erscheint sie an ihrem Platz in der Liste.
+Ja: auf der KI-Seite unter **Erweiterte Einstellungen → Eigenes Modell hochladen** eine `.onnx`-Datei wählen. Unterstützt werden die Modellfamilien D-FINE/RT-DETR und YOLOX; Little Sister erkennt die Familie selbst und prüft das Modell mit einem Testlauf. Eine Katalogdatei unter ihrer Kennung hochladen (z. B. `dfine-s.onnx` oder `yolox-s.onnx`), dann erscheint sie an ihrem Platz in der Liste.
 
 Die **Klassenliste** braucht man nur, wenn das Modell nicht die 80 Standard-Objektarten (COCO) kennt: dann eine Objektart pro Zeile, in der Reihenfolge, in der das Modell sie ausgibt.
 
@@ -518,7 +591,7 @@ Dazu über **Weiteren Pfad, Port, Variable … hinzufügen**: **Port** Container
 
 Dazu: **Port** Container `8000`, Host `8000`. **Pfad** Container `/models`, Host `/mnt/user/appdata/triton`. **Variable** `NVIDIA_VISIBLE_DEVICES` mit der GPU UUID aus dem Plugin. **Variable** `NVIDIA_DRIVER_CAPABILITIES` mit `compute,utility`. Dann **Anwenden**. Das Image ist mehrere GB groß, der erste Download dauert entsprechend.
 
-**Schritt 3: In Little Sister umstellen.** KI-Seite → **Erweitert** → **Auf einem KI-Server im Netzwerk**. Als Adresse `http://<IP des Unraid-Servers>:8000` und als Modellname `yolox_s` eintragen, dann **Übernehmen**. Oben steht danach „Bereit auf dem KI-Server …“. Mit **Testen** prüfen, ob die Erkennung ankommt. Zurück geht es mit **In Little Sister (empfohlen)**, das zuvor gewählte Modell bleibt dabei erhalten.
+**Schritt 3: In Little Sister umstellen.** KI-Seite → **Erweiterte Einstellungen** → **Auf einem KI-Server im Netzwerk**. Als Adresse `http://<IP des Unraid-Servers>:8000` und als Modellname `yolox_s` eintragen, dann **Übernehmen**. Oben steht danach „Bereit auf dem KI-Server …“. Mit **Testen** prüfen, ob die Erkennung ankommt. Zurück geht es mit **In Little Sister (empfohlen)**, das zuvor gewählte Modell bleibt dabei erhalten.
 
 <details>
 <summary>Der Status zeigt „Der KI-Server ist nicht erreichbar“</summary>
@@ -543,7 +616,7 @@ Little Sister fragt beim Start `GET /v2/models/<Name>` ab und erkennt an Ein- un
 
 ### Kamera-Konfiguration exportieren und importieren
 
-Admins sichern Kameras unter **Einstellungen → Kameras → Alle Kameras exportieren** (oder einzeln beim Bearbeiten) als JSON und spielen sie über **Datei importieren …** wieder ein. Enthalten sind alle Einstellungen samt Erkennungsbereichen, aber keine Aufnahmen. Passwörter nur mit Haken **Passwörter mitexportieren**, dann im **Klartext** – die Datei also wie ein Passwort behandeln. Der Import legt immer neue Kameras an (bei gleichem Namen mit „(2)“ usw.); ist eine Kamera ungültig, wird keine angelegt.
+Admins sichern Kameras unter **Einstellungen → Kameras → Export/Import** mit **Alle Kameras exportieren** als JSON (oder einzeln beim Bearbeiten im Reiter **Verwalten**) und spielen sie dort über **Datei auswählen** wieder ein. Enthalten sind alle Einstellungen samt Erkennungsbereichen, aber keine Aufnahmen. Passwörter nur mit dem Schalter **Passwörter mitexportieren**, dann im **Klartext** – die Datei also wie ein Passwort behandeln. Der Import legt immer neue Kameras an (bei gleichem Namen mit „(2)“ usw.); ist eine Kamera ungültig, wird keine angelegt.
 
 ### Ablage der Aufnahmen
 
@@ -555,7 +628,7 @@ recordings/<kamera-id>/.buffer/                   Zwischenspeicher für den Vorl
 recordings/.little-sister                         Kennung des Aufnahmeordners, nicht löschen
 ```
 
-Segmente sind fragmentierte MP4-Dateien und lassen sich mit jedem Player öffnen. Beim Start liest Little Sister Segmente nach diesem Schema ein, die in der Datenbank fehlen (z. B. nach einer wiederhergestellten Datenbank); danach greift der Ringspeicher wie gewohnt. Alle Aufnahmen einer Kamera löscht ein Admin unter **Einstellungen → Kameras → Kamera bearbeiten → Aufnahmen → Alle Aufnahmen löschen** (Bestätigung durch Eintippen des Kameranamens).
+Segmente sind fragmentierte MP4-Dateien und lassen sich mit jedem Player öffnen. Beim Start liest Little Sister Segmente nach diesem Schema ein, die in der Datenbank fehlen (z. B. nach einer wiederhergestellten Datenbank); danach greift der Ringspeicher wie gewohnt. Alle Aufnahmen einer Kamera löscht ein Admin unter **Einstellungen → Kameras → Bearbeiten → Verwalten → Aufnahmen löschen** (Bestätigung durch Eintippen des Kameranamens).
 
 ### Aufnahmeordner auf Netzfreigabe oder eigener Platte
 

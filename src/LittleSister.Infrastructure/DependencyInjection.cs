@@ -1,7 +1,9 @@
 using LittleSister.Infrastructure.Ai;
 using LittleSister.Infrastructure.Data;
 using LittleSister.Infrastructure.Events;
+using LittleSister.Infrastructure.Faults;
 using LittleSister.Infrastructure.Live;
+using LittleSister.Infrastructure.Mail;
 using LittleSister.Infrastructure.Onvif;
 using LittleSister.Infrastructure.Playback;
 using LittleSister.Infrastructure.Recording;
@@ -44,6 +46,7 @@ public static class DependencyInjection
 
         // Kameras und ONVIF
         services.AddSingleton<CameraCredentialProtector>();
+        services.AddSingleton<CameraAccess>();
         services.AddSingleton<OnvifDiscovery>();
         services.AddSingleton(sp => new OnvifClient(sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<StreamProbe>();
@@ -84,13 +87,28 @@ public static class DependencyInjection
         services.AddSingleton<OpenVinoObjectDetector>();
         services.AddSingleton<IObjectDetector>(sp => sp.GetRequiredService<OpenVinoObjectDetector>());
         services.AddHostedService(sp => sp.GetRequiredService<OpenVinoObjectDetector>());
-        services.AddSingleton<IAiFrameSource, FfmpegAiFrameSource>();
+        services.AddSingleton<FfmpegAiFrameSource>();
+        services.AddSingleton<AiSharedFrames>();
+        services.AddSingleton<IAiFrameSource>(sp => sp.GetRequiredService<AiSharedFrames>());
         services.AddSingleton<AiLiveDetections>();
         services.AddSingleton<AiDetectionRecorder>();
         services.AddSingleton<AiCameraTest>();
         services.AddHostedService(sp => sp.GetRequiredService<AiDetectionRecorder>());
         // Vorfilter ist immer die Bilderkennung, nicht die Auswahl je Kamera (sonst Kreis)
         services.AddSingleton(sp => ActivatorUtilities.CreateInstance<AiMotionSource>(sp, (IMotionSource)sp.GetRequiredService<VideoMotionSource>()));
+
+        // Benachrichtigung per E-Mail
+        services.AddSingleton<SmtpPasswordProtector>();
+        services.AddSingleton<AiMatches>();
+        services.AddSingleton<MailPhoto>();
+        services.AddSingleton<MailSender>();
+        services.AddSingleton<MailNotifier>();
+        services.AddHostedService(sp => sp.GetRequiredService<MailNotifier>());
+
+        // Störungen: Warnzeichen und Mails für Admins
+        services.AddSingleton<FaultMonitor>();
+        services.AddHostedService(sp => sp.GetRequiredService<FaultMonitor>());
+
         services.AddSingleton<MotionEventService>();
         services.AddHostedService(sp => sp.GetRequiredService<MotionEventService>());
 

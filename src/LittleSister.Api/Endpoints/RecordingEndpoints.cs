@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using LittleSister.Api.Security;
 using LittleSister.Core.Recording;
 using LittleSister.Core.Settings;
@@ -5,6 +6,7 @@ using LittleSister.Infrastructure.Ai;
 using LittleSister.Infrastructure.Data;
 using LittleSister.Infrastructure.Playback;
 using LittleSister.Infrastructure.Recording;
+using LittleSister.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
 
@@ -43,9 +45,9 @@ internal static class RecordingEndpoints
 
     /// <param name="date">Tag in der Zeitzone der Installation; ohne Angabe heute.</param>
     private static async Task<IResult> Day(
-        Guid id, DateOnly? date, LittleSisterDbContext db, SegmentThumbnails thumbnails, TimeProvider time, CancellationToken ct)
+        Guid id, DateOnly? date, ClaimsPrincipal user, CameraAccess access, LittleSisterDbContext db, SegmentThumbnails thumbnails, TimeProvider time, CancellationToken ct)
     {
-        if (!await db.Cameras.AnyAsync(c => c.Id == id, ct))
+        if (!(await access.ForAsync(user, ct)).CanSeeRecordings(id) || !await db.Cameras.AnyAsync(c => c.Id == id, ct))
             return Results.NotFound();
 
         var zoneId = await TimeZoneIdAsync(db, ct);
@@ -79,11 +81,12 @@ internal static class RecordingEndpoints
     /// Gespeicherte KI-Rahmen eines Zeitraums (Pflichtenheft F15), je geprüftem Bild zusammengefasst und nach Zeit sortiert.
     /// Höchstens <see cref="MaxDetectionWindow"/> auf einmal.
     /// </summary>
-    private static async Task<IResult> Detections(Guid id, DateTimeOffset fromUtc, DateTimeOffset toUtc, LittleSisterDbContext db, CancellationToken ct)
+    private static async Task<IResult> Detections(
+        Guid id, DateTimeOffset fromUtc, DateTimeOffset toUtc, ClaimsPrincipal user, CameraAccess access, LittleSisterDbContext db, CancellationToken ct)
     {
         if (toUtc <= fromUtc || toUtc - fromUtc > MaxDetectionWindow)
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["toUtc"] = ["detectionWindowInvalid"] });
-        if (!await db.Cameras.AnyAsync(c => c.Id == id, ct))
+        if (!(await access.ForAsync(user, ct)).CanSeeRecordings(id) || !await db.Cameras.AnyAsync(c => c.Id == id, ct))
             return Results.NotFound();
         var rows = await db.AiDetections.AsNoTracking()
             .Where(d => d.CameraId == id && d.TimeUtc >= fromUtc && d.TimeUtc < toUtc)
@@ -95,9 +98,10 @@ internal static class RecordingEndpoints
         return Results.Ok(frames);
     }
 
-    private static async Task<IResult> Playlist(Guid id, DateOnly date, HttpContext http, LittleSisterDbContext db, CancellationToken ct)
+    private static async Task<IResult> Playlist(
+        Guid id, DateOnly date, HttpContext http, CameraAccess access, LittleSisterDbContext db, CancellationToken ct)
     {
-        if (!await db.Cameras.AnyAsync(c => c.Id == id, ct))
+        if (!(await access.ForAsync(http.User, ct)).CanSeeRecordings(id) || !await db.Cameras.AnyAsync(c => c.Id == id, ct))
             return Results.NotFound();
 
         var day = RecordingDay.Of(date, RecordingDay.Zone(await TimeZoneIdAsync(db, ct)));
@@ -112,10 +116,11 @@ internal static class RecordingEndpoints
         return Results.Text(playlist, "application/vnd.apple.mpegurl");
     }
 
-    private static async Task<IResult> SegmentFile(long segmentId, HttpContext http, LittleSisterDbContext db, CancellationToken ct)
+    private static async Task<IResult> SegmentFile(
+        long segmentId, HttpContext http, CameraAccess access, LittleSisterDbContext db, CancellationToken ct)
     {
         var segment = await db.Segments.AsNoTracking().FirstOrDefaultAsync(s => s.Id == segmentId, ct);
-        if (segment is null || !File.Exists(segment.FullPath))
+        if (segment is null || !(await access.ForAsync(http.User, ct)).CanSeeRecordings(segment.CameraId) || !File.Exists(segment.FullPath))
             return Results.NotFound();
 
         // Segmente ändern sich nach dem Schreiben nie mehr
@@ -125,10 +130,11 @@ internal static class RecordingEndpoints
 
     /// <summary>Bildstreifen eines Segments; fehlt er noch (z. B. ältere Aufnahmen), wird er jetzt erzeugt,
     /// sofern Vorschaubilder eingeschaltet sind.</summary>
-    private static async Task<IResult> Thumbnails(long segmentId, HttpContext http, LittleSisterDbContext db, SegmentThumbnails thumbnails, CancellationToken ct)
+    private static async Task<IResult> Thumbnails(
+        long segmentId, HttpContext http, CameraAccess access, LittleSisterDbContext db, SegmentThumbnails thumbnails, CancellationToken ct)
     {
         var segment = await db.Segments.AsNoTracking().FirstOrDefaultAsync(s => s.Id == segmentId, ct);
-        if (segment is null)
+        if (segment is null || !(await access.ForAsync(http.User, ct)).CanSeeRecordings(segment.CameraId))
             return Results.NotFound();
         var exists = File.Exists(SegmentThumbnails.PathOf(segment))
             || (await thumbnails.IsEnabledAsync(ct) && await thumbnails.EnsureAsync(segment).WaitAsync(ct));
@@ -140,7 +146,7 @@ internal static class RecordingEndpoints
     }
 
     private static async Task<IResult> Export(
-        Guid id, DateTimeOffset fromUtc, DateTimeOffset toUtc, HttpContext http, LittleSisterDbContext db, ClipExport export, CancellationToken ct)
+        Guid id, DateTimeOffset fromUtc, DateTimeOffset toUtc, HttpContext http, CameraAccess access, LittleSisterDbContext db, ClipExport export, CancellationToken ct)
     {
         if (toUtc <= fromUtc)
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["toUtc"] = ["endBeforeStart"] });
@@ -148,7 +154,7 @@ internal static class RecordingEndpoints
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["toUtc"] = ["exportTooLong"] });
 
         var camera = await db.Cameras.AsNoTracking().Where(c => c.Id == id).Select(c => new { c.Name }).FirstOrDefaultAsync(ct);
-        if (camera is null)
+        if (camera is null || !(await access.ForAsync(http.User, ct)).CanSeeRecordings(id))
             return Results.NotFound();
 
         var segments = await db.Segments.AsNoTracking()

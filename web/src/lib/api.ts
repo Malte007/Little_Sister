@@ -93,18 +93,91 @@ export interface CurrentUser {
 	roles: string[];
 }
 
+/** Eingeschränkte Rechte an einer Kamera; nicht genannte Kameras sind freigegeben */
+export interface CameraLimit {
+	cameraId: string;
+	live: boolean;
+	recordings: boolean;
+}
+
 export interface UserInfo {
 	id: string;
 	userName: string;
 	role: 'Admin' | 'Viewer';
 	lockedOut: boolean;
 	createdAtUtc: string;
+	limits: CameraLimit[];
+	/** Vom Admin erlaubt; aus = keine Mails */
+	mailAllowed: boolean;
+	email: string | null;
+}
+
+/** Eigene Mail-Wünsche; blocked = warum gerade keine Mails möglich sind */
+export interface MyMails {
+	blocked: 'mailOff' | 'mailNotAllowed' | null;
+	enabled: boolean;
+	email: string | null;
+	mutedCameras: string[];
+	quietTimes: QuietTime[];
+	/** Sprache der Mails */
+	language: string;
+}
+
+/** Ruhezeit: Tage 0 = Montag … 6 = Sonntag, Uhrzeiten als HH:mm; Ende vor Beginn = am nächsten Tag */
+export interface QuietTime {
+	days: number[];
+	from: string;
+	to: string;
+}
+
+/** Mailserver und Versand (Admin); das Passwort liefert der Server nie aus */
+export interface MailServer {
+	enabled: boolean;
+	host: string | null;
+	port: number;
+	security: 'Auto' | 'Ssl' | 'StartTls' | 'None';
+	username: string | null;
+	hasPassword: boolean;
+	from: string | null;
+	lockMinutes: number;
+	photoDelaySeconds: number;
+	drawBoxes: boolean;
+	bcc: boolean;
+	systemFaults: boolean;
+	offlineMinutes: number;
+}
+
+/** Laufende Störung der Installation (nur für Admins) */
+export interface Fault {
+	kind: 'CameraOffline' | 'RecordingsUnavailable' | 'StorageFull' | 'AiFailed';
+	cameraId: string | null;
+	camera: string | null;
+	sinceUtc: string;
 }
 
 export interface SystemInfo {
 	version: string;
 	language: string;
 	timeZoneId: string;
+}
+
+/** Stufe wie in .NET (Microsoft.Extensions.Logging.LogLevel). */
+export type LogLevel = 'Trace' | 'Debug' | 'Information' | 'Warning' | 'Error' | 'Critical';
+
+/** Ein Eintrag im Server-Protokoll; Zugangsdaten hat der Server bereits entfernt. */
+export interface LogEntry {
+	id: number;
+	time: string;
+	level: LogLevel;
+	category: string;
+	message: string;
+}
+
+/** Antwort von GET /api/system/log. */
+export interface ServerLog {
+	debug: boolean;
+	capacity: number;
+	entries: LogEntry[];
 }
 
 /** Standby = wartet auf Bewegung, speichert nichts */
@@ -192,6 +265,8 @@ export interface Camera {
 		newestUtc: string | null;
 		estimatedDays: number | null;
 	};
+	/** Darf der angemeldete Benutzer die Aufnahmen ansehen? */
+	canViewRecordings: boolean;
 }
 
 /** Eingaben beim Anlegen/Ändern; password null = beim Ändern unverändert lassen. */
@@ -226,6 +301,8 @@ export interface CameraInput {
 	quotaGb: number;
 	maxRetentionDays: number | null;
 	rotation: number;
+	/** Nur beim Anlegen: Benutzer, die die Kamera nicht oder ohne Aufnahmen sehen sollen */
+	userLimits?: { userId: string; live: boolean; recordings: boolean }[];
 }
 
 export interface DiscoveredDevice {

@@ -35,7 +35,11 @@
 		expand: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7',
 		shrink: 'M20 4l-6 6M14 5v5h5M4 20l6-6M10 19v-5H5',
 		up: 'M6 15l6-6 6 6',
-		down: 'M6 9l6 6 6-6'
+		down: 'M6 9l6 6 6-6',
+		bug: 'M9 7a3 3 0 0 1 6 0M8 9h8v5a4 4 0 0 1-8 0zM12 11v7M4 10l4 1M20 10l-4 1M4 18l4-2M20 18l-4-2M5 14h3M19 14h-3',
+		mail: 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3.5 7.5L12 13l8.5-5.5',
+		warning: 'M12 4L2.5 20h19zM12 10v4.5M12 17.2h.01',
+		log: 'M6 3h9l4 4v14H6zM15 3v4h4M9 11h7M9 14.5h7M9 18h4'
 	} as const;
 
 	export type IconName = keyof typeof paths;

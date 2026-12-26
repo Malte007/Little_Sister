@@ -44,8 +44,61 @@ public sealed class SystemSettings
     /// <summary>Spalten der Startansicht: 0 = automatisch, sonst 2, 3 oder 4 (siehe Cameras.HomeColumns).</summary>
     public int HomeColumns { get; set; }
 
+    /// <summary>Ausführliches Protokoll (Stufe Debug) für Little Sister; hat Vorrang vor appsettings/Umgebungsvariablen.</summary>
+    public bool DebugLogging { get; set; }
+
+    /// <summary>Hauptschalter für Benachrichtigungen per E-Mail.</summary>
+    public bool MailEnabled { get; set; }
+
+    /// <summary>Mailserver (SMTP), z. B. smtp.example.com.</summary>
+    public string? SmtpHost { get; set; }
+
+    public int SmtpPort { get; set; } = 587;
+
+    /// <summary>Verschlüsselung zum Mailserver, siehe <see cref="SmtpSecurity"/>.</summary>
+    public string SmtpSecurity { get; set; } = Settings.SmtpSecurity.Auto;
+
+    public string? SmtpUsername { get; set; }
+
+    /// <summary>Verschlüsseltes SMTP-Passwort; verlässt den Server nie und gehört nie ins Protokoll.</summary>
+    public string? SmtpProtectedPassword { get; set; }
+
+    /// <summary>Absenderadresse der Mails.</summary>
+    public string? MailFrom { get; set; }
+
+    /// <summary>So viele Minuten kommt nach einer Mail keine weitere von derselben Kamera.</summary>
+    public int MailLockMinutes { get; set; } = 5;
+
+    /// <summary>Größte einstellbare Verzögerung für <see cref="MailPhotoDelaySeconds"/>.</summary>
+    public const int MaxMailPhotoDelaySeconds = 60;
+
+    /// <summary>So viele Sekunden nach Beginn der Aufnahme entsteht das Foto (und damit die Mail), auch wenn sie dann schon zu Ende ist.</summary>
+    public int MailPhotoDelaySeconds { get; set; }
+
+    /// <summary>KI-Rahmen ins Foto der Mail zeichnen.</summary>
+    public bool MailDrawBoxes { get; set; }
+
+    /// <summary>Eine Mail an alle per BCC statt einer eigenen Mail je Benutzer.</summary>
+    public bool MailBcc { get; set; } = true;
+
+    /// <summary>Störungen (Kamera offline, Speicher voll …) per Mail an die Admins melden.</summary>
+    public bool MailSystemFaults { get; set; } = true;
+
+    /// <summary>Nach so vielen Minuten ohne Verbindung gilt eine Kamera als offline (Mail und Warnzeichen).</summary>
+    public int MailOfflineMinutes { get; set; } = 5;
+
     /// <summary>Zeitpunkt, zu dem die Ersteinrichtung abgeschlossen wurde.</summary>
     public DateTimeOffset SetupCompletedAtUtc { get; set; }
+}
+
+/// <summary>Mögliche Werte für <see cref="SystemSettings.SmtpSecurity"/>.</summary>
+public static class SmtpSecurity
+{
+    /// <summary>Port 465 mit TLS, sonst STARTTLS; ohne Verschlüsselung wird kein Passwort gesendet.</summary>
+    public const string Auto = "Auto";
+    public const string Ssl = "Ssl", StartTls = "StartTls", None = "None";
+
+    public static readonly string[] All = [Auto, Ssl, StartTls, None];
 }
 
 /// <summary>Mögliche Werte für <see cref="SystemSettings.AiEngine"/>.</summary>

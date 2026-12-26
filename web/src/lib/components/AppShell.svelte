@@ -7,6 +7,7 @@
 	import { api, type CurrentUser } from '#lib/api.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { connectStatus, disconnectStatus } from '#lib/live/status.svelte.js';
+	import FaultMenu from './FaultMenu.svelte';
 	import Icon, { type IconName } from './Icon.svelte';
 	import LanguageSwitcher from './LanguageSwitcher.svelte';
 	import Logo from './Logo.svelte';
@@ -65,6 +66,22 @@
 						active: path.startsWith('/settings/ai')
 					}
 				]
+			: []),
+		{
+			href: '/settings/notifications',
+			label: t('nav.notifications'),
+			icon: 'mail',
+			active: path.startsWith('/settings/notifications')
+		},
+		...(isAdmin
+			? [
+					{
+						href: '/settings/log',
+						label: t('nav.log'),
+						icon: 'log' as const,
+						active: path.startsWith('/settings/log')
+					}
+				]
 			: [])
 	]);
 	const inSettings = $derived(settingsItems.some((i) => i.active));
@@ -111,7 +128,7 @@
 
 	// Statusmeldungen der Kameras empfangen, solange jemand angemeldet ist
 	onMount(() => {
-		connectStatus();
+		connectStatus(isAdmin);
 		return disconnectStatus;
 	});
 
@@ -162,6 +179,7 @@
 			{/if}
 		</div>
 	</nav>
+	{#if isAdmin}<FaultMenu />{/if}
 	<div class="right">
 		<LanguageSwitcher />
 		<span class="muted user">{user.userName}</span>

@@ -274,6 +274,39 @@ namespace LittleSister.Infrastructure.Data.Migrations
                     b.ToTable("Segments", (string)null);
                 });
 
+            modelBuilder.Entity("LittleSister.Core.Security.UserCameraLimit", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("CameraId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Live")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("UserId", "CameraId");
+
+                    b.HasIndex("CameraId");
+
+                    b.ToTable("UserCameraLimits", (string)null);
+                });
+
+            modelBuilder.Entity("LittleSister.Core.Security.UserMutedCamera", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("CameraId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("UserId", "CameraId");
+
+                    b.HasIndex("CameraId");
+
+                    b.ToTable("UserMutedCameras", (string)null);
+                });
+
             modelBuilder.Entity("LittleSister.Core.Settings.SystemSettings", b =>
                 {
                     b.Property<int>("Id")
@@ -304,6 +337,9 @@ namespace LittleSister.Infrastructure.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("DebugLogging")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("HomeColumns")
                         .HasColumnType("INTEGER");
 
@@ -311,6 +347,31 @@ namespace LittleSister.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(10)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("MailBcc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("MailDrawBoxes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("MailEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("MailFrom")
+                        .HasMaxLength(254)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("MailLockMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MailOfflineMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MailPhotoDelaySeconds")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("MailSystemFaults")
+                        .HasColumnType("INTEGER");
 
                     b.Property<double>("MinFreeGb")
                         .ValueGeneratedOnAdd()
@@ -324,6 +385,25 @@ namespace LittleSister.Infrastructure.Data.Migrations
 
                     b.Property<long>("SetupCompletedAtUtc")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("SmtpHost")
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SmtpPort")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SmtpProtectedPassword")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SmtpSecurity")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SmtpUsername")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
 
                     b.Property<bool>("ThumbnailsEnabled")
                         .HasColumnType("INTEGER");
@@ -366,6 +446,18 @@ namespace LittleSister.Infrastructure.Data.Migrations
 
                     b.Property<long?>("LockoutEnd")
                         .HasColumnType("INTEGER");
+
+                    b.Property<bool>("MailAllowed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("MailEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("MailLanguage")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MailQuietTimes")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("NormalizedEmail")
                         .HasMaxLength(256)
@@ -563,6 +655,36 @@ namespace LittleSister.Infrastructure.Data.Migrations
                     b.HasOne("LittleSister.Core.Cameras.Camera", null)
                         .WithMany()
                         .HasForeignKey("CameraId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("LittleSister.Core.Security.UserCameraLimit", b =>
+                {
+                    b.HasOne("LittleSister.Core.Cameras.Camera", null)
+                        .WithMany()
+                        .HasForeignKey("CameraId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("LittleSister.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("LittleSister.Core.Security.UserMutedCamera", b =>
+                {
+                    b.HasOne("LittleSister.Core.Cameras.Camera", null)
+                        .WithMany()
+                        .HasForeignKey("CameraId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("LittleSister.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

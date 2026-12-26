@@ -215,12 +215,12 @@ public class AiTests
     }
 
     private static (AiMotionSource Source, CameraStatusRegistry Statuses) Create(
-        FakePrefilter prefilter, FakeDetector detector, FakeFrames frames, AiLiveDetections? live = null, AiDetectionRecorder? recorder = null)
+        FakePrefilter prefilter, FakeDetector detector, FakeFrames frames, AiLiveDetections? live = null, AiDetectionRecorder? recorder = null, AiMatches? matches = null)
     {
         var statuses = new CameraStatusRegistry(TimeProvider.System);
         // Ohne Datenbank: der Rekorder sammelt nur, geschrieben wird hier nichts
         recorder ??= new AiDetectionRecorder(null!, TimeProvider.System, NullLogger<AiDetectionRecorder>.Instance);
-        return (new AiMotionSource(prefilter, detector, frames, statuses, live ?? new AiLiveDetections(), recorder, TimeProvider.System,
+        return (new AiMotionSource(prefilter, detector, frames, statuses, live ?? new AiLiveDetections(), recorder, matches ?? new AiMatches(), TimeProvider.System,
             NullLogger<AiMotionSource>.Instance), statuses);
     }
 
@@ -238,7 +238,8 @@ public class AiTests
         var prefilter = new FakePrefilter();
         var detector = new FakeDetector { Label = null };
         var frames = new FakeFrames();
-        var (source, statuses) = Create(prefilter, detector, frames);
+        var matches = new AiMatches();
+        var (source, statuses) = Create(prefilter, detector, frames, matches: matches);
         var camera = new Camera { MotionDetection = MotionDetection.Ai };
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await using var e = source.WatchAsync(camera, cts.Token).GetAsyncEnumerator(cts.Token);
@@ -259,6 +260,7 @@ public class AiTests
         Assert.True(await pending);
         Assert.True(e.Current);
         Assert.Equal("person", statuses.Get(camera.Id).AiObject);
+        Assert.Equal("person", Assert.Single(matches.Latest(camera.Id, DateTimeOffset.UtcNow)!.Boxes).Label); // für ein verzögertes Mail-Foto
 
         // Person weg, Bewegung vorbei → Ende nach Haltezeit
         detector.Label = null;

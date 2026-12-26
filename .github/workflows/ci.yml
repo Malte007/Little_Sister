@@ -13,6 +13,8 @@ name: CI
 # Tags auf develop (Commit nicht auf main) werden automatisch Vorabversionen ohne Docker-"latest".
 # Commits und Pull Requests lösen nichts aus, um Actions-Minuten zu sparen;
 # von Hand startbar unter Actions → CI → "Run workflow" (dann nur bauen und testen).
+# Endet der Tag auf "-notest" (z. B. v1.3.0-beta.12-notest), wird gebaut und veröffentlicht, aber ohne Tests.
+# Das Kennzeichen gehört nicht zur Version: Release-Paket, App und Docker-Image heißen dann 1.3.0-beta.12.
 on:
   push:
     tags: ['v*']
@@ -25,6 +27,9 @@ permissions:
 jobs:
   build-test:
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    env:
+      # Tag mit Kennzeichen "-notest" → Tests überspringen (nur bauen)
+      SKIP_TESTS: ${{ startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref_name, '-notest') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -36,6 +41,7 @@ jobs:
       # Statisches ffmpeg (nur ffmpeg + ffprobe, ein Download) statt apt: apt zieht über 100 Pakete und dauert Minuten.
       # Der Download wird zwischengespeichert; ohne Cache-Server (z. B. Gitea ohne Cache) wird er nur jedes Mal geladen.
       - name: ffmpeg aus dem Zwischenspeicher
+        if: env.SKIP_TESTS != 'true'
         id: ffmpeg-cache
         uses: actions/cache@v4
         continue-on-error: true
@@ -43,6 +49,7 @@ jobs:
           path: ~/.local/ffmpeg
           key: ffmpeg-static-v1-${{ runner.os }}-${{ runner.arch }}
       - name: ffmpeg installieren (für die Aufnahme-Tests)
+        if: env.SKIP_TESTS != 'true'
         run: |
           if command -v ffmpeg >/dev/null; then exit 0; fi
           DIR="$HOME/.local/ffmpeg"
@@ -60,6 +67,7 @@ jobs:
           echo "$DIR" >> "$GITHUB_PATH"
           "$DIR/ffmpeg" -hide_banner -version | head -1
       - name: go2rtc installieren (für die Live-Tests)
+        if: env.SKIP_TESTS != 'true'
         env:
           GO2RTC_VERSION: '1.9.14'
         run: |
@@ -71,7 +79,9 @@ jobs:
           fi
           go2rtc -version
       - name: Bauen und testen
-        run: ./scripts/build.sh
+        run: |
+          if [[ "$SKIP_TESTS" == "true" ]]; then echo "::warning::Tag mit Kennzeichen -notest: Tests werden übersprungen"; fi
+          ./scripts/build.sh
 
   # Fertiges Paket als GitHub-Release, damit Server nicht selbst bauen (install-ubuntu.sh --release).
   # Nur auf GitHub; Gitea hat eigene Releases und kein gh.
@@ -92,7 +102,10 @@ jobs:
         with:
           node-version: '24'
       - name: Paket bauen
-        run: VERSION="${GITHUB_REF_NAME#v}" OUT=artifacts ./scripts/package.sh
+        # Version ohne "v" und ohne Kennzeichen "-notest"
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${VERSION%-notest}" OUT=artifacts ./scripts/package.sh
       - name: Release anlegen und Paket anhängen
         env:
           GH_TOKEN: ${{ github.token }}
@@ -120,6 +133,7 @@ jobs:
         run: |
           echo "IMAGE=${REGISTRY}/${{ vars.IMAGE_NAME || github.repository }}" >> "$GITHUB_ENV"
           VERSION="${GITHUB_REF#refs/tags/v}"
+          VERSION="${VERSION%-notest}"   # Kennzeichen "-notest" gehört nicht zum Image-Namen
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
           # "latest" nur für fertige Versionen auf main; Vorabversionen (Zusatz wie -test oder Tag auf develop)
           # bekommen nur ihren eigenen Namen
@@ -132,3 +146,25 @@ jobs:
           password: ${{ secrets.REGISTRY_PASSWORD || secrets.GITHUB_TOKEN }}
       - name: Image bauen und veröffentlichen
         run: ./scripts/docker-build.sh
+
+  # Alte Betas aufräumen: die neuesten 3 Beta-Releases bleiben (einstellbar über Variable KEEP_BETAS),
+  # ältere Beta-Releases und ihre Docker-Images in ghcr.io werden gelöscht. Fertige Versionen und Git-Tags bleiben.
+  # Das Löschen der Images klappt mit dem GITHUB_TOKEN, weil dieser Workflow sie veröffentlicht hat
+  # (das Repository hat dann Admin-Recht am Paket).
+  cleanup-betas:
+    needs: [release, docker]
+    if: startsWith(github.ref, 'refs/tags/v') && github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Alte Betas löschen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          KEEP: ${{ vars.KEEP_BETAS || '3' }}
+          # Images nur aufräumen, wenn sie in ghcr.io liegen
+          IMAGE: ${{ (vars.REGISTRY || 'ghcr.io') == 'ghcr.io' && (vars.IMAGE_NAME || github.repository) || '' }}
+        run: ./scripts/cleanup-betas.sh
