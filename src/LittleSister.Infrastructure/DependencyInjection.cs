@@ -87,7 +87,9 @@ public static class DependencyInjection
         services.AddSingleton<OpenVinoObjectDetector>();
         services.AddSingleton<IObjectDetector>(sp => sp.GetRequiredService<OpenVinoObjectDetector>());
         services.AddHostedService(sp => sp.GetRequiredService<OpenVinoObjectDetector>());
-        services.AddSingleton<IAiFrameSource, FfmpegAiFrameSource>();
+        services.AddSingleton<FfmpegAiFrameSource>();
+        services.AddSingleton<AiSharedFrames>();
+        services.AddSingleton<IAiFrameSource>(sp => sp.GetRequiredService<AiSharedFrames>());
         services.AddSingleton<AiLiveDetections>();
         services.AddSingleton<AiDetectionRecorder>();
         services.AddSingleton<AiCameraTest>();

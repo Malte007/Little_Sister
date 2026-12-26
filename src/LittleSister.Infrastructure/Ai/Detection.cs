@@ -4,7 +4,11 @@ namespace LittleSister.Infrastructure.Ai;
 public sealed record Detection(string Label, float Confidence, float X, float Y, float Width, float Height);
 
 /// <summary>Ein Bild im RGB-Format (3 Byte je Pixel, zeilenweise).</summary>
-public sealed record RgbFrame(int Width, int Height, byte[] Pixels);
+public sealed record RgbFrame(int Width, int Height, byte[] Pixels)
+{
+    /// <summary>So viel später als gewöhnlich kam das Bild an; für den Zeitpunkt der Rahmen abzuziehen.</summary>
+    public TimeSpan Delay { get; init; }
+}
 
 /// <summary>Die 80 Objektarten des COCO-Datensatzes in der üblichen Reihenfolge der Modelle.</summary>
 public static class CocoClasses
