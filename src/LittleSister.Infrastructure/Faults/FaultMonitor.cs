@@ -200,14 +200,7 @@ public sealed class FaultMonitor(
         _ when IsDiskFull(status) => Health.Unknown,
         CameraState.Error or CameraState.Connecting => Health.Bad,
         CameraState.Recording => Health.Ok,
-        // Ohne Vorlauf läuft im Wartezustand keine Aufnahme; dann zeigt nur die Bewegungserkennung, ob die Kamera da ist
-        CameraState.Standby when camera is { RecordingMode: RecordingMode.Motion, PreRollSeconds: 0 } => status.Events switch
-        {
-            EventState.Connected => Health.Ok,
-            EventState.Error when camera.MotionDetection != MotionDetection.Onvif || status.EventError == "onvifUnreachable" => Health.Bad,
-            EventState.Error => Health.Ok, // Kamera antwortet, nur ihre Ereignisse gehen nicht
-            _ => Health.Unknown,
-        },
+        // Im Wartezustand läuft der Stream in den Zwischenspeicher, die Kamera ist also da
         CameraState.Standby => Health.Ok,
         _ => Health.Unknown, // Idle: Aufnahme startet gerade neu, z. B. nach einer Änderung
     };

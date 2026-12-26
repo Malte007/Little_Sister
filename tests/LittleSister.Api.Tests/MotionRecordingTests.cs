@@ -91,7 +91,7 @@ public class MotionRecordingTests
     }
 
     [Fact]
-    public async Task OhneVorlauf_NimmtNurWaehrendDerBewegungAuf()
+    public async Task OhneVorlauf_StreamLaeuftSchon_GespeichertWirdNurDieBewegung()
     {
         var (factory, admin, id, motion) = await StartAsync(preRoll: 0, postRoll: 1);
         using var _ = factory;
@@ -99,6 +99,13 @@ public class MotionRecordingTests
         await WaitUntilAsync(async () => await StateAsync(admin, id) == "Standby", "Kamera wartet nicht auf Bewegung");
         await Task.Delay(2000);
         Assert.Empty(await SegmentsAsync(factory, id));
+        // Die Datei der letzten Sekunden liegt im Arbeitsspeicher, nicht im Aufnahmeordner
+        var memory = $"/dev/shm/little-sister-{id:N}";
+        if (OperatingSystem.IsLinux())
+        {
+            Assert.NotEmpty(Directory.EnumerateFiles(memory));
+            Assert.Empty(Directory.EnumerateFiles(SegmentFiles.BufferDirectory(factory.RecordingsPath, id)));
+        }
 
         var motionStart = DateTimeOffset.UtcNow;
         motion.Set(true);
@@ -111,11 +118,17 @@ public class MotionRecordingTests
         await Task.Delay(2500);
         var segments = await SegmentsAsync(factory, id);
         Assert.Equal(count, segments.Count);
-        Assert.All(segments, s => Assert.True(s.StartUtc >= motionStart.AddSeconds(-1)));
+        // Das Bild läuft schon vor der Auslösung, aber es bleibt nur das letzte Stück davor
+        Assert.True(segments[0].StartUtc <= motionStart, "Aufnahme beginnt erst nach der Auslösung");
+        Assert.True(segments[0].StartUtc >= motionStart.AddSeconds(-9), "Zu viel vor der Auslösung übernommen");
 
         using var scope = factory.Services.CreateScope();
         var e = Assert.Single(await scope.ServiceProvider.GetRequiredService<LittleSisterDbContext>().Events.Where(x => x.CameraId == id).ToListAsync());
         Assert.NotNull(e.EndUtc);
+
+        // Kamera gelöscht: nichts bleibt im Arbeitsspeicher liegen
+        (await admin.DeleteAsync($"/api/cameras/{id}")).EnsureSuccessStatusCode();
+        await WaitUntilAsync(() => Task.FromResult(!Directory.Exists(memory)), "Zwischenspeicher bleibt im Arbeitsspeicher");
     }
 
     [Fact]

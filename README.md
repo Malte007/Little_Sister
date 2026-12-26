@@ -395,7 +395,7 @@ Mit **Nur in bestimmten Bereichen erkennen** wird das Standbild in 16×12 Felder
 
 | Vorlauf | Verhalten |
 | --- | --- |
-| 0 s | ffmpeg startet erst mit der Bewegung und endet nach dem Nachlauf. Die ersten 1–3 s bis zum Verbindungsaufbau fehlen. |
+| 0 s | Der Stream läuft dauernd, gemerkt werden nur die letzten Sekunden im Arbeitsspeicher. Die Aufnahme beginnt kurz vor der Bewegung, ohne Bewegung wird nichts auf die Platte geschrieben. Ist im Arbeitsspeicher kein Platz (Docker: `/dev/shm`, meist 64 MB), dient `.buffer` im Aufnahmeordner. |
 | > 0 s | Der Stream läuft dauernd in einen kurzen Zwischenspeicher (`.buffer`); bei Bewegung wird das Stück davor übernommen. |
 
 Der Nachlauf (0–600 s) bestimmt, wie lange nach der Bewegung weiter aufgenommen wird. Bewegungen erscheinen als gelbe Balken auf der Zeitleiste, **‹ Bewegung** und **Bewegung ›** springen dorthin. Im Kamerastatus bedeutet **Wartet auf Bewegung**, dass gerade nichts gespeichert wird. Bei Daueraufnahme werden Bewegungen nur per ONVIF markiert (die Bilderkennung läuft nur im Modus „Bei Bewegung“).
@@ -461,7 +461,7 @@ Alles unter **Erweiterte Einstellungen** kann auf dem Standard bleiben; was es b
 
 **Gut zu wissen:**
 
-- Die Aufnahme startet etwas später als bei reiner Bewegung, weil die KI erst hinsehen muss. Ein **Vorlauf** von ein paar Sekunden (in den Kamera-Einstellungen) sorgt dafür, dass der Anfang trotzdem drauf ist.
+- Die KI muss erst hinsehen, bevor sie auslöst. Ein **Vorlauf** von ein paar Sekunden (in den Kamera-Einstellungen) zeigt auch, was davor geschah.
 - Ein geparktes Auto oder eine stillstehende Person hält die Aufnahme nicht endlos offen: Aufgenommen wird nur, solange sich etwas bewegt, und bis 10 Sekunden danach.
 - Zeigt die Kachel einer Kamera eine gelbe Warnung, ist die KI gerade nicht bereit (ausgeschaltet, kein Modell, Fehler). Die Kamera nimmt dann bei jeder Bewegung auf.
 - Die KI rechnet am schnellsten auf der Intel-Grafik im Prozessor. Bei Docker auf Unraid muss man ihr die Grafik einmal freigeben, siehe [Docker auf Unraid](#docker-auf-unraid). Ohne Freigabe läuft sie auf dem Prozessor, nur etwas langsamer.
