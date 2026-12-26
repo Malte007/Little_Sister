@@ -72,6 +72,45 @@ public class MotionRecordingTests
     }
 
     [Fact]
+    public async Task Puffer_OhneVorlauf_KuerztNurDenAnfangEinerAufnahme()
+    {
+        var dir = Directory.CreateTempSubdirectory("ls-buffer-").FullName;
+        try
+        {
+            var cuts = new List<double>();
+            var starts = new List<DateTimeOffset?>();
+            var buffer = new PreRollBuffer((_, _, start) =>
+            {
+                starts.Add(start);
+                return Task.FromResult<Segment?>(new Segment());
+            }, TimeSpan.Zero, Post, (_, at, duration) =>
+            {
+                cuts.Add(at.TotalSeconds);
+                return Task.FromResult(duration - TimeSpan.FromSeconds(2)); // letztes Vollbild 2 s nach Dateibeginn
+            });
+            Task<Segment?> Add(int second, MotionState motion) =>
+                buffer.AddAsync(Path.Combine(dir, T0.AddSeconds(second).ToString("yyyyMMdd'T'HHmmss'Z'") + ".mp4"), Pre, motion, T0.AddSeconds(second + 5));
+
+            // Auslösung 12:00:03 im Segment 12:00:00–05: Beginn rückt auf 12:00:02
+            Assert.NotNull(await Add(0, new MotionState(true, T0.AddSeconds(3), null)));
+            Assert.NotNull(await Add(5, new MotionState(false, T0.AddSeconds(3), T0.AddSeconds(8))));
+            // Neue Bewegung im Nachlauf: dieselbe Aufnahme, nichts herausschneiden
+            Assert.NotNull(await Add(10, new MotionState(true, T0.AddSeconds(13), null)));
+            Assert.Equal([3], cuts);
+            Assert.Equal([T0.AddSeconds(2), T0.AddSeconds(5), T0.AddSeconds(10)], starts);
+
+            // Nach einer Pause beginnt eine neue Aufnahme und wird wieder gekürzt
+            Assert.Null(await Add(40, new MotionState(false, T0.AddSeconds(13), T0.AddSeconds(15))));
+            Assert.NotNull(await Add(45, new MotionState(true, T0.AddSeconds(49), null)));
+            Assert.Equal([3, 4], cuts);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Puffer_GibtGemessenenBeginnWeiter()
     {
         var dir = Directory.CreateTempSubdirectory("ls-buffer-").FullName;

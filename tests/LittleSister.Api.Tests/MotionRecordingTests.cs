@@ -120,7 +120,7 @@ public class MotionRecordingTests
         Assert.Equal(count, segments.Count);
         // Das Bild läuft schon vor der Auslösung, aber es bleibt nur das letzte Stück davor
         Assert.True(segments[0].StartUtc <= motionStart, "Aufnahme beginnt erst nach der Auslösung");
-        Assert.True(segments[0].StartUtc >= motionStart.AddSeconds(-9), "Zu viel vor der Auslösung übernommen");
+        Assert.True(segments[0].StartUtc >= motionStart.AddSeconds(-2.5), "Zu viel vor der Auslösung übernommen");
 
         using var scope = factory.Services.CreateScope();
         var e = Assert.Single(await scope.ServiceProvider.GetRequiredService<LittleSisterDbContext>().Events.Where(x => x.CameraId == id).ToListAsync());
