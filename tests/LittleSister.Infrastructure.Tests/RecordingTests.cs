@@ -26,6 +26,8 @@ public class RecordingTests
         var args = CameraRecorder.BuildArguments(["-i", "rtsp://cam/stream"], "/rec/.incoming", 60);
         var joined = string.Join(' ', args);
         Assert.Contains("-c:v copy", joined);
+        Assert.Contains("-c:a aac -b:a 64k", joined);
+        Assert.Contains("-c:a copy", string.Join(' ', CameraRecorder.BuildArguments(["-i", "x"], "/r", 60, copyAudio: true)));
         Assert.Contains("-segment_time 60", joined);
         Assert.Contains("-segment_list pipe:1", joined);
         Assert.Equal(Path.Combine("/rec/.incoming", SegmentFiles.IncomingPattern), args[^1]);

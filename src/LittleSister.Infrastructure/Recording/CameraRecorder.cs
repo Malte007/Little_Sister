@@ -29,6 +29,7 @@ public sealed class CameraRecorder(
     private static readonly TimeSpan[] Backoff = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(8)];
 
     private readonly MemoryBuffer memory = new(camera.Id);
+    private readonly AudioFormat audio = new(options, logger);
 
     private TimeSpan PreRoll => TimeSpan.FromSeconds(camera.PreRollSeconds);
     private TimeSpan PostRoll => TimeSpan.FromSeconds(camera.PostRollSeconds);
@@ -176,9 +177,13 @@ public sealed class CameraRecorder(
             RedirectStandardError = true,
             UseShellExecute = false,
         };
+        var inputArguments = input.CreateInputArguments(camera);
+        var copyAudio = await audio.CanCopyAsync(inputArguments, ct);
+        if (ct.IsCancellationRequested)
+            return new RunResult(0, null, 0);
         // Dateinamen per strftime immer in UTC, unabhängig von der Zeitzone des Servers
         psi.Environment["TZ"] = "UTC";
-        foreach (var arg in BuildArguments(input.CreateInputArguments(camera), directory, segmentSeconds, camera.Rotation))
+        foreach (var arg in BuildArguments(inputArguments, directory, segmentSeconds, camera.Rotation, copyAudio))
             psi.ArgumentList.Add(arg);
 
         var existing = Directory.EnumerateFiles(directory).ToHashSet();
@@ -277,6 +282,9 @@ public sealed class CameraRecorder(
         string? lastError;
         lock (lastErrors)
             lastError = lastErrors.LastOrDefault();
+        // Ohne ein einziges Segment könnte das Tonformat inzwischen ein anderes sein: beim nächsten Start neu prüfen
+        if (segments == 0)
+            audio.Forget();
         return new RunResult(process.ExitCode, lastError, segments);
     }
 
@@ -295,16 +303,18 @@ public sealed class CameraRecorder(
     /// <summary>Fragmentiertes MP4: auch bei Absturz lesbar und später per HLS abspielbar.</summary>
     internal const string Mp4Flags = "+frag_keyframe+empty_moov+default_base_moof";
 
-    /// <summary>ffmpeg-Aufruf: Video kopieren (keine CPU-Last), Ton nach AAC, damit auch G.711-Kameras in MP4 passen.
+    /// <summary>ffmpeg-Aufruf: Video kopieren (keine CPU-Last), Ton nach AAC, damit auch G.711-Kameras in MP4 passen;
+    /// sendet die Kamera schon AAC (<paramref name="copyAudio"/>), wird auch der Ton nur kopiert.
     /// Eine Drehung wird nur als Markierung in die Datei geschrieben; Player drehen beim Abspielen.</summary>
-    internal static IReadOnlyList<string> BuildArguments(IReadOnlyList<string> inputArguments, string incomingDirectory, int segmentSeconds, int rotation = 0) =>
+    internal static IReadOnlyList<string> BuildArguments(IReadOnlyList<string> inputArguments, string incomingDirectory, int segmentSeconds, int rotation = 0, bool copyAudio = false) =>
     [
         "-hide_banner", "-loglevel", "warning",
         // ffmpeg zählt gegen den Uhrzeigersinn, Little Sister im Uhrzeigersinn
         .. rotation == 0 ? Array.Empty<string>() : ["-display_rotation:v:0", (-rotation).ToString(CultureInfo.InvariantCulture)],
         .. inputArguments,
         "-map", "0:v:0", "-map", "0:a:0?",
-        "-c:v", "copy", "-c:a", "aac", "-b:a", "64k",
+        "-c:v", "copy",
+        .. copyAudio ? new[] { "-c:a", "copy" } : ["-c:a", "aac", "-b:a", "64k"],
         "-f", "segment",
         "-segment_time", segmentSeconds.ToString(CultureInfo.InvariantCulture),
         "-segment_format", "mp4",
