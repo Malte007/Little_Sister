@@ -632,6 +632,10 @@
 								info={t('cameras.aiMainStreamHint')}
 							/>
 						</div>
+						<!-- Ohne Substream lesen Bewegungserkennung und KI denselben Stream, dann startet die KI trotzdem sofort -->
+						{#if form.aiUseMainStream && form.subStreamUrl.trim()}
+							<p class="muted hint">{t('cameras.aiMainStreamDelay')}</p>
+						{/if}
 					</Fold>
 				</div>
 			{/if}

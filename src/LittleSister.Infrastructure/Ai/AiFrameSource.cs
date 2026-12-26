@@ -15,7 +15,8 @@ public interface IAiFrameSource
 
 /// <summary>
 /// ffmpeg holt den Substream (oder auf Wunsch den Hauptstream), nimmt nur so viele Bilder pro Sekunde
-/// wie eingestellt und gibt sie als PPM aus. Läuft nur, solange die KI gebraucht wird.
+/// wie eingestellt und gibt sie als PPM aus. Läuft nur, solange die KI gebraucht wird und die Bilderkennung
+/// keine passenden Bilder mitliefert (<see cref="AiSharedFrames"/>).
 /// </summary>
 public sealed class FfmpegAiFrameSource(Live.CameraStreams streams, IOptions<LittleSisterOptions> options) : IAiFrameSource
 {

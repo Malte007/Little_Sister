@@ -40,7 +40,7 @@ public sealed class AiMotionSource(
 
     private abstract record Signal;
     private sealed record MotionSignal(bool Active) : Signal;
-    /// <summary>Bild von ffmpeg; At = Ankunftszeit, damit gespeicherte Rahmen nicht um die Rechenzeit der KI zu spät liegen.</summary>
+    /// <summary>Bild von ffmpeg; At = Aufnahmezeit (Ankunft minus bekannte Verzögerung), damit gespeicherte Rahmen nicht um die Rechenzeit der KI zu spät liegen.</summary>
     private sealed record FrameSignal(RgbFrame Frame, DateTimeOffset At) : Signal;
     private sealed record FramesEnded(int Generation, Exception? Error) : Signal;
     private sealed record PrefilterFailed(Exception Error) : Signal;
@@ -249,7 +249,7 @@ public sealed class AiMotionSource(
                         {
                             // Ist die KI noch mit dem letzten Bild beschäftigt, wird dieses verworfen
                             if (Interlocked.Exchange(ref framePending, 1) == 0)
-                                writer.TryWrite(new FrameSignal(frame, owner.Time.GetUtcNow()));
+                                writer.TryWrite(new FrameSignal(frame, owner.Time.GetUtcNow() - frame.Delay));
                         }
                     }
                     catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }

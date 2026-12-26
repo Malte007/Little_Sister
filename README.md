@@ -509,9 +509,9 @@ Die normale Bewegungserkennung läuft als Vorfilter weiter. Nur während einer B
 | Einstellung | Standard | Bedeutung |
 | --- | --- | --- |
 | Einzelne / weitere Objektarten | – | einzelne Arten an- oder abwählen (z. B. nur Auto, kein Fahrrad), weitere per englischem Namen (z. B. `horse`). Die Gruppen: Fahrzeuge = Auto, Lkw, Bus, Motorrad, Fahrrad; Tiere = Katze, Hund, Vogel |
-| Bilder pro Sekunde | 2 (1–10) | wie oft während einer Bewegung geprüft wird; mehr = schnellere Reaktion, mehr Rechenzeit |
+| Bilder pro Sekunde | 2 (1–10) | wie oft während einer Bewegung geprüft wird; mehr = dichtere Prüfung, mehr Rechenzeit. Über 5 beginnt die KI einige Sekunden später (siehe Hauptstream) |
 | Mindestüberlappung | 30 % | so viel des Objekts muss im Erkennungsbereich liegen (nur mit Erkennungsbereichen) |
-| Hauptstream für die KI | aus | höhere Auflösung für kleine Objekte, deutlich mehr Rechenzeit; Standard ist der Substream |
+| Hauptstream für die KI | aus | höhere Auflösung für kleine Objekte, deutlich mehr Rechenzeit; Standard ist der Substream. Mit dem Hauptstream beginnt die KI nach einer Bewegung erst einige Sekunden später zu prüfen, weil sie auf das nächste Vollbild der Kamera warten muss. Beim Substream bekommt sie die Bilder sofort von der Bewegungserkennung |
 | Bewegungs-Vorprüfung | 50 | Empfindlichkeit der Bewegungserkennung, die die KI anstößt |
 
 Auf der KI-Seite gibt es außerdem **Erweiterte Einstellungen → Recheneinheit**: **Automatisch** (Grafik, sonst CPU) oder fest GPU bzw. CPU.

@@ -6,8 +6,11 @@ namespace LittleSister.Infrastructure.Ai;
 /// </summary>
 public static class PpmReader
 {
-    /// <summary>Nächstes Bild oder null am Ende des Stroms.</summary>
-    public static async Task<RgbFrame?> ReadAsync(Stream stream, CancellationToken ct)
+    /// <summary>
+    /// Nächstes Bild oder null am Ende des Stroms. Passt <paramref name="reuse"/> in der Größe, wird es
+    /// überschrieben statt neuer Speicher belegt.
+    /// </summary>
+    public static async Task<RgbFrame?> ReadAsync(Stream stream, CancellationToken ct, byte[]? reuse = null)
     {
         var magic = await TokenAsync(stream, ct);
         if (magic is null)
@@ -19,7 +22,8 @@ public static class PpmReader
         var max = int.Parse(await TokenAsync(stream, ct) ?? throw new EndOfStreamException());
         if (max != 255 || width <= 0 || height <= 0 || width > 8192 || height > 8192)
             throw new InvalidDataException($"PPM-Bild nicht unterstützt ({width}×{height}, max {max})");
-        var pixels = new byte[width * height * 3];
+        var size = width * height * 3;
+        var pixels = reuse?.Length == size ? reuse : new byte[size];
         try { await stream.ReadExactlyAsync(pixels, ct); }
         catch (EndOfStreamException) { return null; }
         return new RgbFrame(width, height, pixels);
