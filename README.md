@@ -395,7 +395,7 @@ Mit **Nur in bestimmten Bereichen erkennen** wird das Standbild in 16×12 Felder
 
 | Vorlauf | Verhalten |
 | --- | --- |
-| 0 s | Der Stream läuft dauernd, gemerkt werden nur die letzten Sekunden im Arbeitsspeicher. Die Aufnahme beginnt kurz vor der Bewegung, ohne Bewegung wird nichts auf die Platte geschrieben. Ist im Arbeitsspeicher kein Platz (Docker: `/dev/shm`, meist 64 MB), dient `.buffer` im Aufnahmeordner. |
+| 0 s | Der Stream läuft dauernd, gemerkt werden nur die letzten Sekunden im Arbeitsspeicher. Die Aufnahme beginnt mit dem letzten Vollbild vor der Bewegung (je nach Kamera meist 1–5 s davor, denn ein Video kann nur mit einem Vollbild anfangen), ohne Bewegung wird nichts auf die Platte geschrieben. Ist im Arbeitsspeicher kein Platz (Docker: `/dev/shm`, meist 64 MB), dient `.buffer` im Aufnahmeordner. |
 | > 0 s | Der Stream läuft dauernd in einen kurzen Zwischenspeicher (`.buffer`); bei Bewegung wird das Stück davor übernommen. |
 
 Der Nachlauf (0–600 s) bestimmt, wie lange nach der Bewegung weiter aufgenommen wird. Bewegungen erscheinen als gelbe Balken auf der Zeitleiste, **‹ Bewegung** und **Bewegung ›** springen dorthin. Im Kamerastatus bedeutet **Wartet auf Bewegung**, dass gerade nichts gespeichert wird. Bei Daueraufnahme werden Bewegungen nur per ONVIF markiert (die Bilderkennung läuft nur im Modus „Bei Bewegung“).

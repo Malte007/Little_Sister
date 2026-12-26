@@ -33,9 +33,6 @@ public sealed class CameraRecorder(
     private TimeSpan PreRoll => TimeSpan.FromSeconds(camera.PreRollSeconds);
     private TimeSpan PostRoll => TimeSpan.FromSeconds(camera.PostRollSeconds);
 
-    /// <summary>Ohne Vorlauf bleibt nur so viel vor der Auslösung erhalten: gleicht die Zeit aus, die die Erkennung braucht.</summary>
-    private static readonly TimeSpan DetectionLead = TimeSpan.FromSeconds(2);
-
     /// <summary>
     /// Segmentlänge im Zwischenspeicher: etwa so lang wie der Vorlauf, damit wenig mehr als nötig übrig bleibt.
     /// Ohne Vorlauf 5 s: kurz genug für den Arbeitsspeicher, lang genug für nicht zu viele Dateien.
@@ -99,7 +96,9 @@ public sealed class CameraRecorder(
             Directory.Delete(bufferDirectory, recursive: true);
         Directory.CreateDirectory(bufferDirectory);
 
-        var buffer = new PreRollBuffer(CommitAsync, camera.PreRollSeconds == 0 ? DetectionLead : PreRoll, PostRoll);
+        // Ohne Vorlauf beginnt die Aufnahme mit dem letzten Vollbild vor der Auslösung, früher geht es nicht ohne Neuberechnung
+        var buffer = new PreRollBuffer(CommitAsync, PreRoll, PostRoll,
+            camera.PreRollSeconds == 0 ? new RecordingStart(options, logger).CutAsync : null);
         // Vor jedem Start neu: Ist im Arbeitsspeicher kein Platz (mehr), dient der Aufnahmeordner als Zwischenspeicher
         async Task<string> DirectoryAsync()
         {

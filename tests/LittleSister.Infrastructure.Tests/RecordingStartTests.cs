@@ -51,6 +51,36 @@ public class RecordingStartTests
         }
     }
 
+    [Theory]
+    [InlineData(4.5, 4)] // letztes Vollbild davor bei 4 s
+    [InlineData(1.5, 0)] // erstes Vollbild ist das einzige davor: nichts zu tun
+    public async Task Cut_BeginntMitDemLetztenVollbildVorDerStelle(double at, double removed)
+    {
+        var dir = Directory.CreateTempSubdirectory("ls-cut-").FullName;
+        try
+        {
+            // Alle 2 s ein Vollbild, mit B-Bildern (Anzeige- und Dekodierreihenfolge weichen ab) und Ton
+            var file = Path.Combine(dir, "a.mp4");
+            await FfmpegAsync("-f", "lavfi", "-i", "testsrc=size=320x240:rate=10:duration=8", "-f", "lavfi", "-i", "sine=duration=8",
+                "-c:v", "libx264", "-g", "20", "-keyint_min", "20", "-sc_threshold", "0", "-bf", "2", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                "-movflags", CameraRecorder.Mp4Flags, file);
+            var start = new RecordingStart(new RecordingOptions { FfmpegPath = "ffmpeg", FfprobePath = "ffprobe" }, NullLogger.Instance);
+
+            var length = await start.CutAsync(file, TimeSpan.FromSeconds(at), TimeSpan.FromSeconds(8));
+
+            Assert.InRange(length.TotalSeconds, 8 - removed - 0.2, 8 - removed + 0.2);
+            var frames = await RunAsync("ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "frame=key_frame", "-of", "csv=p=0", file);
+            var lines = frames.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.StartsWith("1", lines[0]); // beginnt mit einem Vollbild
+            Assert.Equal(80 - (int)(removed * 10), lines.Length); // kein Bild zu viel oder zu wenig
+            Assert.NotNull(Mp4Boxes.FindInitSize(file));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task Trim_UnlesbareDateiBleibtWieSieIst()
     {
