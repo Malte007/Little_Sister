@@ -15,7 +15,7 @@ public class FaultTests
     [Fact]
     public void Kamera_MitDauerndemStream_ZaehltDerAufnahmezustand()
     {
-        foreach (var camera in new[] { new Camera { RecordingMode = RecordingMode.Continuous }, new Camera { RecordingMode = RecordingMode.Motion, PreRollSeconds = 5 } })
+        foreach (var camera in new[] { new Camera { RecordingMode = RecordingMode.Continuous }, new Camera { RecordingMode = RecordingMode.Motion, PreRollSeconds = 5 }, new Camera { RecordingMode = RecordingMode.Motion, PreRollSeconds = 0 } })
         {
             Assert.Equal(Health.Bad, FaultMonitor.CameraHealth(camera, Status(CameraState.Error)));
             Assert.Equal(Health.Bad, FaultMonitor.CameraHealth(camera, Status(CameraState.Connecting)));
@@ -24,19 +24,6 @@ public class FaultTests
             Assert.Equal(Health.Unknown, FaultMonitor.CameraHealth(camera, Status(CameraState.Idle)));
             Assert.Equal(Health.Unknown, FaultMonitor.CameraHealth(camera, Status(CameraState.Error, lastError: "av_write: No space left on device")));
         }
-    }
-
-    [Theory]
-    [InlineData(MotionDetection.Video, EventState.Connected, null, "Ok")]
-    [InlineData(MotionDetection.Video, EventState.Error, "eventsFailed", "Bad")]
-    [InlineData(MotionDetection.Ai, EventState.Error, "eventsFailed", "Bad")]
-    [InlineData(MotionDetection.Ai, EventState.Connecting, null, "Unknown")]
-    [InlineData(MotionDetection.Onvif, EventState.Error, "onvifUnreachable", "Bad")]
-    [InlineData(MotionDetection.Onvif, EventState.Error, "onvifNoEvents", "Ok")]
-    public void Kamera_OhneVorlauf_ZaehltDieBewegungserkennung(MotionDetection detection, EventState events, string? error, string expected)
-    {
-        var camera = new Camera { RecordingMode = RecordingMode.Motion, PreRollSeconds = 0, MotionDetection = detection };
-        Assert.Equal(expected, FaultMonitor.CameraHealth(camera, Status(CameraState.Standby, events, error)).ToString());
     }
 
     [Theory]

@@ -10,8 +10,9 @@ namespace LittleSister.Infrastructure.Recording;
 /// <summary>
 /// Nimmt eine Kamera auf: ein ffmpeg-Prozess kopiert den Hauptstream ohne Umwandlung in Segmente.
 /// Bricht ffmpeg ab (Kamera weg, Netzwerk), startet der Recorder nach kurzer Pause neu.
-/// Im Modus "Bei Bewegung" läuft ffmpeg nur während einer Bewegung samt Nachlauf;
-/// mit Vorlauf läuft der Stream dauernd in einen kurzen Zwischenspeicher, der ständig gelöscht wird.
+/// Im Modus "Bei Bewegung" läuft der Stream dauernd in einen kurzen Zwischenspeicher, der ständig gelöscht wird; gespeichert
+/// wird nur das Stück um eine Bewegung. So liegt bei der Auslösung schon ein Vollbild vor, und das Bild läuft sofort.
+/// Ohne Vorlauf reichen dafür wenige Sekunden im Arbeitsspeicher.
 /// </summary>
 public sealed class CameraRecorder(
     Camera camera,
@@ -27,14 +28,19 @@ public sealed class CameraRecorder(
     // Wartezeiten vor einem Neustart; Ziel laut Konzept: unter 10 s nach Wiedererreichbarkeit
     private static readonly TimeSpan[] Backoff = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(8)];
 
+    private readonly MemoryBuffer memory = new(camera.Id);
+
     private TimeSpan PreRoll => TimeSpan.FromSeconds(camera.PreRollSeconds);
     private TimeSpan PostRoll => TimeSpan.FromSeconds(camera.PostRollSeconds);
 
-    /// <summary>Segmentlänge bei Bewegung ohne Vorlauf: kurz, damit eine laufende Bewegung bald abspielbar ist.</summary>
-    public const int MotionSegmentSeconds = 10;
+    /// <summary>Ohne Vorlauf bleibt nur so viel vor der Auslösung erhalten: gleicht die Zeit aus, die die Erkennung braucht.</summary>
+    private static readonly TimeSpan DetectionLead = TimeSpan.FromSeconds(2);
 
-    /// <summary>Segmentlänge im Zwischenspeicher: etwa so lang wie der Vorlauf, damit wenig mehr als nötig übrig bleibt.</summary>
-    internal static int BufferSegmentSeconds(int preRollSeconds) => Math.Clamp(preRollSeconds, 2, 10);
+    /// <summary>
+    /// Segmentlänge im Zwischenspeicher: etwa so lang wie der Vorlauf, damit wenig mehr als nötig übrig bleibt.
+    /// Ohne Vorlauf 5 s: kurz genug für den Arbeitsspeicher, lang genug für nicht zu viele Dateien.
+    /// </summary>
+    internal static int BufferSegmentSeconds(int preRollSeconds) => preRollSeconds == 0 ? 5 : Math.Clamp(preRollSeconds, 2, 10);
 
     public async Task RunAsync(CancellationToken ct)
     {
@@ -43,11 +49,9 @@ public sealed class CameraRecorder(
         await indexer.RecoverIncomingAsync(recordingsRoot, camera.Id, ct);
 
         if (camera.RecordingMode != RecordingMode.Motion)
-            await RunContinuouslyAsync(incoming, options.SegmentSeconds, CommitAsync, ct);
-        else if (camera.PreRollSeconds == 0)
-            await RunOnMotionAsync(incoming, ct);
+            await RunContinuouslyAsync(() => Task.FromResult(incoming), options.SegmentSeconds, CommitAsync, ct);
         else
-            await RunWithPreRollAsync(ct);
+            await RunOnMotionAsync(ct);
 
         statuses.Update(camera.Id, s => s with { State = CameraState.Idle });
     }
@@ -56,18 +60,25 @@ public sealed class CameraRecorder(
         indexer.CommitAsync(recordingsRoot, camera.Id, file, duration, CancellationToken.None, start);
 
     /// <summary>ffmpeg dauerhaft laufen lassen und nach Abbrüchen neu starten.</summary>
+    /// <param name="directory">Zielordner; wird vor jedem Start neu erfragt.</param>
     /// <param name="announce">Als "nimmt auf" melden, sobald ffmpeg schreibt (nicht beim Zwischenspeicher).</param>
     private async Task RunContinuouslyAsync(
-        string directory, int segmentSeconds, Func<string, TimeSpan, DateTimeOffset?, Task<Segment?>> onSegment, CancellationToken ct,
+        Func<Task<string>> directory, int segmentSeconds, Func<string, TimeSpan, DateTimeOffset?, Task<Segment?>> onSegment, CancellationToken ct,
         bool announce = true)
     {
         var attempt = 0;
         while (!ct.IsCancellationRequested)
         {
             statuses.Update(camera.Id, s => s with { State = CameraState.Connecting });
-            var result = await RunFfmpegOnceAsync(directory, segmentSeconds, onSegment, ct, announce);
+            var target = await directory();
+            var result = await RunFfmpegOnceAsync(target, segmentSeconds, onSegment, ct, announce);
             if (ct.IsCancellationRequested)
                 break;
+            if (memory.GaveUp(target, result.LastError))
+            {
+                logger.LogWarning("Arbeitsspeicher für den Zwischenspeicher von {Camera} ist voll; es geht im Aufnahmeordner weiter", camera.Name);
+                continue;
+            }
 
             if (result.SegmentsWritten > 0)
                 attempt = 0; // Lief eine Weile stabil: wieder mit kurzer Pause beginnen
@@ -79,42 +90,8 @@ public sealed class CameraRecorder(
         }
     }
 
-    /// <summary>Vorlauf 0: ffmpeg erst bei Bewegung starten und nach dem Nachlauf wieder beenden.</summary>
-    private async Task RunOnMotionAsync(string incoming, CancellationToken ct)
-    {
-        var attempt = 0;
-        while (!ct.IsCancellationRequested)
-        {
-            statuses.Update(camera.Id, s => s with { State = CameraState.Standby, LastError = null });
-            if (!await WaitForMotionAsync(ct))
-                break;
-
-            using var run = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            var stopper = StopAfterMotionAsync(run);
-            statuses.Update(camera.Id, s => s with { State = CameraState.Connecting });
-            var result = await RunFfmpegOnceAsync(
-                incoming, Math.Min(options.SegmentSeconds, MotionSegmentSeconds), CommitAsync, run.Token, announce: true);
-            var motionOver = await StopAndWaitAsync(run, stopper);
-            await indexer.RecoverIncomingAsync(recordingsRoot, camera.Id, ct);
-            if (ct.IsCancellationRequested)
-                break;
-            if (motionOver)
-            {
-                attempt = 0;
-                continue;
-            }
-
-            // ffmpeg hat während der Bewegung aufgegeben: Fehler melden und neu versuchen
-            if (result.SegmentsWritten > 0)
-                attempt = 0;
-            ReportFailure(result);
-            if (!await DelayAsync(attempt++, ct))
-                break;
-        }
-    }
-
-    /// <summary>Vorlauf > 0: Stream läuft in den Zwischenspeicher, übernommen wird nur das Stück um eine Bewegung.</summary>
-    private async Task RunWithPreRollAsync(CancellationToken ct)
+    /// <summary>Stream läuft in den Zwischenspeicher, übernommen wird nur das Stück um eine Bewegung.</summary>
+    private async Task RunOnMotionAsync(CancellationToken ct)
     {
         var bufferDirectory = SegmentFiles.BufferDirectory(recordingsRoot, camera.Id);
         // Reste vom letzten Lauf gehören zu keiner Bewegung mehr
@@ -122,7 +99,14 @@ public sealed class CameraRecorder(
             Directory.Delete(bufferDirectory, recursive: true);
         Directory.CreateDirectory(bufferDirectory);
 
-        var buffer = new PreRollBuffer(CommitAsync, PreRoll, PostRoll);
+        var buffer = new PreRollBuffer(CommitAsync, camera.PreRollSeconds == 0 ? DetectionLead : PreRoll, PostRoll);
+        // Vor jedem Start neu: Ist im Arbeitsspeicher kein Platz (mehr), dient der Aufnahmeordner als Zwischenspeicher
+        async Task<string> DirectoryAsync()
+        {
+            var directory = camera.PreRollSeconds == 0 && memory.TryCreate() is { } ram ? ram : bufferDirectory;
+            await buffer.RemoveLeftoversAsync(directory);
+            return directory;
+        }
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var flusher = Task.Run(async () =>
         {
@@ -142,7 +126,7 @@ public sealed class CameraRecorder(
             }
         }, CancellationToken.None);
 
-        await RunContinuouslyAsync(bufferDirectory, BufferSegmentSeconds(camera.PreRollSeconds), async (file, duration, start) =>
+        await RunContinuouslyAsync(DirectoryAsync, BufferSegmentSeconds(camera.PreRollSeconds), async (file, duration, start) =>
         {
             var segment = await buffer.AddAsync(file, duration, motion.Snapshot(camera.Id).State, time.GetUtcNow(), start);
             if (segment is null)
@@ -156,60 +140,7 @@ public sealed class CameraRecorder(
             await flusher;
         }
         catch (OperationCanceledException) { }
-    }
-
-    /// <summary>Wartet, bis die Kamera Bewegung meldet.</summary>
-    /// <returns>false bei Abbruch.</returns>
-    private async Task<bool> WaitForMotionAsync(CancellationToken ct)
-    {
-        try
-        {
-            while (true)
-            {
-                var (state, changed) = motion.Snapshot(camera.Id);
-                if (state.Active)
-                    return true;
-                await changed.WaitAsync(ct);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>Beendet den Lauf, sobald Bewegung und Nachlauf vorbei sind.</summary>
-    /// <returns>true, wenn der Lauf deshalb beendet wurde.</returns>
-    private async Task<bool> StopAfterMotionAsync(CancellationTokenSource run)
-    {
-        try
-        {
-            while (true)
-            {
-                var (state, changed) = motion.Snapshot(camera.Id);
-                var now = time.GetUtcNow();
-                if (!state.Covers(now, PostRoll))
-                {
-                    await run.CancelAsync();
-                    return true;
-                }
-                // Während der Bewegung auf ihr Ende warten, danach bis zum Ende des Nachlaufs
-                var wait = state.Active ? Timeout.InfiniteTimeSpan : state.EndUtc!.Value + PostRoll - now;
-                await Task.WhenAny(changed, Task.Delay(wait, time, run.Token)).Unwrap();
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
-        }
-    }
-
-    private static async Task<bool> StopAndWaitAsync(CancellationTokenSource run, Task<bool> stopper)
-    {
-        if (stopper.IsCompleted)
-            return await stopper;
-        await run.CancelAsync();
-        return await stopper;
+        memory.Delete();
     }
 
     private void ReportFailure(RunResult result)

@@ -60,6 +60,21 @@ internal sealed class PreRollBuffer(Func<string, TimeSpan, DateTimeOffset?, Task
         }
     }
 
+    /// <summary>Löscht Dateien im Ordner, die nach einem Abbruch von ffmpeg liegen geblieben sind; nur aufrufen, solange ffmpeg steht.</summary>
+    public async Task RemoveLeftoversAsync(string directory)
+    {
+        await gate.WaitAsync();
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(directory).Where(f => pending.All(p => p.File != f)).ToList())
+                TryDelete(file);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
     /// <summary>Berührt das Segment die Bewegung samt Vor- und Nachlauf?</summary>
     internal static bool Keep(MotionState motion, DateTimeOffset start, DateTimeOffset end, TimeSpan preRoll, TimeSpan postRoll) =>
         motion.StartUtc is { } from
