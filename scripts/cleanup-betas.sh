@@ -28,7 +28,7 @@ echo "Bleiben: ${BETAS[*]:0:KEEP}"
 OLD=("${BETAS[@]:KEEP}")
 echo "Werden gelöscht: ${OLD[*]}"
 
-# Zuerst die Docker-Images (Image-Tag = Version ohne "v"). Schlägt das fehl, bleiben die Releases stehen
+# Zuerst die Docker-Images (Image-Tag = Version ohne "v" und ohne Kennzeichen "-notest"). Schlägt das fehl, bleiben die Releases stehen
 # und der nächste Lauf versucht beides erneut – so bleiben keine Images ohne Release zurück.
 if [[ -n "$IMAGE" ]]; then
   OWNER="${IMAGE%%/*}"
@@ -37,7 +37,8 @@ if [[ -n "$IMAGE" ]]; then
   if [[ "$(gh api "users/$OWNER" --jq .type)" == "Organization" ]]; then BASE="orgs/$OWNER"; else BASE="users/$OWNER"; fi
   BASE="$BASE/packages/container/${PACKAGE//\//%2F}/versions"
 
-  OLD_TAGS="$(printf '%s\n' "${OLD[@]#v}" | jq -R . | jq -sc .)"
+  OLD_VERSIONS=("${OLD[@]#v}")
+  OLD_TAGS="$(printf '%s\n' "${OLD_VERSIONS[@]%-notest}" | jq -R . | jq -sc .)"
   # Nur Image-Versionen, deren Tags ALLE zu gelöschten Betas gehören (also nie "latest" oder eine fertige Version)
   mapfile -t VERSIONS < <(gh api --paginate "$BASE?per_page=100" \
     --jq ".[] | select((.metadata.container.tags | length) > 0

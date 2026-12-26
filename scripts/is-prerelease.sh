@@ -8,8 +8,9 @@ set -euo pipefail
 
 TAG="${1:?Tag fehlt, z. B. v1.1.0}"
 
-# Zusatz im Tag → immer Vorabversion
-if [[ "$TAG" == *-* ]]; then echo true; exit 0; fi
+# Zusatz im Tag → immer Vorabversion (das Kennzeichen "-notest" zählt nicht als Zusatz)
+VERSION="${TAG%-notest}"
+if [[ "$VERSION" == *-* ]]; then echo true; exit 0; fi
 
 # main holen, falls der Checkout ihn nicht mitgebracht hat
 git fetch --quiet origin main:refs/remotes/origin/main 2>/dev/null || true
