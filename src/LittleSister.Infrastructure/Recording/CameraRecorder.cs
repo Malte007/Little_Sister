@@ -322,8 +322,12 @@ public sealed class CameraRecorder(
                 // Beginn vom Ende her rechnen: ffmpeg meldet das Segment, sobald es fertig ist. Der Dateiname ist nur
                 // auf die Sekunde genau, beim ersten Segment sogar um die Dauer des Verbindungsaufbaus zu spät
                 // (die beim Prüfen des Streams gepufferten Bilder liegen davor). So passt die Zeit zu den KI-Rahmen.
+                var end = time.GetUtcNow();
                 var duration = TimeSpan.FromSeconds(to - from);
-                var segment = await onSegment(file, duration, time.GetUtcNow() - duration);
+                // Nur das erste Segment kann mitten zwischen zwei Vollbildern beginnen; alle weiteren schneidet ffmpeg am Vollbild
+                if (segments == 1)
+                    duration = await new RecordingStart(options, logger).TrimAsync(file, duration);
+                var segment = await onSegment(file, duration, end - duration);
                 if (segment is null)
                     continue;
                 // Erst mit dem ersten übernommenen Segment gilt die Kamera als aufnehmend
@@ -358,6 +362,9 @@ public sealed class CameraRecorder(
         catch (IOException) { /* Ordner kurz nicht lesbar: Meldung kommt mit dem ersten Segment */ }
     }
 
+    /// <summary>Fragmentiertes MP4: auch bei Absturz lesbar und später per HLS abspielbar.</summary>
+    internal const string Mp4Flags = "+frag_keyframe+empty_moov+default_base_moof";
+
     /// <summary>ffmpeg-Aufruf: Video kopieren (keine CPU-Last), Ton nach AAC, damit auch G.711-Kameras in MP4 passen.
     /// Eine Drehung wird nur als Markierung in die Datei geschrieben; Player drehen beim Abspielen.</summary>
     internal static IReadOnlyList<string> BuildArguments(IReadOnlyList<string> inputArguments, string incomingDirectory, int segmentSeconds, int rotation = 0) =>
@@ -371,8 +378,7 @@ public sealed class CameraRecorder(
         "-f", "segment",
         "-segment_time", segmentSeconds.ToString(CultureInfo.InvariantCulture),
         "-segment_format", "mp4",
-        // Fragmentiertes MP4: auch bei Absturz lesbar und später per HLS abspielbar
-        "-segment_format_options", "movflags=+frag_keyframe+empty_moov+default_base_moof",
+        "-segment_format_options", $"movflags={Mp4Flags}",
         "-reset_timestamps", "1",
         "-strftime", "1",
         "-segment_list", "pipe:1", "-segment_list_type", "csv",
