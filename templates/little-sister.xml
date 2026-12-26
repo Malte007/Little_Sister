@@ -23,6 +23,10 @@ The container uses host networking and occupies ports 8080 (web UI), 8555 TCP/UD
 - New: choose per user which cameras are visible and whether their recordings can be viewed (Users → Edit)
 - New: log page for admins (Settings → Log), debug log switchable there
 - Settings pages redesigned: clearer sections, shorter texts
+- Fixed: motion recordings no longer start with a frozen picture
+- Improved: motion recordings start right away; without pre-roll, they begin at the last full frame before the motion
+- Improved: AI detection checks immediately when motion starts, so people who are only briefly in view are less likely to be missed
+- Improved: AAC audio from the camera is recorded without conversion (lower CPU load)
 - Fixed: the language selected in the menu bar (DE/EN) is kept after reloading the overview
     
 ### 1.3.0
