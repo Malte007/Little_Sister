@@ -37,6 +37,13 @@ internal sealed class RecordingStart(RecordingOptions options, ILogger logger)
             : (null, duration.TotalSeconds);
     });
 
+    /// <summary>
+    /// Schließt Zeitsprünge innerhalb der Datei: Verbindet sich die Kamera neu, liegen alle Bilder nach dem ersten sonst
+    /// Stunden später. Die Wiedergabe zeigte nur ein Standbild, und jeder Export mit dieser Datei wäre unbrauchbar.
+    /// </summary>
+    public Task<TimeSpan> CloseGapsAsync(string file, TimeSpan duration) =>
+        RewriteAsync(file, duration, _ => (GapArguments(file, Trimmed(file)), duration.TotalSeconds));
+
     // Andere Endung, damit kein Aufräumen die halbfertige Datei als Aufnahme übernimmt
     private static string Trimmed(string file) => file + ".trim";
 
@@ -127,6 +134,14 @@ internal sealed class RecordingStart(RecordingOptions options, ILogger logger)
     {
         var s = still.ToString("0.######", CultureInfo.InvariantCulture);
         return Arguments(input, output, $"setts=ts='if(N,TS-{s}/TB,TS)'", $"noise=drop='lt(pts*tb,{s})',setts=ts='TS-{s}/TB'");
+    }
+
+    /// <summary>Abstände über 2 s oder rückwärts werden durch eine übliche Bilddauer ersetzt, alle anderen bleiben.</summary>
+    internal static IReadOnlyList<string> GapArguments(string input, string output)
+    {
+        const string Dts = "if(N,PREV_OUTDTS+if(between(DTS-PREV_INDTS,0,2/TB),DTS-PREV_INDTS,0.04/TB),DTS)";
+        const string Filter = $"setts=dts='{Dts}':pts='{Dts}+PTS-DTS'";
+        return Arguments(input, output, Filter, Filter);
     }
 
     private static IReadOnlyList<string> Arguments(string input, string output, string video, string audio) =>

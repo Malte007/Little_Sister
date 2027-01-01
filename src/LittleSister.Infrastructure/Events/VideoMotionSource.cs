@@ -175,10 +175,10 @@ public sealed class VideoMotionSource(
         .. inputArguments,
         "-an", "-sn",
         .. aiFilter is null
-            ? (string[])["-vf", $"fps={FramesPerSecond},{GrayFilter}", "-f", "rawvideo", "-pix_fmt", "gray"]
+            ? (string[])["-vf", $"{Recording.StreamClock.Filter},fps={FramesPerSecond},{GrayFilter}", "-f", "rawvideo", "-pix_fmt", "gray"]
             :
             [
-                "-vf", $"fps={FramesPerSecond},split[a][b];[a]{aiFilter},format=rgb24,pad=iw:ih+{Height}[ki];"
+                "-vf", $"{Recording.StreamClock.Filter},fps={FramesPerSecond},split[a][b];[a]{aiFilter},format=rgb24,pad=iw:ih+{Height}[ki];"
                     + $"[b]{GrayFilter},format=rgb24[grau];[ki][grau]overlay=0:H-h:format=rgb,format=rgb24",
                 "-f", "image2pipe", "-c:v", "ppm",
             ],

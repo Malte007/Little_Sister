@@ -162,7 +162,7 @@ public class AiTests
         camera.AiUseMainStream = true;
         Assert.Equal("rtsp://k/main", FfmpegAiFrameSource.StreamOf(camera));
         var args = FfmpegAiFrameSource.BuildArguments(camera, "rtsp://k/main", 3, "scale=640:640");
-        Assert.Contains(@"select='isnan(prev_selected_t)+gte(t-prev_selected_t\,0.33)',scale=640:640", args);
+        Assert.Contains(StreamClock.Filter + @",select='isnan(prev_selected_t)+gte(t-prev_selected_t\,0.33)',scale=640:640", args);
         Assert.Contains("passthrough", args);
     }
 
