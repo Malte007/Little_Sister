@@ -28,6 +28,10 @@ public sealed class CameraRecorder(
     // Wartezeiten vor einem Neustart; Ziel laut Konzept: unter 10 s nach Wiedererreichbarkeit
     private static readonly TimeSpan[] Backoff = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(8)];
 
+    /// <summary>So oft darf eine neue Paketzählung allein zum Neustart führen; manche Kameras zählen auch ohne Abbruch unsauber.</summary>
+    private static readonly TimeSpan EarlyRestartPause = TimeSpan.FromMinutes(5);
+    private DateTimeOffset lastEarlyRestart = DateTimeOffset.MinValue;
+
     private readonly MemoryBuffer memory = new(camera.Id);
     private readonly AudioFormat audio = new(options, logger);
 
@@ -81,7 +85,10 @@ public sealed class CameraRecorder(
             if (result.SegmentsWritten > 0)
                 attempt = 0; // Lief eine Weile stabil: wieder mit kurzer Pause beginnen
 
-            ReportFailure(result);
+            if (result.ClockJumped)
+                logger.LogInformation("Kamera {Camera} hat sich neu verbunden; die Aufnahme beginnt dafür neu", camera.Name);
+            else
+                ReportFailure(result);
             await indexer.RecoverIncomingAsync(recordingsRoot, camera.Id, ct);
             if (!await DelayAsync(attempt++, ct))
                 break;
@@ -164,7 +171,8 @@ public sealed class CameraRecorder(
         }
     }
 
-    private sealed record RunResult(int ExitCode, string? LastError, int SegmentsWritten);
+    /// <param name="ClockJumped">ffmpeg wurde beendet, weil die Zeitstempel der Kamera gesprungen sind.</param>
+    private sealed record RunResult(int ExitCode, string? LastError, int SegmentsWritten, bool ClockJumped = false);
 
     private async Task<RunResult> RunFfmpegOnceAsync(
         string directory, int segmentSeconds, Func<string, TimeSpan, DateTimeOffset?, Task<Segment?>> onSegment, CancellationToken ct,
@@ -201,6 +209,15 @@ public sealed class CameraRecorder(
         using var watch = new CancellationTokenSource();
         var watcher = announce ? AnnounceWhenWritingAsync(directory, existing, watch.Token) : Task.CompletedTask;
 
+        // Nach einem Zeitsprung wären alle weiteren Aufnahmen unbrauchbar: ffmpeg beenden, der Neustart beginnt mit frischer Zeit
+        var clock = new StreamClock();
+        var clockJumped = 0;
+        void OnClockJump()
+        {
+            if (Interlocked.Exchange(ref clockJumped, 1) == 0)
+                StopFfmpeg(process);
+        }
+
         var lastErrors = new Queue<string>();
         var stderrTask = Task.Run(async () =>
         {
@@ -209,6 +226,8 @@ public sealed class CameraRecorder(
                 // ffmpeg nennt bei Fehlern die Eingabeadresse samt Passwort; die Zeile landet im Protokoll und in der Oberfläche
                 var line = StreamUrl.Redact(raw);
                 logger.LogDebug("ffmpeg {Camera}: {Line}", camera.Name, line);
+                if (StreamClock.IsBackwardJump(line) || StreamClock.IsNewConnection(line) && MayRestartEarly())
+                    OnClockJump();
                 lock (lastErrors)
                 {
                     lastErrors.Enqueue(line);
@@ -219,26 +238,7 @@ public sealed class CameraRecorder(
         }, CancellationToken.None);
 
         // Bei Abbruch ffmpeg sauber mit "q" beenden, damit das letzte Segment vollständig geschrieben wird
-        await using var stop = ct.Register(() =>
-        {
-            try
-            {
-                process.StandardInput.Write('q');
-                process.StandardInput.Flush();
-            }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException) { /* Prozess bereits beendet */ }
-
-            // Reagiert ffmpeg nicht (z. B. hängt beim Verbindungsaufbau), nach 10 s hart beenden
-            _ = Task.Delay(TimeSpan.FromSeconds(10), CancellationToken.None).ContinueWith(_ =>
-            {
-                try
-                {
-                    if (!process.HasExited)
-                        process.Kill(entireProcessTree: true);
-                }
-                catch (InvalidOperationException) { /* bereits beendet und freigegeben */ }
-            }, TaskScheduler.Default);
-        });
+        await using var stop = ct.Register(() => StopFfmpeg(process));
 
         var segments = 0;
         while (await process.StandardOutput.ReadLineAsync(CancellationToken.None) is { } line)
@@ -262,6 +262,11 @@ public sealed class CameraRecorder(
                 // Nur das erste Segment kann mitten zwischen zwei Vollbildern beginnen; alle weiteren schneidet ffmpeg am Vollbild
                 if (segments == 1)
                     duration = await new RecordingStart(options, logger).TrimAsync(file, duration);
+                if (clock.Jumped(from, to))
+                    OnClockJump();
+                // Der Sprung kann mitten in dieser Datei liegen
+                if (Volatile.Read(ref clockJumped) == 1)
+                    await new RecordingStart(options, logger).CloseGapsAsync(file, duration);
                 var segment = await onSegment(file, duration, end - duration);
                 if (segment is null)
                     continue;
@@ -285,7 +290,38 @@ public sealed class CameraRecorder(
         // Ohne ein einziges Segment könnte das Tonformat inzwischen ein anderes sein: beim nächsten Start neu prüfen
         if (segments == 0)
             audio.Forget();
-        return new RunResult(process.ExitCode, lastError, segments);
+        return new RunResult(process.ExitCode, lastError, segments, clockJumped == 1);
+    }
+
+    private bool MayRestartEarly()
+    {
+        var now = time.GetUtcNow();
+        if (now - lastEarlyRestart < EarlyRestartPause)
+            return false;
+        lastEarlyRestart = now;
+        return true;
+    }
+
+    /// <summary>Beendet ffmpeg sauber; das letzte Segment wird noch fertig geschrieben.</summary>
+    private static void StopFfmpeg(Process process)
+    {
+        try
+        {
+            process.StandardInput.Write('q');
+            process.StandardInput.Flush();
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException) { /* Prozess bereits beendet */ }
+
+        // Reagiert ffmpeg nicht (z. B. hängt beim Verbindungsaufbau), nach 10 s hart beenden
+        _ = Task.Delay(TimeSpan.FromSeconds(10), CancellationToken.None).ContinueWith(_ =>
+        {
+            try
+            {
+                if (!process.HasExited)
+                    process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException) { /* bereits beendet und freigegeben */ }
+        }, TaskScheduler.Default);
     }
 
     private async Task AnnounceWhenWritingAsync(string directory, HashSet<string> existing, CancellationToken ct)

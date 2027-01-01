@@ -1,3 +1,4 @@
+using LittleSister.Infrastructure.Recording;
 using System.Diagnostics;
 using LittleSister.Core.Cameras;
 using LittleSister.Infrastructure.Events;
@@ -270,7 +271,7 @@ public class VideoMotionTests
     {
         var args = VideoMotionSource.BuildArguments(["-i", "rtsp://kamera/12"]);
         Assert.Equal("rtsp://kamera/12", args[args.ToList().IndexOf("-i") + 1]);
-        Assert.Contains("fps=5,scale=80:60:flags=area,format=gray", args);
+        Assert.Contains($"{StreamClock.Filter},fps=5,scale=80:60:flags=area,format=gray", args);
         Assert.Equal("pipe:1", args[^1]);
     }
 }

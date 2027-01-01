@@ -96,7 +96,7 @@ public sealed class FfmpegAiFrameSource(Live.CameraStreams streams, IOptions<Lit
         "-timeout", "10000000",
         "-i", url,
         "-an", "-sn",
-        "-vf", $"{SelectFilter(framesPerSecond)},{scaleFilter}",
+        "-vf", $"{Recording.StreamClock.Filter},{SelectFilter(framesPerSecond)},{scaleFilter}",
         // Bilder nicht auf die Eingangsrate auffüllen, sonst kämen wieder alle Bilder an
         "-fps_mode", "passthrough",
         "-f", "image2pipe", "-c:v", "ppm",
